@@ -241,7 +241,7 @@ _UI_TEXT_EN = {
     '已用和剩余': 'Used and free',
     '只显示已用': 'Used only',
     '只显示剩余': 'Free only',
-    '外观': 'Appearance',
+    '小组件外观': 'Pill appearance',
     '小组件颜色': 'Widget color',
     '默认': 'Default',
     '白色': 'White',
@@ -250,7 +250,7 @@ _UI_TEXT_EN = {
     '蓝色': 'Blue',
     '自定义': 'Custom',
     '自定义颜色值': 'Custom color value',
-    '电池': 'Battery',
+    '电池（可选）': 'Battery (optional)',
     '显示电池': 'Show battery',
     '电池显示': 'Battery display',
     '只显示百分比': 'Percent only',
@@ -258,24 +258,25 @@ _UI_TEXT_EN = {
     '电池图标': 'Battery icon',
     '聊天媒体工具': 'Chat & media tools',
     '清晰图片': 'Sharp images',
-    '头像、媒体、封面更清晰': 'Sharper avatars, media, covers',
+    '开了头像、聊天媒体和封面加载更清晰的图': 'Sharper avatars, media and covers',
     '状态动画循环': 'Loop status animation',
-    '动态状态一直循环': 'Animated status keeps looping',
+    '开了动态状态表情一直循环播放': 'Animated status emoji keep looping',
     '入群申请直达资料页': 'Profile from join requests',
-    '点用户直接看资料': 'Tap a user to open profile',
+    '开了在入群申请里点用户，直接打开他的资料页': 'Tap a user in join requests to open their profile',
     '拆分照片与视频': 'Split photos and videos',
-    '共享媒体分两个标签页': 'Separate shared-media tabs',
+    '开了共享媒体里照片和视频分成两个标签页': 'Photos and videos get separate shared-media tabs',
+    '开了共享媒体里语音和视频消息分成两个标签页': 'Voice and video messages get separate tabs',
     '拆分语音与视频消息': 'Split voice and video messages',
     '切歌从头播': 'Restart track on switch',
-    '换歌时从头播放': 'Play from the start when switching',
+    '开了切到下一首时从头播，不接着上次进度': 'Next track starts from the beginning',
     '话题内播放列表': 'Topic-only playlist',
-    '只播当前话题的歌': 'Only tracks in this topic',
+    '开了在话题里听歌，只播这个话题里的歌': 'In a topic, only play tracks from that topic',
     '迷你应用悬浮窗': 'Mini-app float window',
     '迷你应用和网站变悬浮窗': 'Mini apps and sites as float windows',
     '浮动模式': 'Float mode',
-    '点向下箭头折叠成悬浮窗': 'Tap the down arrow to float',
+    '开了点向下箭头，迷你应用和网页折叠成悬浮小窗': 'Tap the down arrow to float mini apps and pages',
     '如何使用': 'How to use',
-    '悬浮窗用法': 'Float window guide',
+    '点开看悬浮窗怎么拖、怎么放大缩小': 'How to drag and resize the float window',
     '所需权限': 'Required permissions',
     '显示在其他应用上层': 'Display over other apps',
     '点开去系统设置授权': 'Open system settings to allow',
@@ -285,61 +286,61 @@ _UI_TEXT_EN = {
     '与返回手势类插件同开可能冲突，二选一': 'May conflict with back-gesture plugins; pick one',
     '拖放发送': 'Drag & drop send',
     '发送前预览': 'Preview before sending',
-    '发送前先打开预览': 'Open preview first',
+    '开了拖放发送前先打开预览，确认了再发': 'Preview first, send after confirming',
     '拖出文件媒体': 'Drag out files & media',
-    '长按文件即可拖出': 'Long-press a file to drag it',
+    '开了长按文件或媒体，就能拖到别处': 'Long-press a file or media to drag it elsewhere',
     '拖走选中文本': 'Drag selected text',
-    '选中文字长按拖到输入框': 'Long-press selection, drag to input',
+    '开了选中文字后长按，能拖到输入框里': 'Long-press selected text and drag it to the input',
     '同聊天放回文件': 'Drop back into same chat',
-    '拖出的文件可放回原聊天': 'Dragged files can return here',
+    '开了拖出的文件还能放回原来的聊天': 'Dragged files can be dropped back into the chat',
     '防剧透（改后重载生效）': 'Anti-spoiler (reload to apply)',
     '展开文字剧透': 'Reveal text spoilers',
-    '文字剧透直接可见': 'Spoiler text shown directly',
+    '开了带剧透的文字不用点，直接看得见': 'Spoiler text is visible without tapping',
     '展开媒体剧透': 'Reveal media spoilers',
-    '图片视频不再模糊': 'Photos and videos unblurred',
+    '开了带剧透的图片视频不用点，不再模糊': 'Spoiler photos and videos are unblurred',
     '返回原文件夹': 'Back to original folder',
-    '退出聊天回到原文件夹': 'Return to the folder you came from',
+    '开了退出聊天后回到进来时的文件夹': 'Leaving a chat returns to its folder',
     '缓存自动清理': 'Auto-clean cache',
-    '超上限删最旧缓存': 'Delete oldest cache over the limit',
+    '开了缓存超过下面上限时，自动删最旧的': 'Oldest cache is deleted past the limit below',
     '万/亿计数': 'Compact counts',
-    '如 4.8万': 'e.g. 48K style',
+    '开了大数字显示成 4.8万 这样，不再一长串': 'Big numbers shown compactly, e.g. 48K',
     '三行文件名': 'Three-line file names',
-    '长文件名显示三行': 'Long names wrap to 3 lines',
+    '开了长文件名最多显示三行，不容易被截断': 'Long file names wrap to up to 3 lines',
     '相邻媒体预加载': 'Preload neighbours',
-    '预载前后各 2 张': 'Preload 2 on each side',
+    '开了提前加载前后各 2 张，左右滑更跟手': 'Preloads 2 on each side for smoother swiping',
     '缩略图轨': 'Thumbnail strip',
-    '底部缩略图点按跳转': 'Tap a thumbnail to jump',
+    '开了看图时底部有一排缩略图，点哪张跳哪张': 'Thumbnail strip at the bottom; tap to jump',
     '照片/视频工具栏': 'Photo/video toolbar',
-    '保存、定位消息、倍速、定时': 'Save, locate, speed, timer',
+    '开了查看器多一排工具：保存、定位、倍速、定时': 'Extra viewer tools: save, locate, speed, timer',
     '媒体库预加载': 'Media library prefetch',
-    '提前加载下一页': 'Load the next page early',
+    '开了提前加载媒体库下一页，往下翻不用等': 'Next media page loads early, no waiting',
     '自动旋转': 'Auto-rotate',
-    '按媒体横竖转屏': 'Rotate by media orientation',
+    '开了按图片视频的横竖自动转屏': 'Rotates with the media orientation',
     '视频暂停修正': 'Video pause fix',
-    '退出查看器不强制暂停': 'No forced pause on exit',
+    '开了退出查看器时不强制暂停视频': 'Leaving the viewer does not force-pause video',
     '后台听视频': 'Background audio',
-    '退出后音频继续播': 'Audio keeps playing after exit',
+    '开了退出查看器后，视频声音继续在后台播': 'Video audio keeps playing in the background',
     '系统画中画': 'Picture-in-picture',
-    '切后台自动小窗播放': 'Floats when you leave the app',
+    '开了切到后台时视频自动变成小窗继续播': 'Video floats in a small window in background',
     '系统播控': 'System playback controls',
-    '通知栏和锁屏控制': 'Notification & lock-screen controls',
+    '开了能在通知栏和锁屏上暂停、继续播放': 'Pause and resume from notification or lock screen',
     '收藏夹入口': 'Saved messages entry',
-    '侧边栏直达收藏夹': 'Sidebar shortcut to saved messages',
+    '开了侧边栏多一个收藏夹入口，点开直达': 'Adds a Saved Messages entry to the sidebar',
     '书签按钮': 'Bookmark button',
-    '查看器里收藏消息': 'Bookmark from the viewer',
+    '开了查看器里有书签按钮，能收藏当前消息': 'Bookmark button in the viewer for this message',
     '定时时钟': 'Sleep timer clock',
-    '查看器倒计时，点按延后': 'Countdown in viewer, tap to extend',
+    '开了查看器显示倒计时，点按加 15 分钟、长按取消': 'Countdown in viewer; tap +15 min, long-press cancels',
     '音乐双行条': 'Two-line music bar',
-    '底部显示歌名作者': 'Title and artist at the bottom',
+    '开了底部显示歌名和作者两行，点按暂停或继续': 'Title and artist at the bottom; tap to pause/resume',
     '隐藏通话按钮': 'Hide call buttons',
-    '资料页不显示通话按钮': 'No call buttons on profiles',
+    '开了资料页不显示通话和视频通话按钮': 'Hides call and video-call buttons on profiles',
     '播放模式选项': 'Playback mode options',
     '睡眠定时': 'Sleep timer',
-    '到时暂停播放': 'Pause playback when time is up',
+    '开了到下面填的时间自动暂停播放': 'Pauses playback after the time below',
     '媒体工具（改后重载生效）': 'Media tools (reload to apply)',
     '缓存上限（吉字节）': 'Cache limit (GB)',
     '打开最近书签': 'Open latest bookmark',
-    '跳到最近书签': 'Jump to the latest bookmark',
+    '点开跳到最近收藏的那条消息': 'Jump to your latest bookmarked message',
     '播放与定时': 'Playback & timer',
     '播放模式': 'Playback mode',
     '播完停止': 'Stop at end',
@@ -348,7 +349,7 @@ _UI_TEXT_EN = {
     '睡眠定时（分钟）': 'Sleep timer (minutes)',
     '自动更新': 'Auto update',
     '自动检查更新': 'Check for updates',
-    '启动时检查，有新版提示': 'Check on start, prompt if new',
+    '开了启动时自动查新版，有新版弹窗提示': 'Checks on start and prompts if a new version exists',
     '检查并下载更新': 'Check & download update',
     '一键更新全部': 'Update all',
     '四包有新版全部下载校验': 'Download all four packs if newer',
@@ -366,6 +367,37 @@ _UI_TEXT_EN = {
     '中文': 'Chinese',
     '英文': 'English',
     '语言已切换，重载插件后生效': 'Language switched; reload to apply',
+    '九个小工具合在一个包里': 'Nine small tools in one pack',
+    '先开总开关，再到下面各组细调；改总开关后重载插件生效': 'Turn on a master switch first, then fine-tune below; reload after changing master switches',
+    '通用设置': 'General',
+    '开了侧边栏多一个「插件」入口，点开直达插件管理': 'Adds a Plugins entry to the sidebar',
+    '开了看头像大图时，菜单里能跳回发头像的那条消息': 'From an avatar photo, jump back to its message',
+    '开了勾选的文件能一次保存到下载文件夹': 'Save selected files to Downloads in one go',
+    '开了小组件栏显示内存占用，下面可调颜色和电池': 'Memory usage pill; tune color and battery below',
+    '开了下面「聊天媒体工具」那组才生效': 'Enables the Chat & media tools group below',
+    '开了迷你应用和网页能折叠成悬浮小窗': 'Mini apps and web pages can float as small windows',
+    '开了能长按拖文件和文字来发送': 'Long-press and drag files or text to send',
+    '开了下面两个防剧透开关才生效，默认不展开': 'Enables the two anti-spoiler switches below; reveals stay off by default',
+    '开了下面「媒体工具」那组才生效': 'Enables the Media tools group below',
+    '开了在小组件栏显示内存占用': 'Show memory usage in the pill bar',
+    '每隔几秒刷新一次数字，别填太小': 'How often the numbers refresh; avoid tiny values',
+    '小组件上显示哪几个数字': 'Which numbers the pill shows',
+    '选自定义时用下面填的颜色': 'Custom uses the color entered below',
+    '如 #FFFFFF，颜色选自定义时生效': 'e.g. #FFFFFF; used when color is Custom',
+    '开了小组件里顺带显示电量': 'Also show battery level in the pill',
+    '电量用什么样子显示': 'How the battery level is shown',
+    '图片与状态': 'Images & status',
+    '聊天与共享媒体': 'Chats & shared media',
+    '音乐播放': 'Music playback',
+    '两个都开折叠手势可能被抢，留一个就行': 'With both on, the fold gesture may clash; keep one',
+    '文件夹与缓存': 'Folders & cache',
+    '看图与视频': 'Viewing & video',
+    '书签与小工具': 'Bookmarks & extras',
+    '缓存最多留多少，超过就删最旧的': 'Max cache to keep; oldest is deleted beyond this',
+    '开了下面选的播放模式才生效': 'Enables the playback mode chosen below',
+    '播完后停下、循环，还是自动播下一条': 'Stop, loop, or auto-play the next one at the end',
+    '多少分钟后暂停播放': 'Minutes until playback pauses',
+    '这是现在装的版本': 'The version currently installed',
 }
 
 
@@ -1244,20 +1276,33 @@ class RAMInfoPlugin:
         from ui.settings import Header, Switch, Input, Selector, Divider
         return [
             Header(_t("内存信息小组件")),
-            Switch("ram_enable_pill", _t("显示小组件"), True, on_change=lambda v: self.set_setting("ram_enable_pill", v)),
-            Input("ram_update_interval", _t("刷新间隔（秒）"), "3", on_change=lambda v: self.set_setting("ram_update_interval", v)),
-            Selector("ram_show_type", _t("内存显示"), 0, [_t("已用和剩余"), _t("只显示已用"), _t("只显示剩余")],
+            Switch(key="ram_enable_pill", text=_t("显示小组件"),
+                   subtext=_t("开了在小组件栏显示内存占用"), default=True,
+                   on_change=lambda v: self.set_setting("ram_enable_pill", v)),
+            Input(key="ram_update_interval", text=_t("刷新间隔（秒）"),
+                  subtext=_t("每隔几秒刷新一次数字，别填太小"), default="3",
+                  on_change=lambda v: self.set_setting("ram_update_interval", v)),
+            Selector(key="ram_show_type", text=_t("内存显示"),
+                     subtext=_t("小组件上显示哪几个数字"), default=0,
+                     items=[_t("已用和剩余"), _t("只显示已用"), _t("只显示剩余")],
                      on_change=lambda v: self.set_setting("ram_show_type", v)),
             Divider(),
-            Header(_t("外观")),
-            Selector("ram_color_mode", _t("小组件颜色"), 0, [_t("默认"), _t("白色"), _t("绿色"), _t("红色"), _t("蓝色"), _t("自定义")],
+            Header(_t("小组件外观")),
+            Selector(key="ram_color_mode", text=_t("小组件颜色"),
+                     subtext=_t("选自定义时用下面填的颜色"), default=0,
+                     items=[_t("默认"), _t("白色"), _t("绿色"), _t("红色"), _t("蓝色"), _t("自定义")],
                      on_change=lambda v: self.set_setting("ram_color_mode", v)),
-            Input("ram_custom_hex_color", _t("自定义颜色值"), "#FFFFFF",
+            Input(key="ram_custom_hex_color", text=_t("自定义颜色值"),
+                  subtext=_t("如 #FFFFFF，颜色选自定义时生效"), default="#FFFFFF",
                   on_change=lambda v: self.set_setting("ram_custom_hex_color", v)),
             Divider(),
-            Header(_t("电池")),
-            Switch("ram_enable_battery", _t("显示电池"), False, on_change=lambda v: self.set_setting("ram_enable_battery", v)),
-            Selector("ram_battery_format", _t("电池显示"), 0, [_t("只显示百分比"), _t("闪电图标"), _t("电池图标")],
+            Header(_t("电池（可选）")),
+            Switch(key="ram_enable_battery", text=_t("显示电池"),
+                   subtext=_t("开了小组件里顺带显示电量"), default=False,
+                   on_change=lambda v: self.set_setting("ram_enable_battery", v)),
+            Selector(key="ram_battery_format", text=_t("电池显示"),
+                     subtext=_t("电量用什么样子显示"), default=0,
+                     items=[_t("只显示百分比"), _t("闪电图标"), _t("电池图标")],
                      on_change=lambda v: self.set_setting("ram_battery_format", v)),
         ]
 
@@ -2817,51 +2862,54 @@ class OkGramPlugin(_HostComponent):
     def create_settings(self) -> List[Any]:
         return [
             Header(text=_t("聊天媒体工具")),
+            Header(text=_t("图片与状态")),
             Switch(
                 key="ok_images",
                 text=_t("清晰图片"),
-                subtext=_t("头像、媒体、封面更清晰"),
+                subtext=_t("开了头像、聊天媒体和封面加载更清晰的图"),
                 default=True,
                 on_change=self._on_images,
             ),
             Switch(
                 key="ok_status",
                 text=_t("状态动画循环"),
-                subtext=_t("动态状态一直循环"),
+                subtext=_t("开了动态状态表情一直循环播放"),
                 default=True,
                 on_change=self._on_status,
             ),
+            Header(text=_t("聊天与共享媒体")),
             Switch(
                 key="ok_join_request_direct_profile",
                 text=_t("入群申请直达资料页"),
-                subtext=_t("点用户直接看资料"),
+                subtext=_t("开了在入群申请里点用户，直接打开他的资料页"),
                 default=True,
                 on_change=self._on_join_request_direct_profile_change,
             ),
             Switch(
                 key="ok_split_media",
                 text=_t("拆分照片与视频"),
-                subtext=_t("共享媒体分两个标签页"),
+                subtext=_t("开了共享媒体里照片和视频分成两个标签页"),
                 default=True,
                 on_change=lambda v: self.set_split_flag("media", v),
             ),
             Switch(
                 key="ok_split_voice",
                 text=_t("拆分语音与视频消息"),
-                subtext=_t("共享媒体分两个标签页"),
+                subtext=_t("开了共享媒体里语音和视频消息分成两个标签页"),
                 default=True,
                 on_change=lambda v: self.set_split_flag("voice", v),
             ),
+            Header(text=_t("音乐播放")),
             Switch(
                 key="ok_reset_progress",
                 text=_t("切歌从头播"),
-                subtext=_t("换歌时从头播放"),
+                subtext=_t("开了切到下一首时从头播，不接着上次进度"),
                 default=True,
             ),
             Switch(
                 key="ok_topic_playlist",
                 text=_t("话题内播放列表"),
-                subtext=_t("只播当前话题的歌"),
+                subtext=_t("开了在话题里听歌，只播这个话题里的歌"),
                 default=True,
             ),
         ]
@@ -6109,12 +6157,12 @@ class MiniAppFloatPlugin(_HostComponent):
                 key="mini_enabled",
                 text=_t("浮动模式"),
                 default=True,
-                subtext=_t("点向下箭头折叠成悬浮窗"),
+                subtext=_t("开了点向下箭头，迷你应用和网页折叠成悬浮小窗"),
             ),
             Text(
                 text=_t("如何使用"),
                 icon="msg_info",
-                subtext=_t("悬浮窗用法"),
+                subtext=_t("点开看悬浮窗怎么拖、怎么放大缩小"),
                 on_click=self.show_instruction,
             ),
             Header(text=_t("所需权限")),
@@ -6131,7 +6179,8 @@ class MiniAppFloatPlugin(_HostComponent):
                 on_click=self._open_browser_settings,
             ),
             Divider(text=_t("适用于迷你应用和内置浏览器网站")),
-            Text(text=_t("与返回手势类插件同开可能冲突，二选一")),
+            Text(text=_t("与返回手势类插件同开可能冲突，二选一"),
+                 subtext=_t("两个都开折叠手势可能被抢，留一个就行")),
         ]
 # ================= DirectDrop Send Fork（原 @koshbko / @qe4ank，三处修复见文件头） =================
 
@@ -9460,28 +9509,28 @@ class DirectDropPlugin(_HostComponent):
             Switch(
                 key="dd_open_preview_before_send",
                 text=_t("发送前预览"),
-                subtext=_t("发送前先打开预览"),
+                subtext=_t("开了拖放发送前先打开预览，确认了再发"),
                 default=True,
                 icon="msg_photo",
             ),
             Switch(
                 key="dd_enable_drag_out",
                 text=_t("拖出文件媒体"),
-                subtext=_t("长按文件即可拖出"),
+                subtext=_t("开了长按文件或媒体，就能拖到别处"),
                 default=True,
                 icon="msg_share",
             ),
             Switch(
                 key="dd_enable_text_drag",
                 text=_t("拖走选中文本"),
-                subtext=_t("选中文字长按拖到输入框"),
+                subtext=_t("开了选中文字后长按，能拖到输入框里"),
                 default=True,
                 icon="msg_copy",
             ),
             Switch(
                 key="dd_allow_same_chat_drop",
                 text=_t("同聊天放回文件"),
-                subtext=_t("拖出的文件可放回原聊天"),
+                subtext=_t("开了拖出的文件还能放回原来的聊天"),
                 default=True,
                 icon="msg_forward",
             ),
@@ -9744,11 +9793,11 @@ class AntiSpoilerComponent(_HostComponent):
         return [
             Header(text=_t("防剧透（改后重载生效）")),
             Switch(key="spoiler_text", text=_t("展开文字剧透"),
-                   subtext=_t("文字剧透直接可见"),
+                   subtext=_t("开了带剧透的文字不用点，直接看得见"),
                    default=False,
                    on_change=lambda v: self.set_setting("spoiler_text", v)),
             Switch(key="spoiler_media", text=_t("展开媒体剧透"),
-                   subtext=_t("图片视频不再模糊"),
+                   subtext=_t("开了带剧透的图片视频不用点，不再模糊"),
                    default=False,
                    on_change=lambda v: self.set_setting("spoiler_media", v)),
         ]
@@ -10940,40 +10989,46 @@ class MediaSuiteComponent(_HostComponent):
                                default=default,
                                on_change=lambda v, k=key: self.set_setting(k, v)))
 
-        sw("ms_folder_return", _t("返回原文件夹"), _t("退出聊天回到原文件夹"))
-        sw("ms_cache_limit", _t("缓存自动清理"), _t("超上限删最旧缓存"), default=False)
+        rows.append(Header(text=_t("文件夹与缓存")))
+        sw("ms_folder_return", _t("返回原文件夹"), _t("开了退出聊天后回到进来时的文件夹"))
+        sw("ms_cache_limit", _t("缓存自动清理"), _t("开了缓存超过下面上限时，自动删最旧的"), default=False)
         rows.append(Input(key="ms_cache_limit_gb", text=_t("缓存上限（吉字节）"),
+                          subtext=_t("缓存最多留多少，超过就删最旧的"),
                           default="4",
                           on_change=lambda v: self.set_setting("ms_cache_limit_gb", v)))
-        sw("ms_counts_wan", _t("万/亿计数"), _t("如 4.8万"))
-        sw("ms_long_names", _t("三行文件名"), _t("长文件名显示三行"), default=False)
-        sw("ms_fast_viewer", _t("相邻媒体预加载"), _t("预载前后各 2 张"))
-        sw("ms_thumbnails", _t("缩略图轨"), _t("底部缩略图点按跳转"))
-        sw("ms_viewer_toolbar", _t("照片/视频工具栏"), _t("保存、定位消息、倍速、定时"))
-        sw("ms_library_prefetch", _t("媒体库预加载"), _t("提前加载下一页"))
-        sw("ms_auto_rotate", _t("自动旋转"), _t("按媒体横竖转屏"), default=False)
-        sw("ms_native_pause_fix", _t("视频暂停修正"), _t("退出查看器不强制暂停"))
-        sw("ms_background_audio", _t("后台听视频"), _t("退出后音频继续播"), default=False)
-        sw("ms_system_pip", _t("系统画中画"), _t("切后台自动小窗播放"))
-        sw("ms_media_controls", _t("系统播控"), _t("通知栏和锁屏控制"))
-        sw("ms_bookmarks", _t("收藏夹入口"), _t("侧边栏直达收藏夹"))
-        sw("ms_bookmark_button", _t("书签按钮"), _t("查看器里收藏消息"), default=False)
+        sw("ms_counts_wan", _t("万/亿计数"), _t("开了大数字显示成 4.8万 这样，不再一长串"))
+        sw("ms_long_names", _t("三行文件名"), _t("开了长文件名最多显示三行，不容易被截断"), default=False)
+        rows.append(Header(text=_t("看图与视频")))
+        sw("ms_fast_viewer", _t("相邻媒体预加载"), _t("开了提前加载前后各 2 张，左右滑更跟手"))
+        sw("ms_thumbnails", _t("缩略图轨"), _t("开了看图时底部有一排缩略图，点哪张跳哪张"))
+        sw("ms_viewer_toolbar", _t("照片/视频工具栏"), _t("开了查看器多一排工具：保存、定位、倍速、定时"))
+        sw("ms_library_prefetch", _t("媒体库预加载"), _t("开了提前加载媒体库下一页，往下翻不用等"))
+        sw("ms_auto_rotate", _t("自动旋转"), _t("开了按图片视频的横竖自动转屏"), default=False)
+        sw("ms_native_pause_fix", _t("视频暂停修正"), _t("开了退出查看器时不强制暂停视频"))
+        sw("ms_background_audio", _t("后台听视频"), _t("开了退出查看器后，视频声音继续在后台播"), default=False)
+        sw("ms_system_pip", _t("系统画中画"), _t("开了切到后台时视频自动变成小窗继续播"))
+        sw("ms_media_controls", _t("系统播控"), _t("开了能在通知栏和锁屏上暂停、继续播放"))
+        rows.append(Header(text=_t("书签与小工具")))
+        sw("ms_bookmarks", _t("收藏夹入口"), _t("开了侧边栏多一个收藏夹入口，点开直达"))
+        sw("ms_bookmark_button", _t("书签按钮"), _t("开了查看器里有书签按钮，能收藏当前消息"), default=False)
         rows.append(Text(text=_t("打开最近书签"),
-                         subtext=_t("跳到最近书签"),
+                         subtext=_t("点开跳到最近收藏的那条消息"),
                          on_click=self._open_latest_bookmark))
-        sw("ms_sleep_clock", _t("定时时钟"), _t("查看器倒计时，点按延后"), default=False)
-        sw("ms_music_two_line", _t("音乐双行条"), _t("底部显示歌名作者"), default=False)
-        sw("ms_hide_profile_buttons", _t("隐藏通话按钮"), _t("资料页不显示通话按钮"), default=False)
+        sw("ms_sleep_clock", _t("定时时钟"), _t("开了查看器显示倒计时，点按加 15 分钟、长按取消"), default=False)
+        sw("ms_music_two_line", _t("音乐双行条"), _t("开了底部显示歌名和作者两行，点按暂停或继续"), default=False)
+        sw("ms_hide_profile_buttons", _t("隐藏通话按钮"), _t("开了资料页不显示通话和视频通话按钮"), default=False)
         rows.append(Divider())
         rows.append(Header(text=_t("播放与定时")))
-        sw("ms_play_mode", _t("播放模式选项"))
+        sw("ms_play_mode", _t("播放模式选项"), _t("开了下面选的播放模式才生效"))
         rows.append(Selector(key="ms_play_mode_value", text=_t("播放模式"),
+                             subtext=_t("播完后停下、循环，还是自动播下一条"),
                              default=0,
                              items=[_t("播完停止"), _t("循环播放"), _t("连续播放下一条")],
                              on_change=lambda v: self.set_setting(
                                  "ms_play_mode_value", v)))
-        sw("ms_sleep_timer", _t("睡眠定时"), _t("到时暂停播放"), default=False)
+        sw("ms_sleep_timer", _t("睡眠定时"), _t("开了到下面填的时间自动暂停播放"), default=False)
         rows.append(Input(key="ms_sleep_minutes", text=_t("睡眠定时（分钟）"),
+                          subtext=_t("多少分钟后暂停播放"),
                           default="30",
                           on_change=lambda v: (self.set_setting(
                               "ms_sleep_minutes", v), self._arm_sleep_timer())))
@@ -11429,14 +11484,15 @@ class _UpdateChecker:
             Divider(),
             Header(text=_t("自动更新")),
             Switch(key="upd_enabled", text=_t("自动检查更新"), default=True,
-                   subtext=_t("启动时检查，有新版提示")),
+                   subtext=_t("开了启动时自动查新版，有新版弹窗提示")),
             Text(text=_t("检查并下载更新"),
                  subtext=_t("下载新版并校验后导入"),
                  on_click=self.check_and_download),
             Text(text=_t("一键更新全部"),
                  subtext=_t("四包有新版全部下载校验"),
                  on_click=self.check_and_update_all),
-            Text(text=_t("当前版本 v") + __version__),
+            Text(text=_t("当前版本 v") + __version__,
+                 subtext=_t("这是现在装的版本")),
         ]
         return rows
 
@@ -11559,9 +11615,12 @@ class XiaoyuToolboxPack(BasePlugin):
             return rows
 
     def _create_settings(self):
-        from ui.settings import Divider, Header, Selector, Switch
+        from ui.settings import Divider, Header, Selector, Switch, Text
         lang_index = self._sync_ui_lang()
         rows = [Header(text=_t("工具包 v") + __version__),
+                Text(text=_t("九个小工具合在一个包里"),
+                     subtext=_t("先开总开关，再到下面各组细调；改总开关后重载插件生效")),
+                Header(text=_t("通用设置")),
                 Selector(key="ui_lang", text=_t("语言"),
                          subtext=_t("切换后重载插件生效"),
                          default=lang_index,
@@ -11579,8 +11638,21 @@ class XiaoyuToolboxPack(BasePlugin):
             ("pack_spoiler_enabled", _t("防剧透")),
             ("pack_media_enabled", _t("媒体工具")),
         ]
+        # 每个总开关的大白话说明（开了有什么用），按 key 配字典
+        descriptions = {
+            "pack_shortcut_enabled": _t("开了侧边栏多一个「插件」入口，点开直达插件管理"),
+            "pack_avatar_enabled": _t("开了看头像大图时，菜单里能跳回发头像的那条消息"),
+            "pack_ssf_enabled": _t("开了勾选的文件能一次保存到下载文件夹"),
+            "pack_ram_enabled": _t("开了小组件栏显示内存占用，下面可调颜色和电池"),
+            "pack_okgram_enabled": _t("开了下面「聊天媒体工具」那组才生效"),
+            "pack_mini_enabled": _t("开了迷你应用和网页能折叠成悬浮小窗"),
+            "pack_direct_drop_enabled": _t("开了能长按拖文件和文字来发送"),
+            "pack_spoiler_enabled": _t("开了下面两个防剧透开关才生效，默认不展开"),
+            "pack_media_enabled": _t("开了下面「媒体工具」那组才生效"),
+        }
         for key, label in labels:
-            rows.append(Switch(key=key, text=label, default=True,
+            rows.append(Switch(key=key, text=label,
+                               subtext=descriptions.get(key), default=True,
                                on_change=lambda v, k=key: self.set_setting(k, v)))
         rows.append(Divider())
         for comp in (self._ram, self._okgram, self._mini, self._direct_drop,

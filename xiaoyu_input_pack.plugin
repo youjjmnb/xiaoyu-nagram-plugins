@@ -12378,38 +12378,52 @@ class ForwardPlusComponent(_Component):
                 blocked_text = _client_problem() or self._blocked
             finally:
                 _LANG[0] = saved_lang
-            return [Header(text=_ui("转发增强", "Forward Plus")),
+            return [Header(text=_ui("转发增强 · 转发时改字/回复", "Forward Plus · Edit/Reply on Forward")),
                     Divider(text=blocked_text)]
         return [
             Switch(
                 key="fp_enable_forward_reply",
                 text=_ui("转发时回复", "Reply on Forward"),
-                subtext=_ui("转发与回复面板同开",
-                            "Forward and reply panels together"),
+                subtext=_ui("开了：转发时同时打开回复面板，转发完顺手"
+                            "就能回对方一句，不用再单独找回复",
+                            "On: the reply panel opens together with "
+                            "forwarding, so you can answer right "
+                            "after forwarding"),
                 default=True,
                 icon=_pick_icon("menu_reply", "msg_forward", "msg_share", "msg_send", "msg_edit"),
             ),
             Switch(
                 key="fp_enable_forward_edit",
                 text=_ui("编辑转发文本", "Edit Forwarded Text"),
-                subtext=_ui("点预览文本直接修改",
-                            "Tap preview text to edit"),
+                subtext=_ui("开了：转发前点一下预览里的文字就能改，"
+                            "改完再发，不用发出去以后再编辑",
+                            "On: tap the preview text to edit it "
+                            "before forwarding, instead of editing "
+                            "after sending"),
                 default=True,
                 icon="msg_edit",
             ),
             Switch(
                 key="fp_auto_open_on_hide",
                 text=_ui("自动打开编辑", "Auto-open Editor"),
-                subtext=_ui("隐藏发送者姓名时打开键盘",
-                            "Open keyboard when hiding sender name"),
+                subtext=_ui("开了：转发时一隐藏发送者姓名，就自动弹出"
+                            "键盘让你改文字，省一次点按",
+                            "On: hiding the sender name while "
+                            "forwarding pops the keyboard up "
+                            "automatically, saving a tap"),
                 default=False,
                 icon=_pick_icon("input_keyboard", "msg_keyboard", "msg_instant", "msg_edit"),
             ),
             Switch(
                 key="fp_keep_attach_in_input",
                 text=_ui("输入时保留附件按钮", "Keep Attach Button"),
-                subtext=_ui("与悬浮附件按钮二选一",
-                            "Mutually exclusive with floating attach"),
+                subtext=_ui("开了：打字时附件（回形针）按钮一直留在"
+                            "输入框里，不会被文字挤掉；和下面的"
+                            "悬浮附件二选一，别两个都开",
+                            "On: the attach (paperclip) button stays "
+                            "in the input box while typing and is "
+                            "never squeezed out; pick this or the "
+                            "floating attach below, not both"),
                 default=False,
                 icon="msg_input_attach2",
             ),
@@ -13903,12 +13917,15 @@ class _UpdateChecker:
     def settings_rows(self):
         rows = [
             Divider(),
-            Header(text=_ui("自动更新", "Auto Update")),
+            Header(text=_ui("自动更新 · 新版提醒与下载", "Auto Update · Notify & Download")),
             Switch(key="upd_enabled",
                    text=_ui("自动检查更新", "Check for Updates"),
                    default=True,
-                   subtext=_ui("有新版时提示",
-                               "Notify when a new version is available")),
+                   subtext=_ui("开了：打开应用时自动看看有没有新版，有就"
+                               "提醒你，不用自己惦记着查",
+                               "On: checks for a new version when the "
+                               "app opens and reminds you, so you do "
+                               "not have to check yourself")),
             Text(text=_ui("检查并下载更新", "Check and Download Update"),
                  subtext=_ui("下载后手动导入覆盖",
                              "Download, then import manually"),
@@ -14041,9 +14058,29 @@ class XiaoyuInputPack(BasePlugin):
         except Exception:
             _UI_LANG[0] = 0
         items = [
-            Header(text=_ui("输入包", "Input Pack")),
+            Header(text=_ui("输入包 · 打字发送增强",
+                            "Input Pack · Typing & Sending")),
+            Text(text=_ui("这包是干嘛的", "What this pack does"),
+                 subtext=_ui("把打字发消息相关的功能合在一个插件里："
+                             "快速发贴纸、第二草稿、长日志自动折叠、"
+                             "转发时改字和回复、贴纸表情面板列数、"
+                             "悬浮附件按钮。想用哪个开哪个，不想用的"
+                             "关着就行，不用再单独装那几个原版插件。",
+                             "All typing-and-sending helpers in one "
+                             "plugin: quick stickers, a second draft, "
+                             "auto-folding long logs, editing/replying "
+                             "when forwarding, panel column counts and "
+                             "a floating attach button. Turn on only "
+                             "what you want; no need for the original "
+                             "plugins separately.")),
             Text(text=_ui("与原版插件不能同时启用",
-                          "Do not enable with the original plugins")),
+                          "Do not enable with the original plugins"),
+                 subtext=_ui("装了本包就停用快速贴纸、第二草稿、"
+                             "转发增强等原版插件，不然功能会重复、"
+                             "互相打架。",
+                             "Disable the original quick-sticker, "
+                             "second-draft, forward-plus etc. plugins, "
+                             "or features will duplicate and clash.")),
             Selector(key="ui_lang",
                      text=_ui("设置语言", "Settings Language"),
                      default=0, items=["中文", "English"],
@@ -14051,48 +14088,65 @@ class XiaoyuInputPack(BasePlugin):
             Text(text=_ui("切换后重新打开设置页生效",
                           "Reopen settings to apply")),
             Divider(),
-            Header(text=_ui("快速贴纸", "Quick Stickers")),
+            Header(text=_ui("快速贴纸 · 长按速发", "Quick Stickers · Long-press to Send")),
             Switch(key="qs_enabled",
                    text=_ui("快速贴纸", "Quick Stickers"), default=True,
-                   subtext=_ui("长按贴纸按钮，松开发送；重启生效",
-                               "Long-press the sticker button, release "
-                               "to send; restart to apply")),
-            Selector(key="backing_mode", text=_ui("底衬", "Backing"),
+                   subtext=_ui("开了：长按表情/贴纸按钮弹出最近贴纸，"
+                               "滑到想发的那张松手就发，不用打开贴纸"
+                               "面板慢慢找（改后重启应用生效）",
+                               "On: long-press the emoji/sticker button "
+                               "to pop up recent stickers, slide to one "
+                               "and release to send — no need to open "
+                               "the sticker panel (restart to apply)")),
+            Selector(key="backing_mode", text=_ui("贴纸底衬", "Sticker Backing"),
                      default=1,
                      items=(["None", "Per Sticker", "Shared"]
                             if _UI_LANG[0] == 1
                             else ["无", "每个贴纸独立", "共用"])),
-            Selector(key="speed", text=_ui("翻页速度", "Page Speed"),
+            Selector(key="speed", text=_ui("贴纸翻页速度", "Sticker Page Speed"),
                      default=1,
                      items=(["Slow", "Medium", "Fast", "Very Fast"]
                             if _UI_LANG[0] == 1
                             else ["慢", "中", "快", "极快"])),
             Divider(),
-            Header(text=_ui("第二草稿", "Second Draft")),
+            Header(text=_ui("第二草稿 · 多存一份草稿", "Second Draft · One Extra Draft")),
             Switch(key="ds_enabled",
                    text=_ui("第二草稿", "Second Draft"), default=True,
-                   subtext=_ui("每个聊天多一行草稿；重启生效",
-                               "One extra draft row per chat; "
-                               "restart to apply")),
+                   subtext=_ui("开了：每个聊天输入框上方多一行第二草稿，"
+                               "能另存一份没写完的话，还能和正在打的"
+                               "一键互换（改后重启应用生效）",
+                               "On: an extra draft row above the input "
+                               "box in every chat — stash another "
+                               "unfinished message and swap it with "
+                               "what you are typing (restart to apply)")),
             Divider(),
-            Header(text=_ui("长文自动引用", "Long Text Auto Quote")),
+            Header(text=_ui("长文自动引用 · 长日志不刷屏", "Long Text Auto Quote · No Flood")),
             Switch(key="lqa_enabled",
                    text=_ui("长文自动引用", "Long Text Auto Quote"),
                    default=True,
-                   subtext=_ui("长日志自动折叠为引用",
-                               "Long logs collapse into a quote")),
+                   subtext=_ui("开了：你发出的长日志会自动折成引用块，"
+                               "群里不刷屏，别人点开还能看全文",
+                               "On: long logs you send auto-fold into a "
+                               "quote block, so chats are not flooded; "
+                               "tap to read the full text")),
             Switch(key="skip_commands",
                    text=_ui("忽略命令", "Ignore Commands"),
                    default=True,
-                   subtext=_ui("点号开头的消息不折叠",
-                               "Messages starting with a dot "
-                               "are not folded")),
+                   subtext=_ui("开了：以 . 开头的命令消息不折叠、原样发出，"
+                               "给机器人的命令不会被折坏",
+                               "On: messages starting with a dot are "
+                               "sent as-is and never folded, so bot "
+                               "commands stay intact")),
             Divider(),
-            Header(text=_ui("转发增强", "Forward Plus")),
+            Header(text=_ui("转发增强 · 转发时改字/回复", "Forward Plus · Edit/Reply on Forward")),
             Switch(key="fp_enabled",
                    text=_ui("转发增强", "Forward Plus"), default=False,
-                   subtext=_ui("默认关；开启后重启生效",
-                               "Off by default; restart to apply")),
+                   subtext=_ui("开了：转发消息时能改转发文字、顺带"
+                               "回复（下面几项才管用）；默认关，改后"
+                               "重启应用生效",
+                               "On: edit text and reply while "
+                               "forwarding (enables the options below); "
+                               "off by default, restart to apply")),
         ]
         try:
             items.extend(self._fp.create_settings())
@@ -14102,26 +14156,46 @@ class XiaoyuInputPack(BasePlugin):
                                       "Forward Plus settings failed to load")))
         items.extend([
             Divider(),
-            Header(text=_ui("面板与论坛", "Panel and Forums")),
+            Header(text=_ui("面板与论坛 · 列数和话题标签", "Panels & Forums · Columns & Tabs")),
             Switch(key="ok_stickers",
                    text=_ui("贴纸五列", "Five-column Stickers"),
                    default=False,
+                   subtext=_ui("开了：贴纸面板固定每行 5 个，贴纸"
+                               "更大更好点，不会挤成一排小图",
+                               "On: the sticker panel is fixed at 5 "
+                               "per row, so stickers stay big and easy "
+                               "to tap"),
                    on_change=self._ok.on_stickers_change),
             Switch(key="ok_emoji",
                    text=_ui("表情八列", "Eight-column Emoji"),
                    default=False,
+                   subtext=_ui("开了：表情面板固定每行 8 个，大小"
+                               "整齐好找，不会忽大忽小",
+                               "On: the emoji panel is fixed at 8 per "
+                               "row, neat and even, easy to browse"),
                    on_change=self._ok.on_emoji_change),
             Switch(key="ok_always_tabs_forums",
                    text=_ui("论坛标签常显", "Always Show Forum Tabs"),
                    default=False,
+                   subtext=_ui("开了：群里的话题（论坛）标签一直显示，"
+                               "不用点开才看得到，切换话题更快",
+                               "On: forum topic tabs in groups stay "
+                               "visible all the time, so switching "
+                               "topics is quicker"),
                    on_change=self._ok.on_always_tabs_change),
             Divider(),
-            Header(text=_ui("悬浮附件", "Floating Attach")),
+            Header(text=_ui("悬浮附件 · 按钮不被挤掉", "Floating Attach · Never Squeezed Out")),
             Switch(key="fab_enabled",
                    text=_ui("悬浮附件按钮", "Floating Attach Button"),
                    default=False,
-                   subtext=_ui("默认关；开启后重启生效",
-                               "Off by default; restart to apply")),
+                   subtext=_ui("开了：打字打满时附件按钮挪到侧边悬浮"
+                               "着，不会被文字挤没，随时能发图片文件；"
+                               "默认关，改后重启应用生效",
+                               "On: when typed text fills the box, the "
+                               "attach button floats at the side instead "
+                               "of being squeezed out, so you can always "
+                               "send photos/files; off by default, "
+                               "restart to apply")),
         ])
         items.extend(self._updater.settings_rows())
         return items

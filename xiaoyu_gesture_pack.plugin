@@ -698,11 +698,13 @@ class AnimationSpeed(_ComponentBase):
                                   on_change=self._on_change))
         items += [
             Switch(key="nav", text=_tr("屏幕过渡", "Screen transitions"), default=True,
+                   subtext=_tr("开：进出聊天、返回上一页的滑动动画也跟着变速；关：只有页面里的动画变速",
+                               "On: page slide animations follow the speed too; off: only in-page animations"),
                    on_change=self._on_change),
             Switch(key="springs", text=_tr("弹簧动画", "Spring animations"), default=True,
-                   subtext=_tr("抽屉、弹窗", "Drawer, popups"), on_change=self._on_change),
+                   subtext=_tr("开：抽屉、弹窗这类带弹性的动画也跟着变速；关：它们保持原速", "On: springy drawer/popup animations follow the speed; off: they stay normal"), on_change=self._on_change),
             Switch(key="scroll", text=_tr("自动滚动", "Auto scroll"), default=True,
-                   subtext=_tr("跳转消息", "Jump to message"), on_change=self._on_change),
+                   subtext=_tr("开：点引用跳到原消息等自动滚动也跟着变速；关：滚动保持原速", "On: auto-scroll (e.g. jump to quoted message) follows the speed; off: normal scroll"), on_change=self._on_change),
             Text(text=_tr("恢复原速", "Reset speed"), accent=True, on_click=self._reset),
         ]
         return items
@@ -1040,10 +1042,10 @@ class FastSelectPlugin(_ComponentBase):
     def create_settings(self) -> List[Any]:
         tap = ViewConfiguration.getTapTimeout()
         system = tap + ViewConfiguration.getLongPressTimeout()
-        speed = (_tr("倍数，范围 ", "Multiplier, ") + f"{MIN_SPEED:g}–{MAX_SPEED:g}")
-        press = _tr(f"毫秒，留空为系统值 {system}", f"ms, empty = system {system}")
+        speed = (_tr("拖到边缘时列表滚动的倍数，2 就是快一倍，范围 ", "Scroll multiplier at the edge (2 = twice as fast), ") + f"{MIN_SPEED:g}–{MAX_SPEED:g}")
+        press = _tr(f"按住多久才进入多选（毫秒），填小一点反应更快，留空用系统值 {system}", f"How long to hold before multi-select starts (ms); smaller = faster, empty = system {system}")
         return [
-            Header(text=_tr("消息列表", "Messages")),
+            Header(text=_tr("聊天里多选消息时", "Selecting messages in a chat")),
             Input(
                 key="msg_scale",
                 text=_tr("滚动速度", "Scroll speed"),
@@ -1059,7 +1061,7 @@ class FastSelectPlugin(_ComponentBase):
                 icon="msg_recent",
                 on_change=self.changed,
             ),
-            Header(text=_tr("会话列表", "Chats")),
+            Header(text=_tr("会话列表里多选时", "Selecting chats in the chat list")),
             Input(
                 key="chat_scale",
                 text=_tr("滚动速度", "Scroll speed"),
@@ -1079,7 +1081,7 @@ class FastSelectPlugin(_ComponentBase):
                 key="boost",
                 text=_tr("边缘加速", "Edge boost"),
                 default=True,
-                subtext=_tr("越靠边缘滚动越快", "Faster near the edge"),
+                subtext=_tr("开：拖选时手指越贴近屏幕上下边缘，列表滚得越快，选一大片更省事；关：匀速滚动", "On: the closer your finger is to the top/bottom edge while drag-selecting, the faster it scrolls; off: steady speed"),
                 icon="msg_speed_superfast",
             ),
         ]
@@ -1922,8 +1924,8 @@ CONF_HIDE_INCOMPAT_HINT=_L
 THRESHOLD_CHOICES=[400,600,800,1000]
 def build_settings(plugin):
 	B=plugin;E=[get_string(_O),get_string(_P)];F=[get_string(_R).format(A)for A in THRESHOLD_CHOICES];G=[get_string(_S),get_string(_T),get_string(_U),get_string(_V)];H=[get_string(_W),get_string(_X),get_string(_Y),get_string(_Z)];A=[]
-	if is_predictive_back_supported():A.extend([Header(text=get_string(_M)),Switch(key=CONF_GESTURE_PREDICTIVE,text=get_string(_F),default=_C),Switch(key=CONF_GESTURE_SWIPE,text=get_string(_G),default=_C)])
-	A.extend([Selector(key=CONF_TARGET_MODE,text=get_string(_H),default=0,items=E),Selector(key=CONF_HOLD_THRESHOLD,text=get_string(_Q),default=1,items=F),Selector(key=CONF_VIBRATION,text=get_string(_I),default=2,items=G,on_change=lambda value:play_vibration(B,value)),Selector(key=CONF_ANIMATION,text=get_string(_J),default=0,items=H)]);C=get_incompatibility_reason()
+	if is_predictive_back_supported():A.extend([Header(text=get_string(_M)),Switch(key=CONF_GESTURE_PREDICTIVE,text=get_string(_F),default=_C,subtext=_tr('开：用系统返回手势（从屏幕边缘滑）时，按住不松手就能跳级返回','On: hold the system back gesture (edge swipe) to jump back further')),Switch(key=CONF_GESTURE_SWIPE,text=get_string(_G),default=_C,subtext=_tr('开：在应用内滑动返回时，按住不松手也能跳级返回','On: hold the in-app swipe-back to jump back further'))])
+	A.extend([Header(text=get_string(_N)),Selector(key=CONF_TARGET_MODE,text=get_string(_H),default=0,items=E),Selector(key=CONF_HOLD_THRESHOLD,text=get_string(_Q),default=1,items=F),Selector(key=CONF_VIBRATION,text=get_string(_I),default=2,items=G,on_change=lambda value:play_vibration(B,value)),Selector(key=CONF_ANIMATION,text=get_string(_J),default=0,items=H)]);C=get_incompatibility_reason()
 	if C and not B.get_setting(CONF_HIDE_INCOMPAT_HINT,_B):
 		I=get_string(_a);J={_q:lambda:get_string(_b).format(get_android_release()),_r:lambda:get_string(_c),_s:lambda:get_string(_e),_t:lambda:get_string(_d),_u:lambda:get_string(_K),'extera_disabled':lambda:get_string(_K)};D=J.get(C)
 		if D:
@@ -2291,6 +2293,7 @@ class OverscrollComponent(_ComponentBase):
         stretch_enabled = bool(self.get_setting("os_stretch_enabled", True))
 
         items: List[Any] = [
+            Header(text=_os_tr("效果开关（拉到头时的样子）", "Effects (when pulled past the end)")),
             Selector(
                 key="os_preset",
                 text=_os_tr("预设", "Preset"),
@@ -2303,7 +2306,7 @@ class OverscrollComponent(_ComponentBase):
                 key="os_bounce_enabled",
                 text=_os_tr("回弹", "Bounce"),
                 default=bounce_enabled,
-                subtext=_os_tr("列表弹回原位", "List springs back"),
+                subtext=_os_tr("开：列表拉过头松手后像橡皮筋一样弹回原位；关：不回弹", "On: pull past the end and release, the list springs back like a rubber band; off: no bounce"),
                 icon="msg_blur_linear",
                 on_change=self._on_bounce_toggle,
             ),
@@ -2311,7 +2314,7 @@ class OverscrollComponent(_ComponentBase):
                 key="os_zoom_enabled",
                 text=_os_tr("元素缩放", "Zoom items"),
                 default=zoom_enabled,
-                subtext=_os_tr("元素向后退", "Items recede"),
+                subtext=_os_tr("开：拉过头时列表内容会微微缩小、像向后退；关：内容大小不变", "On: content shrinks slightly as you pull past the end; off: size stays the same"),
                 icon="menu_intro",
                 on_change=self._on_zoom_toggle,
             ),
@@ -2319,10 +2322,11 @@ class OverscrollComponent(_ComponentBase):
                 key="os_stretch_enabled",
                 text=_os_tr("元素拉伸", "Stretch items"),
                 default=stretch_enabled,
+                subtext=_os_tr("开：拉过头时列表内容会被微微拉长变形；关：不变形", "On: content stretches slightly as you pull past the end; off: no stretch"),
                 icon="pip_video_expand",
                 on_change=self._on_stretch_toggle,
             ),
-            Divider(),
+            Header(text=_os_tr("手感参数（不懂就别动，用预设就行）", "Feel parameters (leave alone if unsure, presets are enough)")),
             Input(
                 key="os_intensity",
                 text=_os_tr("整体拉伸", "Overscroll tension"),
@@ -2385,7 +2389,7 @@ class OverscrollComponent(_ComponentBase):
                 )
             )
 
-        items.append(Divider())
+        items.append(Header(text=_os_tr("备份与恢复", "Backup & restore")))
         items.append(
             Text(
                 text=_os_tr("导出设置", "Export settings"),
@@ -3870,29 +3874,32 @@ class VideoGestureComponent(_ComponentBase):
             return Selector(key=key, text=text, default=current, items=items)
 
         return [
-            switch("vg_double_tap", _tr("双击快进退", "Double-tap seek"), subtext=_tr("双击左右区域", "Tap left or right side")),
+            Header(text=_tr("播放控制", "Playback")),
+            switch("vg_double_tap", _tr("双击快进退", "Double-tap seek"), subtext=_tr("开：双击画面左边后退、右边快进（秒数在下面选）；关：双击没反应", "On: double-tap left side to rewind, right side to fast-forward; off: double-tap does nothing")),
             selector("vg_seek_seconds", _tr("双击秒数", "Seek seconds"),
                      [("%d 秒" if _UI_LANG[0] != "en" else "%d s") % s for s in _VG_SEEK_CHOICES], 1),
-            switch("vg_center_pause", _tr("双击中央暂停", "Double-tap center to pause")),
-            switch("vg_hold_enabled", _tr("长按加速", "Hold to speed up"), subtext=_tr("松手恢复", "Restores on release")),
+            switch("vg_center_pause", _tr("双击中央暂停", "Double-tap center to pause"), subtext=_tr("开：双击画面中间暂停，再双击继续播放；关：双击中间没反应", "On: double-tap the center to pause, again to resume; off: center double-tap does nothing")),
+            switch("vg_hold_enabled", _tr("长按加速", "Hold to speed up"), subtext=_tr("开：按住画面不放就加速播放，松手恢复原速；关：长按没反应", "On: press and hold to play faster, release to return to normal; off: hold does nothing")),
             selector("vg_hold_speed", _tr("长按倍速", "Hold speed"),
                      [("%g倍" if _UI_LANG[0] != "en" else "%gx") % s for s in _VG_HOLD_CHOICES] + [_tr("自定义", "Custom")], 1),
             Input(key="vg_hold_speed_custom", text=_tr("自定义倍速", "Custom speed"),
                   default=str(self.get_setting("vg_hold_speed_custom", "2.0")),
                   subtext=_tr("选自定义时生效，0.25–4倍", "Used when Custom is selected, 0.25-4x")),
-            switch("vg_brightness_swipe", _tr("左侧竖滑亮度", "Left swipe: brightness")),
-            switch("vg_volume_swipe", _tr("右侧竖滑音量", "Right swipe: volume")),
-            switch("vg_restore_adjustments", _tr("恢复亮度音量", "Restore brightness/volume"), subtext=_tr("退出视频后", "After leaving video")),
+            Header(text=_tr("亮度与音量", "Brightness & volume")),
+            switch("vg_brightness_swipe", _tr("左侧竖滑亮度", "Left swipe: brightness"), subtext=_tr("开：在画面左半边上下滑调亮度（只影响看视频时）；关：左滑没反应", "On: swipe up/down on the left half to adjust brightness while watching; off: no effect")),
+            switch("vg_volume_swipe", _tr("右侧竖滑音量", "Right swipe: volume"), subtext=_tr("开：在画面右半边上下滑调音量；关：右滑没反应", "On: swipe up/down on the right half to adjust volume; off: no effect")),
+            switch("vg_restore_adjustments", _tr("恢复亮度音量", "Restore brightness/volume"), subtext=_tr("开：退出视频后亮度音量自动变回看之前的样子；关：保持调过的值", "On: brightness/volume go back to how they were after you leave the video; off: keep adjusted values")),
             selector("vg_auto_rotate", _tr("自动旋转", "Auto-rotate"),
                      [_tr("关闭", "Off"), _tr("跟随设备", "Follow device"), _tr("宽视频横屏", "Landscape for wide video")], 2),
             selector("vg_edge_dp", _tr("边缘让路", "Edge margin"), [_tr("窄", "Narrow"), _tr("标准", "Standard"), _tr("宽", "Wide"), _tr("特宽", "Extra wide")], 1),
-            switch("vg_hud", _tr("提示浮层", "Gesture hint")),
+            Header(text=_tr("提示与其它", "Hints & more")),
+            switch("vg_hud", _tr("提示浮层", "Gesture hint"), subtext=_tr("开：快进、调亮度时画面上会弹出小提示告诉你调到多少；关：不显示", "On: show a small on-screen hint (e.g. brightness %) while adjusting; off: hidden")),
             switch("vg_haptic_ticks", _tr("震动刻度", "Haptic ticks"),
-                   subtext=_tr("调节时轻震", "Tick while adjusting")),
+                   subtext=_tr("开：调亮度音量、快进时每到一格手机轻轻震一下，像刻度手感；关：不震", "On: a tiny vibration tick at each step while adjusting; off: no vibration")),
             switch("vg_pinch_zoom", _tr("双指缩放", "Pinch to zoom"), default=False,
-                   subtext=_tr("退出自动复位", "Resets on exit")),
+                   subtext=_tr("开：两根手指捏合能放大缩小画面看细节，退出视频自动复位；关：不能缩放", "On: pinch with two fingers to zoom the video, resets when you exit; off: no zoom")),
             switch("vg_center_fullscreen", _tr("中央竖滑全屏", "Center swipe for fullscreen"), default=False,
-                   subtext=_tr("上滑进、下滑退", "Swipe up/down")),
+                   subtext=_tr("开：在画面中间上滑进全屏、下滑退全屏；关：竖滑中间没反应", "On: swipe up in the center for fullscreen, down to exit; off: center swipe does nothing")),
         ]
 
 
@@ -4324,44 +4331,53 @@ class XiaoyuGesturePack(BasePlugin):
         except Exception:
             lang_idx = 0
         items = [
+            Text(text=_tr("手感包 · 让动画和手势更跟手", "Gesture Pack · snappier animations & gestures"),
+                 subtext=_tr("五组功能各有总开关，关掉就等于没装，互不影响。注意：别和原版的动画变速/多选加速/返回手势/橡皮筋插件同时开，会打架。",
+                             "Five feature groups, each with its own master switch; off = not installed. Do not enable together with the original plugins.")),
             Selector(key="ui_lang", text=_tr("语言", "Language"),
                      default=1 if lang_idx == 1 else 0,
                      items=["中文", "English"], on_change=self._lang_changed),
             Divider(),
         ]
         items += [
+            Header(text=_tr("① 动画变速", "1. Animation speed")),
             Switch(key="enabled", text=_tr("动画变速", "Animation speed"), default=True,
+                   subtext=_tr("总开关。开：整个应用的动画按下面选的速度走，想快想慢自己定；关：恢复原速", "Master switch. On: all animations run at the speed below; off: back to normal"),
                    on_change=self._master_toggled("as")),
         ]
         items += self._as.create_settings()
         items += [
-            Divider(),
+            Header(text=_tr("② 多选加速", "2. Fast select")),
             Switch(key="fs_enabled", text=_tr("多选加速", "Fast select"), default=True,
+                   subtext=_tr("总开关。开：长按多选后拖到边缘选一大片更快，长按多久触发也能调；关：用系统原样", "Master switch. On: drag-select scrolls faster and long-press delay is adjustable; off: stock behavior"),
                    on_change=self._master_toggled("fs")),
         ]
         items += self._fs.create_settings()
         items += [
-            Divider(),
+            Header(text=_tr("③ 返回手势", "3. Quick back")),
             Switch(key="qb_enabled", text=_tr("返回手势", "Quick back"), default=True,
+                   subtext=_tr("总开关。开：返回时按住不松手，直接跳回主页或分区开头，不用一页页退；关：正常返回", "Master switch. On: hold the back gesture to jump straight home or to the section start; off: normal back"),
                    on_change=self._master_toggled("qb")),
         ]
         items += self._qb.create_settings()
         items += [
-            Divider(),
+            Header(text=_tr("④ 橡皮筋滚动", "4. Overscroll")),
             Switch(key="os_enabled", text=_tr("橡皮筋滚动", "Overscroll"), default=False,
+                   subtext=_tr("总开关。开：列表拉到头还能再拉一点、松手弹回去，像 iPhone 的手感；关：拉到头就停住", "Master switch. On: lists stretch past the end and spring back, iPhone-style; off: hard stop at the end"),
                    on_change=self._master_toggled("os")),
         ]
         items += self._os.create_settings()
         items += [
-            Divider(),
+            Header(text=_tr("⑤ 视频手势", "5. Video gestures")),
             Switch(key="vg_enabled", text=_tr("视频手势", "Video gestures"), default=False,
+                   subtext=_tr("总开关。开：看视频能双击快进、长按加速、左右滑调亮度音量；关：视频恢复原样操作", "Master switch. On: double-tap seek, hold to speed up, swipe for brightness/volume in videos; off: stock video controls"),
                    on_change=self._master_toggled("vg")),
         ]
         items += self._vg.create_settings()
         items += [
-            Divider(),
+            Header(text=_tr("更新", "Updates")),
             Switch(key="upd_enabled", text=_tr("自动检查更新", "Auto-check updates"), default=True,
-                   subtext=_tr("有新版时提示", "Notify when available")),
+                   subtext=_tr("开：打开应用或进设置时悄悄看一眼有没有新版，有就提醒你；关：只在你点下面按钮时才查", "On: quietly check for a new version on launch/settings and notify you; off: only check when you tap below")),
             Text(text=_tr("检查更新", "Check for updates"),
                  on_click=self._updater.check_and_download),
             Text(text=_tr("一键更新全部", "Update all"),
