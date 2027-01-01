@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-融合玻璃 · 共存版 v1.2.0（合并包）
+融合玻璃 · 共存版 v1.2.1（合并包）
 
 合并清单：
   1) 基包 融合玻璃 · 共存版 v1.0.0（小鱼）：聊天气泡透明 + 玻璃开关强制开启，原样保留。
@@ -68,9 +68,9 @@ from ui.settings import Header, Divider, Text, Switch, Selector
 
 __id__ = "xiaoyu_glass_coexist"
 __name__ = "融合玻璃"
-__description__ = "聊天气泡玻璃 + 页头/资料页玻璃（合并包，标题点击已修复）"
+__description__ = ('• 聊天气泡玻璃：气泡变半透明、能透出壁纸；液态、水晶、气泡三种风格可选\n' '• 气泡半透明：让气泡更透一点，壁纸看得更清楚\n' '• 聊天列表玻璃底栏：底栏变紧凑的玻璃条，搜索按钮变正圆，高度能调\n' '• 页头玻璃（第二组，默认关）：聊天顶部变 iOS 的样子，胶囊和搜索栏可选；点名字照样进群主页\n' '• 资料页玻璃（第三组，默认关）：个人资料页变仿苹果的样子，背景色跟着头像走，按钮变圆玻璃钮\n' '• 默认怎么开：只有气泡默认开；页头和资料页默认关，想用哪个再开哪个')
 __author__ = "小鱼"
-__version__ = "1.2.0"
+__version__ = "1.2.1"
 __app_version__ = ">=13.2.0"
 __sdk_version__ = ">=1.4.8.0"
 __category__ = ["appearance"]
@@ -2262,6 +2262,12 @@ class XiaoyuGlassFusion(BasePlugin):
 
         return [
             Header(text=self._t("第二组 · 页头（默认关）", "Group 2 - Header (off)")),
+            Text(text=self._t('聊天气泡玻璃', 'Bubble glass'), subtext=self._t('气泡变半透明、能透出壁纸；液态、水晶、气泡三种风格可选', 'Bubbles turn translucent so your wallpaper shows through; three styles to pick')),
+            Text(text=self._t('气泡半透明', 'Clearer bubbles'), subtext=self._t('让气泡更透一点，壁纸看得更清楚', 'Makes bubbles clearer so the wallpaper is easier to see')),
+            Text(text=self._t('聊天列表玻璃底栏', 'Glass bottom bar'), subtext=self._t('底栏变紧凑的玻璃条，搜索按钮变正圆，高度能调', 'The chat-list bottom bar becomes a compact glass bar with a round search button')),
+            Text(text=self._t('页头玻璃（第二组，默认关）', 'Header glass (off by default)'), subtext=self._t('聊天顶部变 iOS 的样子，胶囊和搜索栏可选；点名字照样进群主页', 'The chat top bar gets an iOS look; tapping the name still opens the group page')),
+            Text(text=self._t('资料页玻璃（第三组，默认关）', 'Profile glass (off by default)'), subtext=self._t('个人资料页变仿苹果的样子，背景色跟着头像走，按钮变圆玻璃钮', 'Profile pages get an Apple-like look; background follows the avatar, buttons turn round glass')),
+            Text(text=self._t('默认怎么开', 'Defaults'), subtext=self._t('只有气泡默认开；页头和资料页默认关，想用哪个再开哪个', 'Only bubbles are on by default; header and profile are off until you enable them')),
             Text(text=self._t("注意", "Note"), subtext=self._t("先关掉单独装的页头插件，别同时开", "Disable the standalone header plugin first")),
             self._switch_row("exp_enabled",
                              self._t("启用页头层", "Enable header layer"), False,

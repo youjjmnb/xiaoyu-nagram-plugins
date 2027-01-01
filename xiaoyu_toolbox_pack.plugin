@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-工具包 · 小鱼合并版 v1.2.0（基包 v1.0.0 升小版）
+工具包 · 小鱼合并版 v1.2.1（基包 v1.0.0 升小版）
 ================================================
 
 一个插件文件合并下列组件，设置页按组件分组、每组一个总开关
@@ -205,9 +205,9 @@ import weakref
 
 __id__ = "xiaoyu_toolbox_pack"
 __name__ = "工具包"
-__description__ = ""
+__description__ = ('• 侧边栏插件入口：侧边栏多一个「插件」入口，点开直达插件管理\n' '• 定位头像消息：看头像大图时，能跳回当初发这个头像的那条消息\n' '• 保存所选文件：勾选好的文件一次保存到下载文件夹，不用一个个存\n' '• 内存信息小组件：小组件栏显示内存占用多少，还能带电量、调颜色\n' '• 聊天媒体工具：图片更清晰、状态动画循环播、入群申请直达资料页、共享媒体分照片/视频/语音页、切歌从头播\n' '• 迷你应用悬浮窗：迷你应用和网页能折叠成小窗飘在屏幕上，不占全屏\n' '• 拖放发送：长按拖动文件和文字，拖到聊天里就能发送\n' '• 防剧透：带剧透的文字和图片直接展开看，不用一个个点开\n' '• 媒体工具：看图/视频工具栏、书签、睡眠定时、后台听、画中画、自动旋转、缓存上限、隐藏资料页通话按钮')
 __author__ = "小鱼"
-__version__ = "1.2.0"
+__version__ = "1.2.1"
 __min_version__ = "12.9.0"
 __app_version__ = ">=13.1.1"
 __category__ = ["tools", "chats", "media"]
@@ -398,6 +398,24 @@ _UI_TEXT_EN = {
     '播完后停下、循环，还是自动播下一条': 'Stop, loop, or auto-play the next one at the end',
     '多少分钟后暂停播放': 'Minutes until playback pauses',
     '这是现在装的版本': 'The version currently installed',
+    '侧边栏插件入口': 'Plugins shortcut',
+    '侧边栏多一个「插件」入口，点开直达插件管理': 'Adds a Plugins entry in the sidebar for quick access',
+    '定位头像消息': 'Go to avatar message',
+    '看头像大图时，能跳回当初发这个头像的那条消息': 'From a profile photo, jump back to the message that set it',
+    '保存所选文件': 'Save selected files',
+    '勾选好的文件一次保存到下载文件夹，不用一个个存': 'Save all checked files to Downloads in one go',
+    '内存信息小组件': 'RAM pill',
+    '小组件栏显示内存占用多少，还能带电量、调颜色': 'Shows memory usage in the pill bar, with optional battery and colors',
+    '聊天媒体工具': 'Chat media tools',
+    '图片更清晰、状态动画循环播、入群申请直达资料页、共享媒体分照片/视频/语音页、切歌从头播': 'Sharper images, looping status animations, join requests open profiles, shared media split into tabs',
+    '迷你应用悬浮窗': 'Mini-app float',
+    '迷你应用和网页能折叠成小窗飘在屏幕上，不占全屏': 'Fold mini apps and web pages into a small floating window',
+    '拖放发送': 'Drag & drop send',
+    '长按拖动文件和文字，拖到聊天里就能发送': 'Long-press and drag files or text into a chat to send',
+    '防剧透': 'Anti-spoiler',
+    '带剧透的文字和图片直接展开看，不用一个个点开': 'Spoiler text and media show directly, no tapping each one',
+    '媒体工具': 'Media tools',
+    '看图/视频工具栏、书签、睡眠定时、后台听、画中画、自动旋转、缓存上限、隐藏资料页通话按钮': 'Viewer toolbar, bookmarks, sleep timer, background audio, picture-in-picture, auto-rotate and more',
 }
 
 
@@ -11640,6 +11658,15 @@ class XiaoyuToolboxPack(BasePlugin):
         return [Header(text=_t("工具包 v") + __version__),
                 Text(text=_t("九个小工具合在一个包里"),
                      subtext=_t("先开总开关，再到下面各组细调；改总开关后重载插件生效")),
+                Text(text=_t('侧边栏插件入口'), subtext=_t('侧边栏多一个「插件」入口，点开直达插件管理')),
+                Text(text=_t('定位头像消息'), subtext=_t('看头像大图时，能跳回当初发这个头像的那条消息')),
+                Text(text=_t('保存所选文件'), subtext=_t('勾选好的文件一次保存到下载文件夹，不用一个个存')),
+                Text(text=_t('内存信息小组件'), subtext=_t('小组件栏显示内存占用多少，还能带电量、调颜色')),
+                Text(text=_t('聊天媒体工具'), subtext=_t('图片更清晰、状态动画循环播、入群申请直达资料页、共享媒体分照片/视频/语音页、切歌从头播')),
+                Text(text=_t('迷你应用悬浮窗'), subtext=_t('迷你应用和网页能折叠成小窗飘在屏幕上，不占全屏')),
+                Text(text=_t('拖放发送'), subtext=_t('长按拖动文件和文字，拖到聊天里就能发送')),
+                Text(text=_t('防剧透'), subtext=_t('带剧透的文字和图片直接展开看，不用一个个点开')),
+                Text(text=_t('媒体工具'), subtext=_t('看图/视频工具栏、书签、睡眠定时、后台听、画中画、自动旋转、缓存上限、隐藏资料页通话按钮')),
                 Header(text=_t("通用设置")),
                 Selector(key="ui_lang", text=_t("语言"),
                          default=lang_index,

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-手感包 · 小鱼合并版 v1.2.0
+手感包 · 小鱼合并版 v1.2.1
 ================================
 本文件把下面五个组件合并为一个 NagramXF 插件（唯一入口
 XiaoyuGesturePack，各组件经 _ComponentBase 转发框架 API，
@@ -67,9 +67,9 @@ Animation Speed、Fast Select、Quick Back、iOS Overscroll；
 
 __id__ = "xiaoyu_gesture_pack"
 __name__ = "手感包"
-__description__ = "动画、多选、返回、滚动与视频手势"
+__description__ = ('• 动画变速：整个应用的动画想快想慢自己定，0.5 倍到 2 倍\n' '• 多选加速：多选消息时拖到边缘滚得更快，长按多久触发也能调\n' '• 返回手势：返回时按住不松手，直接跳回主页，不用一页页往回退\n' '• 橡皮筋滚动：列表拉到头还能再拉一点、松手弹回去，像 iPhone 的手感\n' '• 视频手势：双击快进快退、长按加速、左右滑调亮度和音量、双指缩放、中央竖滑全屏')
 __author__ = "小鱼"
-__version__ = "1.2.0"
+__version__ = "1.2.1"
 __category__ = ["appearance", "tools"]
 __app_version__ = ">=12.10.6"
 
@@ -4334,6 +4334,11 @@ class XiaoyuGesturePack(BasePlugin):
             Text(text=_tr("手感包 · 让动画和手势更跟手", "Gesture Pack"),
                  subtext=_tr("五组功能各有总开关，关掉就等于没装，互不影响。注意：别和原版的动画变速/多选加速/返回手势/橡皮筋插件同时开，会打架。",
                              "Five feature groups, each with its own master switch; off = not installed. Do not enable together with the original plugins.")),
+            Text(text=_tr('动画变速', 'Animation speed'), subtext=_tr('整个应用的动画想快想慢自己定，0.5 倍到 2 倍', 'Make all app animations faster or slower, from 0.5x to 2x')),
+            Text(text=_tr('多选加速', 'Fast select'), subtext=_tr('多选消息时拖到边缘滚得更快，长按多久触发也能调', 'Drag-select scrolls faster at the edge; long-press delay is adjustable')),
+            Text(text=_tr('返回手势', 'Quick back'), subtext=_tr('返回时按住不松手，直接跳回主页，不用一页页往回退', 'Hold the back gesture to jump straight home instead of going page by page')),
+            Text(text=_tr('橡皮筋滚动', 'Overscroll'), subtext=_tr('列表拉到头还能再拉一点、松手弹回去，像 iPhone 的手感', 'Lists stretch past the end and spring back, like on iPhone')),
+            Text(text=_tr('视频手势', 'Video gestures'), subtext=_tr('双击快进快退、长按加速、左右滑调亮度和音量、双指缩放、中央竖滑全屏', 'Double-tap to seek, hold to speed up, swipe for brightness/volume, pinch to zoom')),
             Selector(key="ui_lang", text=_tr("语言", "Language"),
                      default=1 if lang_idx == 1 else 0,
                      items=["中文", "English"], on_change=self._lang_changed),

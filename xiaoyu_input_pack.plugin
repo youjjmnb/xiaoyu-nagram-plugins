@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-输入包 · 小鱼合并版 v1.2.0
+输入包 · 小鱼合并版 v1.2.1
 
 把输入相关的 NagramXF 插件合并为一个文件，组件与原作者如下：
 
@@ -97,9 +97,9 @@ Forward Plus 逻辑整包原样搬入，仅改：组件类名/构造、设置键
 
 __id__ = "xiaoyu_input_pack"
 __name__ = "输入包"
-__description__ = ""
+__description__ = ('• 快速贴纸：长按贴纸按钮，滑到哪张松手就发哪张，不用打开面板慢慢找\n' '• 第二草稿：输入框上方多存一份没写完的话，能和正在打的一键互换\n' '• 长文自动引用：发出的长日志自动折起来，群里不刷屏，别人点开能看全文\n' '• 转发增强：转发时能改转发文字、顺带回复，不用分两次发\n' '• 贴纸五列 / 表情八列：贴纸和表情面板每行固定个数，图更大更整齐、更好点\n' '• 论坛标签常显：群里的话题标签一直露着，换话题不用先点开\n' '• 悬浮附件按钮：字打满时附件按钮飘到侧边，不会被挤没，随时能发图发文件\n' '• 自动更新：有新版会提醒，点「一键更新全部」四个包一起下载')
 __author__ = "小鱼"
-__version__ = "1.2.0"
+__version__ = "1.2.1"
 __min_version__ = "13.2.2"
 __app_version__ = ">=13.2.2"
 __sdk_version__ = ">=1.4.4.3"
@@ -14073,6 +14073,14 @@ class XiaoyuInputPack(BasePlugin):
                              "a floating attach button. Turn on only "
                              "what you want; no need for the original "
                              "plugins separately.")),
+            Text(text=_ui('快速贴纸', 'Quick stickers'), subtext=_ui('长按贴纸按钮，滑到哪张松手就发哪张，不用打开面板慢慢找', 'Long-press the sticker button, slide to a sticker and release to send it')),
+            Text(text=_ui('第二草稿', 'Second draft'), subtext=_ui('输入框上方多存一份没写完的话，能和正在打的一键互换', 'Keep an extra unfinished message above the input box and swap it in one tap')),
+            Text(text=_ui('长文自动引用', 'Long-text quote'), subtext=_ui('发出的长日志自动折起来，群里不刷屏，别人点开能看全文', 'Long logs you send fold up automatically so chats are not flooded')),
+            Text(text=_ui('转发增强', 'Forward Plus'), subtext=_ui('转发时能改转发文字、顺带回复，不用分两次发', 'Edit the text and add a reply while forwarding, in one go')),
+            Text(text=_ui('贴纸五列 / 表情八列', 'Panel columns'), subtext=_ui('贴纸和表情面板每行固定个数，图更大更整齐、更好点', 'Sticker and emoji panels keep a fixed count per row, bigger and neater')),
+            Text(text=_ui('论坛标签常显', 'Forum tabs'), subtext=_ui('群里的话题标签一直露着，换话题不用先点开', 'Group topic tabs stay visible, so switching topics is quicker')),
+            Text(text=_ui('悬浮附件按钮', 'Floating attach'), subtext=_ui('字打满时附件按钮飘到侧边，不会被挤没，随时能发图发文件', 'When text fills the box, the attach button floats at the side instead of vanishing')),
+            Text(text=_ui('自动更新', 'Auto update'), subtext=_ui('有新版会提醒，点「一键更新全部」四个包一起下载', 'Get notified of new versions; one tap downloads all four packs')),
             Text(text=_ui("与原版插件不能同时启用",
                           "Do not run with originals"),
                  subtext=_ui("装了本包就停用快速贴纸、第二草稿、"
