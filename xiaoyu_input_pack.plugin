@@ -98,9 +98,9 @@ Forward Plus 逻辑整包原样搬入，仅改：组件类名/构造、设置键
 
 __id__ = "xiaoyu_input_pack"
 __name__ = "聊天输入增强·小鱼版"
-__description__ = ('聊天输入增强·小鱼版\n' '• 快速贴纸：长按贴纸按钮，滑到哪张松手就发哪张，不用打开面板慢慢找\n' '• 第二草稿：输入框上方多存一份没写完的话，能和正在打的一键互换\n' '• 长文自动引用：发出的长日志自动折起来，群里不刷屏，别人点开能看全文\n' '• 转发增强：转发时能改转发文字、顺带回复，不用分两次发\n' '• 贴纸五列 / 表情八列：贴纸和表情面板每行固定个数，图更大更整齐、更好点\n' '• 论坛标签常显：群里的话题标签一直露着，换话题不用先点开\n' '• 悬浮附件按钮：字打满时附件按钮飘到侧边，不会被挤没，随时能发图发文件\n' '• 快捷词替换：v1.3.1 新增，设置页底部可开，默认关\n' '• 格式化复制：v1.3.1 新增，设置页底部可开，默认关\n' '• 语音转文字：v1.3.1 新增，设置页底部可开，默认关\n' '• 群组@提醒：v1.3.2 新增，设置页底部可开，默认关\n' '• 误发命令拦截：v1.3.2 新增，设置页底部可开，默认关\n' '• 文本作文件发：v1.3.2 新增，设置页底部可开，默认关\n' '• 转发拆帖：v1.3.2 新增，设置页底部可开，默认关\n' '• 贴纸提示绑定：v1.3.3 新增，设置页底部可开，默认关\n• 圆形视频不限时长：v1.3.3 新增，设置页底部可开，默认关\n• 智能书签：v1.3.3 新增，设置页底部可开，默认关\n• 自动更新：有新版会提醒，点「一键更新全部」五个包一起下载校验并直接覆盖，重启应用生效，不用逐个手动导入')
+__description__ = '打字发送更顺手。\n快速贴纸、第二草稿、长文折叠、转发改字、贴纸表情列数、话题标签、悬浮附件、快捷词、格式化复制、语音转文字、群组@、误发拦截、文本作文件、转发拆帖、贴纸提示、圆形视频、智能书签、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.4"
+__version__ = "1.3.5"
 __min_version__ = "13.2.2"
 __app_version__ = ">=13.2.2"
 __sdk_version__ = ">=1.4.4.3"
@@ -14708,7 +14708,7 @@ class _ga_Comp_smart_auto_archiver(_ga__Base):
         Header, Switch, Input, Selector, Divider, Text = _ga__rows()
         return [
             Switch(key="saa_enabled", text="自动归档", default=False,
-                   subtext="总开关。打开后按下面间隔检查，把太久没聊的聊天挪进归档"),
+                   subtext="打开后按下面间隔检查，把太久没聊的聊天挪进归档"),
             Header(text="时间"),
             Input(key="saa_inactive_time", text="多久没聊算不活跃", default="7d",
                   subtext="写法如 30s、5m、2h、7d；只写数字按分钟算"),
@@ -15051,7 +15051,7 @@ class _ga_Comp_service_cleaner(_ga__Base):
         Header, Switch, Input, Selector, Divider, Text = _ga__rows()
         return [
             Switch(key="svc_enabled", text="服务消息清理", default=False,
-                   subtext="总开关。打开后聊天菜单里出现「删除服务消息…」，删之前会先扫描计数"),
+                   subtext="打开后聊天菜单里出现「删除服务消息…」，删之前会先扫描计数"),
             Header(text="删哪些"),
             Switch(key="svc_delete_joins", text="加入/退群提示", default=True,
                    subtext="「某某加入了群聊」这类"),
@@ -15247,7 +15247,7 @@ class _ga_Comp_formatted_copy(_ga__Base):
         Header, Switch, Input, Selector, Divider, Text = _ga__rows()
         return [
             Switch(key="fmt_enabled", text="格式化复制", default=False,
-                   subtext="总开关。打开后长按消息多一个「格式化复制」，带作者和时间"),
+                   subtext="打开后长按消息多一个「格式化复制」，带作者和时间"),
             Header(text="排版"),
             Switch(key="fmt_timestamp", text="带上时间", default=True,
                    subtext="在作者名后面加发送日期和时间"),
@@ -15401,7 +15401,7 @@ class _ga_Comp_selall(_ga__Base):
         Header, Switch, Input, Selector, Divider, Text = _ga__rows()
         return [
             Switch(key="sel_enabled", text="资料页全选", default=False,
-                   subtext="总开关。打开后聊天菜单里有「全选资料页内容」"),
+                   subtext="打开后聊天菜单里有「全选资料页内容」"),
             Switch(key="sel_remove_limit", text="解除 100 条上限", default=False,
                    subtext="关：一次最多选 100 条；开：已加载的全部选上，可能稍慢"),
             Switch(key="sel_in_profile_button", text="资料页内全选按钮",
@@ -15631,7 +15631,7 @@ class _ga_Comp_chat_storage(_ga__Base):
         Header, Switch, Input, Selector, Divider, Text = _ga__rows()
         return [
             Switch(key="cst_enabled", text="聊天独立存储", default=False,
-                   subtext="总开关。打开后聊天菜单可给单个聊天开独立文件夹"),
+                   subtext="打开后聊天菜单可给单个聊天开独立文件夹"),
             Header(text="文件夹"),
             Input(key="cst_root_path", text="根文件夹路径", default="",
                   subtext="留空用 /sdcard/TelegramChatStorage；每个聊天一个子文件夹"),
@@ -15843,7 +15843,7 @@ class _ga_Comp_passguard(_ga__Base):
         Header, Switch, Input, Selector, Divider, Text = _ga__rows()
         return [
             Switch(key="pwd_enabled", text="安全管家", default=False,
-                   subtext="总开关。隐藏聊天、动态密码、紧急退出都要先开这个"),
+                   subtext="隐藏聊天、动态密码、紧急退出都要先开这个"),
             Header(text="隐藏聊天"),
             Switch(key="pwd_hidden_enabled", text="启用隐藏聊天", default=False,
                    subtext="隐藏的聊天不出现在列表里，聊天菜单里可隐藏/取消"),
@@ -16055,7 +16055,7 @@ class _ga_Comp_message_cleaner(_ga__Base):
         Header, Switch, Input, Selector, Divider, Text = _ga__rows()
         return [
             Switch(key="msgc_enabled", text="消息清理", default=False,
-                   subtext="总开关。打开后聊天菜单里有「清理我的消息…」，删除不能恢复"),
+                   subtext="打开后聊天菜单里有「清理我的消息…」，删除不能恢复"),
             Header(text="范围"),
             Selector(key="msgc_scan_depth", text="往前扫多少条", default=2000,
                      items=[500, 1000, 2000, 5000, 10000],
@@ -16222,7 +16222,7 @@ class _ga_Comp_scam_base_writer(_ga__Base):
         count = self._get("ids_count", 0)
         return [
             Switch(key="scam_enabled", text="诈骗名单标记", default=False,
-                   subtext="总开关。打开后打开资料页时对照本地名单提醒"),
+                   subtext="打开后打开资料页时对照本地名单提醒"),
             Switch(key="scam_online_update", text="联网更新名单", default=False,
                    subtext="可选联网：从名单频道拉最新诈骗 ID，默认关，不开不联网"),
             Selector(key="scam_scan_depth", text="更新时往前扫多少条", default=2000,
@@ -20050,7 +20050,7 @@ def _xy_new_settings(self):
     rows = list(_xy_orig_settings(self))
     try:
         from ui.settings import Header, Divider
-        rows.append(Divider(text="v1.3.1 新增功能：下面每组第一个开关是总开关，默认关，想用哪组开哪组；改完重载插件生效。"))
+        rows.append(Divider(text="—— 打字工具 ——"))
         for _cls, _label in _XY_NEW_COMPONENTS:
             try:
                 rows.append(Header(text=_label))
@@ -21073,7 +21073,7 @@ def _xy2_settings(self):
     rows = list(_xy2_orig_settings(self))
     try:
         from ui.settings import Header, Divider
-        rows.append(Divider(text="v1.3.2 新增：下面每组第一个开关是总开关，默认关，想用哪组开哪组；改完重载插件生效。别和原版同时开。"))
+        rows.append(Divider(text="—— 发送工具 ——"))
         for _cls, _label in _XY2_COMPONENTS:
             try:
                 rows.append(Header(text=_label))
@@ -21638,7 +21638,7 @@ def _xy3_settings(self):
     rows = list(_xy3_orig_settings(self))
     try:
         from ui.settings import Header, Divider
-        rows.append(Divider(text="v1.3.3 新增：下面每组第一个开关是总开关，默认关，想用哪组开哪组；改完重载插件生效。别和原版同时开。"))
+        rows.append(Divider(text="—— 贴纸与书签 ——"))
         for _cls, _label in _XY3_COMPONENTS:
             try:
                 rows.append(Header(text=_label))

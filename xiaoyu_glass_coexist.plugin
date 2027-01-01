@@ -102,10 +102,9 @@ def _expand_text_rows(rows):
 
 __id__ = "xiaoyu_glass_coexist"
 __name__ = "玻璃界面美化·小鱼版"
-__description__ = ('玻璃界面美化·小鱼版\n' '• 聊天气泡玻璃：气泡变半透明、能透出壁纸；液态、水晶、气泡三种风格可选\n' '• 气泡半透明：让气泡更透一点，壁纸看得更清楚\n' '• 聊天列表玻璃底栏：底栏变紧凑的玻璃条，搜索按钮变正圆，高度能调\n' '• 页头玻璃（第二组，默认开）：聊天顶部变 iOS 的样子，胶囊和搜索栏可选；点名字照样进群主页\n' '• 资料页玻璃（第三组，比较重、默认关）：个人资料页变仿苹果的样子，背景色跟着头像走，按钮变圆玻璃钮\n' '• 默认怎么开：气泡和页头默认开；资料页比较重、默认关，想用再开\n'
-'• 折叠插件介绍：v1.3.1 新增，设置页底部可开，默认关\n' '• 迷你应用域名：v1.3.1 新增，设置页底部可开，默认关\n' '• 未回复提醒：v1.3.1 新增，设置页底部可开，默认关\n' '• 本地无限置顶：v1.3.1 新增，设置页底部可开，默认关\n' '• @我的文件夹：v1.3.1 新增，设置页底部可开，默认关\n' '• 本地改名：v1.3.1 新增，设置页底部可开，默认关\n' '• 诈骗标记：v1.3.1 新增，设置页底部可开，默认关\n' '• 截图遮隐私：v1.3.1 新增，设置页底部可开，默认关\n' '• 每账号主题：v1.3.2 新增，设置页底部可开，默认关\n' '• 隐藏空动态：v1.3.2 新增，设置页底部可开，默认关\n' '• 底栏插件入口：v1.3.2 新增，设置页底部可开，默认关\n' '• 账号未读徽标：v1.3.2 新增，设置页底部可开，默认关\n' '• 搜索开资料页：v1.3.2 新增，设置页底部可开，默认关\n' '• 隐藏话题恢复钮：v1.3.2 新增，设置页底部可开，默认关\n' '• 频道帖子加宽：v1.3.3 新增，设置页底部可开，默认关\n• 侧边聊天菜单：v1.3.3 新增，设置页底部可开，默认关\n• 资料页签排序：v1.3.3 新增，设置页底部可开，默认关\n• 在线绿点：v1.3.3 新增，设置页底部可开，默认关\n• 聊天列表一行式：v1.3.3 新增，设置页底部可开，默认关\n• 自动更新：有新版会提醒，点「一键更新全部」五个包一起下载校验并直接覆盖，重启应用生效，不用逐个手动导入')
+__description__ = '界面变玻璃、更好看。\n气泡玻璃、玻璃底栏、页头玻璃、资料页玻璃、折叠介绍、迷你应用域名、未回复提醒、无限置顶、@我的文件夹、本地改名、诈骗标记、截图遮隐私、每账号主题、隐藏空动态、底栏入口、未读徽标、搜索开资料、隐藏话题钮、帖子加宽、侧边菜单、页签排序、在线绿点、一行式列表、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.4"
+__version__ = "1.3.5"
 __app_version__ = ">=13.2.0"
 __sdk_version__ = ">=1.4.8.0"
 __category__ = ["appearance"]
@@ -706,7 +705,7 @@ _prof_engine = _ProfEngine()
 _PROF_TEXT = {
     "zh": {
         "sec_main": "资料页基本设置",
-        "enabled": ("启用资料页层", "总开关。开了：个人资料页变仿苹果的样子（比较重，默认关；开了没变化就重启应用）"),
+        "enabled": ("启用资料页层", "开了：个人资料页变仿苹果的样子（比较重，默认关；开了没变化就重启应用）"),
         "adaptive_avatar_color": ("背景色取自头像", "开了：资料页背景颜色自动跟着头像走，看起来更搭"),
         "palette_style": "配色",
         "palettes": ["自动", "鲜艳", "深色", "柔和"],
@@ -2443,7 +2442,7 @@ class XiaoyuGlassFusion(BasePlugin):
             Text(text=self._t("注意", "Note"), subtext=self._t("先关掉单独装的页头插件，别同时开", "Disable the standalone header plugin first")),
             self._switch_row("exp_enabled",
                              self._t("启用页头层", "Enable header layer"), True,
-                             subtext=self._t("总开关。开了：聊天页顶部（名字那一栏）变玻璃样子"
+                             subtext=self._t("开了：聊天页顶部（名字那一栏）变玻璃样子"
                                              "（默认开；没变化就重启应用）",
                                              "Master switch. On: the top bar of a chat turns "
                                              "into glass (on by default; restart the app if "
@@ -2538,7 +2537,7 @@ class XiaoyuGlassFusion(BasePlugin):
             Switch(key="enabled",
                    text=self._t("启用气泡玻璃层", "Enable bubble glass"),
                    default=True,
-                   subtext=self._t("总开关。开了：聊天气泡变半透明玻璃，能透出壁纸；"
+                   subtext=self._t("开了：聊天气泡变半透明玻璃，能透出壁纸；"
                                    "关了：气泡恢复原样",
                                    "Master switch. On: chat bubbles turn into translucent "
                                    "glass showing your wallpaper; off: back to normal")),
@@ -6343,7 +6342,7 @@ class _ga_Comp_smart_auto_archiver(_ga__Base):
         Header, Switch, Input, Selector, Divider, Text = _ga__rows()
         return [
             Switch(key="saa_enabled", text="自动归档", default=False,
-                   subtext="总开关。打开后按下面间隔检查，把太久没聊的聊天挪进归档"),
+                   subtext="打开后按下面间隔检查，把太久没聊的聊天挪进归档"),
             Header(text="时间"),
             Input(key="saa_inactive_time", text="多久没聊算不活跃", default="7d",
                   subtext="写法如 30s、5m、2h、7d；只写数字按分钟算"),
@@ -6686,7 +6685,7 @@ class _ga_Comp_service_cleaner(_ga__Base):
         Header, Switch, Input, Selector, Divider, Text = _ga__rows()
         return [
             Switch(key="svc_enabled", text="服务消息清理", default=False,
-                   subtext="总开关。打开后聊天菜单里出现「删除服务消息…」，删之前会先扫描计数"),
+                   subtext="打开后聊天菜单里出现「删除服务消息…」，删之前会先扫描计数"),
             Header(text="删哪些"),
             Switch(key="svc_delete_joins", text="加入/退群提示", default=True,
                    subtext="「某某加入了群聊」这类"),
@@ -6882,7 +6881,7 @@ class _ga_Comp_formatted_copy(_ga__Base):
         Header, Switch, Input, Selector, Divider, Text = _ga__rows()
         return [
             Switch(key="fmt_enabled", text="格式化复制", default=False,
-                   subtext="总开关。打开后长按消息多一个「格式化复制」，带作者和时间"),
+                   subtext="打开后长按消息多一个「格式化复制」，带作者和时间"),
             Header(text="排版"),
             Switch(key="fmt_timestamp", text="带上时间", default=True,
                    subtext="在作者名后面加发送日期和时间"),
@@ -7036,7 +7035,7 @@ class _ga_Comp_selall(_ga__Base):
         Header, Switch, Input, Selector, Divider, Text = _ga__rows()
         return [
             Switch(key="sel_enabled", text="资料页全选", default=False,
-                   subtext="总开关。打开后聊天菜单里有「全选资料页内容」"),
+                   subtext="打开后聊天菜单里有「全选资料页内容」"),
             Switch(key="sel_remove_limit", text="解除 100 条上限", default=False,
                    subtext="关：一次最多选 100 条；开：已加载的全部选上，可能稍慢"),
             Switch(key="sel_in_profile_button", text="资料页内全选按钮",
@@ -7266,7 +7265,7 @@ class _ga_Comp_chat_storage(_ga__Base):
         Header, Switch, Input, Selector, Divider, Text = _ga__rows()
         return [
             Switch(key="cst_enabled", text="聊天独立存储", default=False,
-                   subtext="总开关。打开后聊天菜单可给单个聊天开独立文件夹"),
+                   subtext="打开后聊天菜单可给单个聊天开独立文件夹"),
             Header(text="文件夹"),
             Input(key="cst_root_path", text="根文件夹路径", default="",
                   subtext="留空用 /sdcard/TelegramChatStorage；每个聊天一个子文件夹"),
@@ -7478,7 +7477,7 @@ class _ga_Comp_passguard(_ga__Base):
         Header, Switch, Input, Selector, Divider, Text = _ga__rows()
         return [
             Switch(key="pwd_enabled", text="安全管家", default=False,
-                   subtext="总开关。隐藏聊天、动态密码、紧急退出都要先开这个"),
+                   subtext="隐藏聊天、动态密码、紧急退出都要先开这个"),
             Header(text="隐藏聊天"),
             Switch(key="pwd_hidden_enabled", text="启用隐藏聊天", default=False,
                    subtext="隐藏的聊天不出现在列表里，聊天菜单里可隐藏/取消"),
@@ -7690,7 +7689,7 @@ class _ga_Comp_message_cleaner(_ga__Base):
         Header, Switch, Input, Selector, Divider, Text = _ga__rows()
         return [
             Switch(key="msgc_enabled", text="消息清理", default=False,
-                   subtext="总开关。打开后聊天菜单里有「清理我的消息…」，删除不能恢复"),
+                   subtext="打开后聊天菜单里有「清理我的消息…」，删除不能恢复"),
             Header(text="范围"),
             Selector(key="msgc_scan_depth", text="往前扫多少条", default=2000,
                      items=[500, 1000, 2000, 5000, 10000],
@@ -7857,7 +7856,7 @@ class _ga_Comp_scam_base_writer(_ga__Base):
         count = self._get("ids_count", 0)
         return [
             Switch(key="scam_enabled", text="诈骗名单标记", default=False,
-                   subtext="总开关。打开后打开资料页时对照本地名单提醒"),
+                   subtext="打开后打开资料页时对照本地名单提醒"),
             Switch(key="scam_online_update", text="联网更新名单", default=False,
                    subtext="可选联网：从名单频道拉最新诈骗 ID，默认关，不开不联网"),
             Selector(key="scam_scan_depth", text="更新时往前扫多少条", default=2000,
@@ -9952,7 +9951,7 @@ class _gc_Comp_save_emoji(_gc__Base):
 
     def settings_rows(self):
         return self._rows([
-            self._master("保存表情贴纸", "总开关，默认关；开了长按菜单多一项保存"),
+            self._master("保存表情贴纸", "开了长按菜单多一项保存"),
             ("input", "sem_folder", "存到哪个文件夹",
              "留空存到系统下载文件夹；填名字就在下载里建子文件夹", "NagramEmoji"),
             ("switch", "sem_include_stickers", "贴纸也能存",
@@ -10144,7 +10143,7 @@ class _gc_Comp_OCR_2_Clip(_gc__Base):
 
     def settings_rows(self):
         return self._rows([
-            self._master("图片识字", "总开关，默认关；开了菜单里多一项识字"),
+            self._master("图片识字", "开了菜单里多一项识字"),
             ("input", "ocr_api_key", "接口密钥（自己填）",
              "填 Gemini 或 ocr.space 的 key；不填就没法识字，本插件不内置共享 key", ""),
             ("selector", "ocr_provider", "用哪家识字",
@@ -10373,7 +10372,7 @@ class _gc_Comp_spam_collapse(_gc__Base):
 
     def settings_rows(self):
         return self._rows([
-            self._master("折叠刷屏", "总开关，默认关；开了重复消息会收起来"),
+            self._master("折叠刷屏", "开了重复消息会收起来"),
             ("input", "spam_threshold", "重复几次算刷屏",
              "同一人同一句发到这个次数，后面的就折叠", "3"),
             ("input", "spam_window_sec", "多久内算连发（秒）",
@@ -10590,7 +10589,7 @@ class _gc_Comp_downloader(_gc__Base):
 
     def settings_rows(self):
         return self._rows([
-            self._master("链接下载", "总开关，默认关；开了菜单里多一项按链接下载"),
+            self._master("链接下载", "开了菜单里多一项按链接下载"),
             ("input", "dl_folder", "存到哪个文件夹",
              "留空存系统下载；填名字就在下载里建子文件夹", "NagramDownloads"),
             ("switch", "dl_use_parser", "用第三方解析服务",
@@ -10893,7 +10892,7 @@ class _gc_Comp_screenshot_privacy(_gc__Base):
 
     def settings_rows(self):
         return self._rows([
-            self._master("截图隐私", "总开关，默认关；开了截图前能把隐私糊掉"),
+            self._master("截图隐私", "开了截图前能把隐私糊掉"),
             ("selector", "scp_work_mode", "什么时候糊",
              "手动：点菜单才糊；一直糊：开着就全糊", 0,
              ["手动点菜单", "一直糊着"]),
@@ -11066,7 +11065,7 @@ class _gc_Comp_Hidden_Folder(_gc__Base):
 
     def settings_rows(self):
         return self._rows([
-            self._master("隐藏聊天", "总开关，默认关；开了能把聊天藏起来"),
+            self._master("隐藏聊天", "开了能把聊天藏起来"),
             ("input", "hid_passcode_new", "设密码（填完自动存）",
              "填了就存成加密样子，原密码不留；留空不改", ""),
             ("switch", "hid_lock_on_load", "每次打开先锁着",
@@ -11330,7 +11329,7 @@ class _gc_Comp_networktools(_gc__Base):
 
     def settings_rows(self):
         return self._rows([
-            self._master("网络工具", "总开关，默认关；开了能用 .zhelp 这类命令"),
+            self._master("网络工具", "开了能用 .zhelp 这类命令"),
             ("switch", "net_external_enabled", "允许查外部接口",
              "默认关。开了 .myip/.dig 才去问外部服务，本机能算的不受影响", False),
             ("input", "net_timeout_sec", "等多久算超时（秒）",
@@ -11910,7 +11909,7 @@ class _gc_Comp_unlimited_select(_gc__Base):
 
     def settings_rows(self):
         return self._rows([
-            self._master("多选不限量", "总开关，默认关；开了选消息不再卡 100 条"),
+            self._master("多选不限量", "开了选消息不再卡 100 条"),
             ("switch", "usel_allow_delete", "删的时候也放行",
              "选了几百条一起删也别拦（删之前自己确认好）", True),
             ("switch", "usel_log_count", "记一下选了几条",
@@ -14002,7 +14001,7 @@ def _xy_new_settings(self):
     rows = list(_xy_orig_settings(self))
     try:
         from ui.settings import Header, Divider
-        rows.append(Divider(text="v1.3.1 新增功能：下面每组第一个开关是总开关，默认关，想用哪组开哪组；改完重载插件生效。"))
+        rows.append(Divider(text="—— 聊天列表 ——"))
         for _cls, _label in _XY_NEW_COMPONENTS:
             try:
                 rows.append(Header(text=_label))
@@ -16418,7 +16417,7 @@ def _xy2_settings(self):
     rows = list(_xy2_orig_settings(self))
     try:
         from ui.settings import Header, Divider
-        rows.append(Divider(text="v1.3.2 新增：下面每组第一个开关是总开关，默认关，想用哪组开哪组；改完重载插件生效。别和原版同时开。"))
+        rows.append(Divider(text="—— 账号与入口 ——"))
         for _cls, _label in _XY2_COMPONENTS:
             try:
                 rows.append(Header(text=_label))
@@ -17247,7 +17246,7 @@ def _xy3_settings(self):
     rows = list(_xy3_orig_settings(self))
     try:
         from ui.settings import Header, Divider
-        rows.append(Divider(text="v1.3.3 新增：下面每组第一个开关是总开关，默认关，想用哪组开哪组；改完重载插件生效。别和原版同时开。"))
+        rows.append(Divider(text="—— 界面排版 ——"))
         for _cls, _label in _XY3_COMPONENTS:
             try:
                 rows.append(Header(text=_label))

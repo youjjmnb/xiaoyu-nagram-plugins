@@ -240,11 +240,9 @@ import weakref
 
 __id__ = "xiaoyu_toolbox_pack"
 __name__ = "实用工具合集·小鱼版"
-__description__ = ('实用工具合集·小鱼版\n' '• 侧边栏插件入口：侧边栏多一个「插件」入口，点开直达插件管理\n' '• 定位头像消息：看头像大图时，能跳回当初发这个头像的那条消息\n' '• 保存所选文件：勾选好的文件一次保存到下载文件夹，不用一个个存\n' '• 内存信息小组件：小组件栏显示内存占用多少，还能带电量、调颜色\n' '• 聊天媒体工具：图片更清晰、状态动画循环播、入群申请直达资料页、共享媒体分照片/视频/语音页、切歌从头播\n' '• 迷你应用悬浮窗：迷你应用和网页能折叠成小窗飘在屏幕上，不占全屏\n' '• 拖放发送：长按拖动文件和文字，拖到聊天里就能发送\n' '• 防剧透：带剧透的文字和图片直接展开看，不用一个个点开\n' '• 媒体工具：看图/视频工具栏、书签、睡眠定时、后台听、画中画、自动旋转、缓存上限、隐藏资料页通话按钮、隐藏音乐资料页按钮\n'
-'• 话题播放列表：在话题里播音乐会按话题排成列表，接着播下一首\n'
-'• 保存表情贴纸：v1.3.1 新增，设置页底部可开，默认关\n' '• 图片识字：v1.3.1 新增，设置页底部可开，默认关\n' '• 下载速度：v1.3.1 新增，设置页底部可开，默认关\n' '• 文档查看：v1.3.1 新增，设置页底部可开，默认关\n' '• 刷屏折叠：v1.3.1 新增，设置页底部可开，默认关\n' '• 批量下音乐：v1.3.2 新增，设置页底部可开，默认关\n' '• 视频时长排序：v1.3.2 新增，设置页底部可开，默认关\n' '• 定时发动态：v1.3.2 新增，设置页底部可开，默认关\n' '• 屏幕取色：v1.3.2 新增，设置页底部可开，默认关\n' '• 贴纸包克隆分析：v1.3.3 新增，设置页底部可开，默认关\n• 语录图：v1.3.3 新增，设置页底部可开，默认关\n• 搜歌下载：v1.3.3 新增，设置页底部可开，默认关\n• 礼物搜索：v1.3.3 新增，设置页底部可开，默认关\n• 字幕悬浮条：v1.3.3 新增，设置页底部可开，默认关\n• 快捷入口：v1.3.3 新增，设置页底部可开，默认关\n• 自动更新：有新版会提醒，点「一键更新全部」五个包一起下载校验并直接覆盖，重启应用生效，不用逐个手动导入')
+__description__ = '日常小工具合集。\n侧边栏入口、定位头像、保存文件、内存小组件、媒体工具、迷你悬浮窗、拖放发送、防剧透、话题播放、保存贴纸、图片识字、下载速度、文档查看、刷屏折叠、批量下音乐、时长排序、定时动态、屏幕取色、贴纸克隆、语录图、搜歌下载、礼物搜索、字幕条、快捷入口、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.4"
+__version__ = "1.3.5"
 __min_version__ = "12.9.0"
 __app_version__ = ">=13.1.1"
 __category__ = ["tools", "chats", "media"]
@@ -14082,7 +14080,7 @@ class _gc_Comp_save_emoji(_gc__Base):
 
     def settings_rows(self):
         return self._rows([
-            self._master("保存表情贴纸", "总开关，默认关；开了长按菜单多一项保存"),
+            self._master("保存表情贴纸", "开了长按菜单多一项保存"),
             ("input", "sem_folder", "存到哪个文件夹",
              "留空存到系统下载文件夹；填名字就在下载里建子文件夹", "NagramEmoji"),
             ("switch", "sem_include_stickers", "贴纸也能存",
@@ -14274,7 +14272,7 @@ class _gc_Comp_OCR_2_Clip(_gc__Base):
 
     def settings_rows(self):
         return self._rows([
-            self._master("图片识字", "总开关，默认关；开了菜单里多一项识字"),
+            self._master("图片识字", "开了菜单里多一项识字"),
             ("input", "ocr_api_key", "接口密钥（自己填）",
              "填 Gemini 或 ocr.space 的 key；不填就没法识字，本插件不内置共享 key", ""),
             ("selector", "ocr_provider", "用哪家识字",
@@ -14503,7 +14501,7 @@ class _gc_Comp_spam_collapse(_gc__Base):
 
     def settings_rows(self):
         return self._rows([
-            self._master("折叠刷屏", "总开关，默认关；开了重复消息会收起来"),
+            self._master("折叠刷屏", "开了重复消息会收起来"),
             ("input", "spam_threshold", "重复几次算刷屏",
              "同一人同一句发到这个次数，后面的就折叠", "3"),
             ("input", "spam_window_sec", "多久内算连发（秒）",
@@ -14720,7 +14718,7 @@ class _gc_Comp_downloader(_gc__Base):
 
     def settings_rows(self):
         return self._rows([
-            self._master("链接下载", "总开关，默认关；开了菜单里多一项按链接下载"),
+            self._master("链接下载", "开了菜单里多一项按链接下载"),
             ("input", "dl_folder", "存到哪个文件夹",
              "留空存系统下载；填名字就在下载里建子文件夹", "NagramDownloads"),
             ("switch", "dl_use_parser", "用第三方解析服务",
@@ -15023,7 +15021,7 @@ class _gc_Comp_screenshot_privacy(_gc__Base):
 
     def settings_rows(self):
         return self._rows([
-            self._master("截图隐私", "总开关，默认关；开了截图前能把隐私糊掉"),
+            self._master("截图隐私", "开了截图前能把隐私糊掉"),
             ("selector", "scp_work_mode", "什么时候糊",
              "手动：点菜单才糊；一直糊：开着就全糊", 0,
              ["手动点菜单", "一直糊着"]),
@@ -15196,7 +15194,7 @@ class _gc_Comp_Hidden_Folder(_gc__Base):
 
     def settings_rows(self):
         return self._rows([
-            self._master("隐藏聊天", "总开关，默认关；开了能把聊天藏起来"),
+            self._master("隐藏聊天", "开了能把聊天藏起来"),
             ("input", "hid_passcode_new", "设密码（填完自动存）",
              "填了就存成加密样子，原密码不留；留空不改", ""),
             ("switch", "hid_lock_on_load", "每次打开先锁着",
@@ -15460,7 +15458,7 @@ class _gc_Comp_networktools(_gc__Base):
 
     def settings_rows(self):
         return self._rows([
-            self._master("网络工具", "总开关，默认关；开了能用 .zhelp 这类命令"),
+            self._master("网络工具", "开了能用 .zhelp 这类命令"),
             ("switch", "net_external_enabled", "允许查外部接口",
              "默认关。开了 .myip/.dig 才去问外部服务，本机能算的不受影响", False),
             ("input", "net_timeout_sec", "等多久算超时（秒）",
@@ -16040,7 +16038,7 @@ class _gc_Comp_unlimited_select(_gc__Base):
 
     def settings_rows(self):
         return self._rows([
-            self._master("多选不限量", "总开关，默认关；开了选消息不再卡 100 条"),
+            self._master("多选不限量", "开了选消息不再卡 100 条"),
             ("switch", "usel_allow_delete", "删的时候也放行",
              "选了几百条一起删也别拦（删之前自己确认好）", True),
             ("switch", "usel_log_count", "记一下选了几条",
@@ -16123,7 +16121,7 @@ def _xy_new_settings(self):
     rows = list(_xy_orig_settings(self))
     try:
         from ui.settings import Header, Divider
-        rows.append(Divider(text="v1.3.1 新增功能：下面每组第一个开关是总开关，默认关，想用哪组开哪组；改完重载插件生效。"))
+        rows.append(Divider(text="—— 文件与文档 ——"))
         for _cls, _label in _XY_NEW_COMPONENTS:
             try:
                 rows.append(Header(text=_label))
@@ -18653,7 +18651,7 @@ def _xy2_settings(self):
     rows = list(_xy2_orig_settings(self))
     try:
         from ui.settings import Header, Divider
-        rows.append(Divider(text="v1.3.2 新增：下面每组第一个开关是总开关，默认关，想用哪组开哪组；改完重载插件生效。别和原版同时开。"))
+        rows.append(Divider(text="—— 音乐与动态 ——"))
         for _cls, _label in _XY2_COMPONENTS:
             try:
                 rows.append(Header(text=_label))
@@ -19751,7 +19749,7 @@ def _xy3_settings(self):
     rows = list(_xy3_orig_settings(self))
     try:
         from ui.settings import Header, Divider
-        rows.append(Divider(text="v1.3.3 新增：下面每组第一个开关是总开关，默认关，想用哪组开哪组；改完重载插件生效。别和原版同时开。"))
+        rows.append(Divider(text="—— 贴纸与搜索 ——"))
         for _cls, _label in _XY3_COMPONENTS:
             try:
                 rows.append(Header(text=_label))

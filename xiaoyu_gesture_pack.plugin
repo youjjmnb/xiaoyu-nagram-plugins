@@ -72,10 +72,9 @@ Animation Speed、Fast Select、Quick Back、iOS Overscroll；
 
 __id__ = "xiaoyu_gesture_pack"
 __name__ = "滑动手感优化·小鱼版"
-__description__ = ('滑动手感优化·小鱼版\n' '• 动画变速：整个应用的动画想快想慢自己定，0.5 倍到 2 倍\n' '• 多选加速：多选消息时拖到边缘滚得更快，长按多久触发也能调\n' '• 返回手势：返回时按住不松手，直接跳回主页，不用一页页往回退\n' '• 橡皮筋滚动：列表拉到头还能再拉一点、松手弹回去，像 iPhone 的手感\n' '• 视频手势：双击快进快退、长按加速、左右滑调亮度和音量、双指缩放、中央竖滑全屏\n'
-'• 不限多选：v1.3.1 新增，设置页底部可开，默认关\n' '• 一键全选：v1.3.1 新增，设置页底部可开，默认关\n' '• 播放器续播钮：v1.3.2 新增，设置页底部可开，默认关\n' '• 选图增强：v1.3.2 新增，设置页底部可开，默认关\n' '• 附件网格捏合改列：v1.3.3 新增，设置页底部可开，默认关\n• 语音书签：v1.3.3 新增，设置页底部可开，默认关\n• 自动更新：有新版会提醒，点「一键更新全部」五个包一起下载校验并直接覆盖，重启应用生效，不用逐个手动导入')
+__description__ = '滑动手势更跟手。\n动画变速、多选加速、返回手势、橡皮筋滚动、视频手势、不限多选、一键全选、播放续播、选图增强、附件网格、语音书签、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.4"
+__version__ = "1.3.5"
 __category__ = ["appearance", "tools"]
 __app_version__ = ">=12.10.6"
 
@@ -4550,35 +4549,35 @@ class XiaoyuGesturePack(BasePlugin):
         items += [
             Header(text=_tr("① 动画变速", "1. Animation speed")),
             Switch(key="enabled", text=_tr("动画变速", "Animation speed"), default=True,
-                   subtext=_tr("总开关。开：整个应用的动画按下面选的速度走，想快想慢自己定；关：恢复原速", "Master switch. On: all animations run at the speed below; off: back to normal"),
+                   subtext=_tr("开：整个应用的动画按下面选的速度走，想快想慢自己定；关：恢复原速", "Master switch. On: all animations run at the speed below; off: back to normal"),
                    on_change=self._master_toggled("as")),
         ]
         items += self._as.create_settings()
         items += [
             Header(text=_tr("② 多选加速", "2. Fast select")),
             Switch(key="fs_enabled", text=_tr("多选加速", "Fast select"), default=True,
-                   subtext=_tr("总开关。开：长按多选后拖到边缘选一大片更快，长按多久触发也能调；关：用系统原样", "Master switch. On: drag-select scrolls faster and long-press delay is adjustable; off: stock behavior"),
+                   subtext=_tr("开：长按多选后拖到边缘选一大片更快，长按多久触发也能调；关：用系统原样", "Master switch. On: drag-select scrolls faster and long-press delay is adjustable; off: stock behavior"),
                    on_change=self._master_toggled("fs")),
         ]
         items += self._fs.create_settings()
         items += [
             Header(text=_tr("③ 返回手势", "3. Quick back")),
             Switch(key="qb_enabled", text=_tr("返回手势", "Quick back"), default=True,
-                   subtext=_tr("总开关。开：返回时按住不松手，直接跳回主页或分区开头，不用一页页退；关：正常返回", "Master switch. On: hold the back gesture to jump straight home or to the section start; off: normal back"),
+                   subtext=_tr("开：返回时按住不松手，直接跳回主页或分区开头，不用一页页退；关：正常返回", "Master switch. On: hold the back gesture to jump straight home or to the section start; off: normal back"),
                    on_change=self._master_toggled("qb")),
         ]
         items += self._qb.create_settings()
         items += [
             Header(text=_tr("④ 橡皮筋滚动", "4. Overscroll")),
             Switch(key="os_enabled", text=_tr("橡皮筋滚动", "Overscroll"), default=True,
-                   subtext=_tr("总开关。开：列表拉到头还能再拉一点、松手弹回去，像 iPhone 的手感；关：拉到头就停住", "Master switch. On: lists stretch past the end and spring back, iPhone-style; off: hard stop at the end"),
+                   subtext=_tr("开：列表拉到头还能再拉一点、松手弹回去，像 iPhone 的手感；关：拉到头就停住", "Master switch. On: lists stretch past the end and spring back, iPhone-style; off: hard stop at the end"),
                    on_change=self._master_toggled("os")),
         ]
         items += self._os.create_settings()
         items += [
             Header(text=_tr("⑤ 视频手势", "5. Video gestures")),
             Switch(key="vg_enabled", text=_tr("视频手势", "Video gestures"), default=True,
-                   subtext=_tr("总开关。开：看视频能双击快进、长按加速、左右滑调亮度音量；关：视频恢复原样操作", "Master switch. On: double-tap seek, hold to speed up, swipe for brightness/volume in videos; off: stock video controls"),
+                   subtext=_tr("开：看视频能双击快进、长按加速、左右滑调亮度音量；关：视频恢复原样操作", "Master switch. On: double-tap seek, hold to speed up, swipe for brightness/volume in videos; off: stock video controls"),
                    on_change=self._master_toggled("vg")),
         ]
         items += self._vg.create_settings()
@@ -4928,7 +4927,7 @@ class _ga_Comp_smart_auto_archiver(_ga__Base):
         Header, Switch, Input, Selector, Divider, Text = _ga__rows()
         return [
             Switch(key="saa_enabled", text="自动归档", default=False,
-                   subtext="总开关。打开后按下面间隔检查，把太久没聊的聊天挪进归档"),
+                   subtext="打开后按下面间隔检查，把太久没聊的聊天挪进归档"),
             Header(text="时间"),
             Input(key="saa_inactive_time", text="多久没聊算不活跃", default="7d",
                   subtext="写法如 30s、5m、2h、7d；只写数字按分钟算"),
@@ -5271,7 +5270,7 @@ class _ga_Comp_service_cleaner(_ga__Base):
         Header, Switch, Input, Selector, Divider, Text = _ga__rows()
         return [
             Switch(key="svc_enabled", text="服务消息清理", default=False,
-                   subtext="总开关。打开后聊天菜单里出现「删除服务消息…」，删之前会先扫描计数"),
+                   subtext="打开后聊天菜单里出现「删除服务消息…」，删之前会先扫描计数"),
             Header(text="删哪些"),
             Switch(key="svc_delete_joins", text="加入/退群提示", default=True,
                    subtext="「某某加入了群聊」这类"),
@@ -5467,7 +5466,7 @@ class _ga_Comp_formatted_copy(_ga__Base):
         Header, Switch, Input, Selector, Divider, Text = _ga__rows()
         return [
             Switch(key="fmt_enabled", text="格式化复制", default=False,
-                   subtext="总开关。打开后长按消息多一个「格式化复制」，带作者和时间"),
+                   subtext="打开后长按消息多一个「格式化复制」，带作者和时间"),
             Header(text="排版"),
             Switch(key="fmt_timestamp", text="带上时间", default=True,
                    subtext="在作者名后面加发送日期和时间"),
@@ -5621,7 +5620,7 @@ class _ga_Comp_selall(_ga__Base):
         Header, Switch, Input, Selector, Divider, Text = _ga__rows()
         return [
             Switch(key="sel_enabled", text="资料页全选", default=False,
-                   subtext="总开关。打开后聊天菜单里有「全选资料页内容」"),
+                   subtext="打开后聊天菜单里有「全选资料页内容」"),
             Switch(key="sel_remove_limit", text="解除 100 条上限", default=False,
                    subtext="关：一次最多选 100 条；开：已加载的全部选上，可能稍慢"),
             Switch(key="sel_in_profile_button", text="资料页内全选按钮",
@@ -5851,7 +5850,7 @@ class _ga_Comp_chat_storage(_ga__Base):
         Header, Switch, Input, Selector, Divider, Text = _ga__rows()
         return [
             Switch(key="cst_enabled", text="聊天独立存储", default=False,
-                   subtext="总开关。打开后聊天菜单可给单个聊天开独立文件夹"),
+                   subtext="打开后聊天菜单可给单个聊天开独立文件夹"),
             Header(text="文件夹"),
             Input(key="cst_root_path", text="根文件夹路径", default="",
                   subtext="留空用 /sdcard/TelegramChatStorage；每个聊天一个子文件夹"),
@@ -6063,7 +6062,7 @@ class _ga_Comp_passguard(_ga__Base):
         Header, Switch, Input, Selector, Divider, Text = _ga__rows()
         return [
             Switch(key="pwd_enabled", text="安全管家", default=False,
-                   subtext="总开关。隐藏聊天、动态密码、紧急退出都要先开这个"),
+                   subtext="隐藏聊天、动态密码、紧急退出都要先开这个"),
             Header(text="隐藏聊天"),
             Switch(key="pwd_hidden_enabled", text="启用隐藏聊天", default=False,
                    subtext="隐藏的聊天不出现在列表里，聊天菜单里可隐藏/取消"),
@@ -6275,7 +6274,7 @@ class _ga_Comp_message_cleaner(_ga__Base):
         Header, Switch, Input, Selector, Divider, Text = _ga__rows()
         return [
             Switch(key="msgc_enabled", text="消息清理", default=False,
-                   subtext="总开关。打开后聊天菜单里有「清理我的消息…」，删除不能恢复"),
+                   subtext="打开后聊天菜单里有「清理我的消息…」，删除不能恢复"),
             Header(text="范围"),
             Selector(key="msgc_scan_depth", text="往前扫多少条", default=2000,
                      items=[500, 1000, 2000, 5000, 10000],
@@ -6442,7 +6441,7 @@ class _ga_Comp_scam_base_writer(_ga__Base):
         count = self._get("ids_count", 0)
         return [
             Switch(key="scam_enabled", text="诈骗名单标记", default=False,
-                   subtext="总开关。打开后打开资料页时对照本地名单提醒"),
+                   subtext="打开后打开资料页时对照本地名单提醒"),
             Switch(key="scam_online_update", text="联网更新名单", default=False,
                    subtext="可选联网：从名单频道拉最新诈骗 ID，默认关，不开不联网"),
             Selector(key="scam_scan_depth", text="更新时往前扫多少条", default=2000,
@@ -6765,7 +6764,7 @@ class _gc_Comp_save_emoji(_gc__Base):
 
     def settings_rows(self):
         return self._rows([
-            self._master("保存表情贴纸", "总开关，默认关；开了长按菜单多一项保存"),
+            self._master("保存表情贴纸", "开了长按菜单多一项保存"),
             ("input", "sem_folder", "存到哪个文件夹",
              "留空存到系统下载文件夹；填名字就在下载里建子文件夹", "NagramEmoji"),
             ("switch", "sem_include_stickers", "贴纸也能存",
@@ -6957,7 +6956,7 @@ class _gc_Comp_OCR_2_Clip(_gc__Base):
 
     def settings_rows(self):
         return self._rows([
-            self._master("图片识字", "总开关，默认关；开了菜单里多一项识字"),
+            self._master("图片识字", "开了菜单里多一项识字"),
             ("input", "ocr_api_key", "接口密钥（自己填）",
              "填 Gemini 或 ocr.space 的 key；不填就没法识字，本插件不内置共享 key", ""),
             ("selector", "ocr_provider", "用哪家识字",
@@ -7186,7 +7185,7 @@ class _gc_Comp_spam_collapse(_gc__Base):
 
     def settings_rows(self):
         return self._rows([
-            self._master("折叠刷屏", "总开关，默认关；开了重复消息会收起来"),
+            self._master("折叠刷屏", "开了重复消息会收起来"),
             ("input", "spam_threshold", "重复几次算刷屏",
              "同一人同一句发到这个次数，后面的就折叠", "3"),
             ("input", "spam_window_sec", "多久内算连发（秒）",
@@ -7403,7 +7402,7 @@ class _gc_Comp_downloader(_gc__Base):
 
     def settings_rows(self):
         return self._rows([
-            self._master("链接下载", "总开关，默认关；开了菜单里多一项按链接下载"),
+            self._master("链接下载", "开了菜单里多一项按链接下载"),
             ("input", "dl_folder", "存到哪个文件夹",
              "留空存系统下载；填名字就在下载里建子文件夹", "NagramDownloads"),
             ("switch", "dl_use_parser", "用第三方解析服务",
@@ -7706,7 +7705,7 @@ class _gc_Comp_screenshot_privacy(_gc__Base):
 
     def settings_rows(self):
         return self._rows([
-            self._master("截图隐私", "总开关，默认关；开了截图前能把隐私糊掉"),
+            self._master("截图隐私", "开了截图前能把隐私糊掉"),
             ("selector", "scp_work_mode", "什么时候糊",
              "手动：点菜单才糊；一直糊：开着就全糊", 0,
              ["手动点菜单", "一直糊着"]),
@@ -7879,7 +7878,7 @@ class _gc_Comp_Hidden_Folder(_gc__Base):
 
     def settings_rows(self):
         return self._rows([
-            self._master("隐藏聊天", "总开关，默认关；开了能把聊天藏起来"),
+            self._master("隐藏聊天", "开了能把聊天藏起来"),
             ("input", "hid_passcode_new", "设密码（填完自动存）",
              "填了就存成加密样子，原密码不留；留空不改", ""),
             ("switch", "hid_lock_on_load", "每次打开先锁着",
@@ -8143,7 +8142,7 @@ class _gc_Comp_networktools(_gc__Base):
 
     def settings_rows(self):
         return self._rows([
-            self._master("网络工具", "总开关，默认关；开了能用 .zhelp 这类命令"),
+            self._master("网络工具", "开了能用 .zhelp 这类命令"),
             ("switch", "net_external_enabled", "允许查外部接口",
              "默认关。开了 .myip/.dig 才去问外部服务，本机能算的不受影响", False),
             ("input", "net_timeout_sec", "等多久算超时（秒）",
@@ -8723,7 +8722,7 @@ class _gc_Comp_unlimited_select(_gc__Base):
 
     def settings_rows(self):
         return self._rows([
-            self._master("多选不限量", "总开关，默认关；开了选消息不再卡 100 条"),
+            self._master("多选不限量", "开了选消息不再卡 100 条"),
             ("switch", "usel_allow_delete", "删的时候也放行",
              "选了几百条一起删也别拦（删之前自己确认好）", True),
             ("switch", "usel_log_count", "记一下选了几条",
@@ -8806,7 +8805,7 @@ def _xy_new_settings(self):
     rows = list(_xy_orig_settings(self))
     try:
         from ui.settings import Header, Divider
-        rows.append(Divider(text="v1.3.1 新增功能：下面每组第一个开关是总开关，默认关，想用哪组开哪组；改完重载插件生效。"))
+        rows.append(Divider(text="—— 多选 ——"))
         for _cls, _label in _XY_NEW_COMPONENTS:
             try:
                 rows.append(Header(text=_label))
@@ -10029,7 +10028,7 @@ def _xy2_settings(self):
     rows = list(_xy2_orig_settings(self))
     try:
         from ui.settings import Header, Divider
-        rows.append(Divider(text="v1.3.2 新增：下面每组第一个开关是总开关，默认关，想用哪组开哪组；改完重载插件生效。别和原版同时开。"))
+        rows.append(Divider(text="—— 播放与选图 ——"))
         for _cls, _label in _XY2_COMPONENTS:
             try:
                 rows.append(Header(text=_label))
@@ -11518,7 +11517,7 @@ def _xy3_settings(self):
     rows = list(_xy3_orig_settings(self))
     try:
         from ui.settings import Header, Divider
-        rows.append(Divider(text="v1.3.3 新增：下面每组第一个开关是总开关，默认关，想用哪组开哪组；改完重载插件生效。别和原版同时开。"))
+        rows.append(Divider(text="—— 附件与语音 ——"))
         for _cls, _label in _XY3_COMPONENTS:
             try:
                 rows.append(Header(text=_label))
