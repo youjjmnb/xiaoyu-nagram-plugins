@@ -1280,20 +1280,20 @@ class RAMInfoPlugin:
                    subtext=_t("开了在小组件栏显示内存占用"), default=True,
                    on_change=lambda v: self.set_setting("ram_enable_pill", v)),
             Input(key="ram_update_interval", text=_t("刷新间隔（秒）"),
-                  subtext=_t("每隔几秒刷新一次数字，别填太小"), default="3",
+                  default="3",
                   on_change=lambda v: self.set_setting("ram_update_interval", v)),
             Selector(key="ram_show_type", text=_t("内存显示"),
-                     subtext=_t("小组件上显示哪几个数字"), default=0,
+                     default=0,
                      items=[_t("已用和剩余"), _t("只显示已用"), _t("只显示剩余")],
                      on_change=lambda v: self.set_setting("ram_show_type", v)),
             Divider(),
             Header(_t("小组件外观")),
             Selector(key="ram_color_mode", text=_t("小组件颜色"),
-                     subtext=_t("选自定义时用下面填的颜色"), default=0,
+                     default=0,
                      items=[_t("默认"), _t("白色"), _t("绿色"), _t("红色"), _t("蓝色"), _t("自定义")],
                      on_change=lambda v: self.set_setting("ram_color_mode", v)),
             Input(key="ram_custom_hex_color", text=_t("自定义颜色值"),
-                  subtext=_t("如 #FFFFFF，颜色选自定义时生效"), default="#FFFFFF",
+                  default="#FFFFFF",
                   on_change=lambda v: self.set_setting("ram_custom_hex_color", v)),
             Divider(),
             Header(_t("电池（可选）")),
@@ -1301,7 +1301,7 @@ class RAMInfoPlugin:
                    subtext=_t("开了小组件里顺带显示电量"), default=False,
                    on_change=lambda v: self.set_setting("ram_enable_battery", v)),
             Selector(key="ram_battery_format", text=_t("电池显示"),
-                     subtext=_t("电量用什么样子显示"), default=0,
+                     default=0,
                      items=[_t("只显示百分比"), _t("闪电图标"), _t("电池图标")],
                      on_change=lambda v: self.set_setting("ram_battery_format", v)),
         ]
@@ -10993,7 +10993,6 @@ class MediaSuiteComponent(_HostComponent):
         sw("ms_folder_return", _t("返回原文件夹"), _t("开了退出聊天后回到进来时的文件夹"))
         sw("ms_cache_limit", _t("缓存自动清理"), _t("开了缓存超过下面上限时，自动删最旧的"), default=False)
         rows.append(Input(key="ms_cache_limit_gb", text=_t("缓存上限（吉字节）"),
-                          subtext=_t("缓存最多留多少，超过就删最旧的"),
                           default="4",
                           on_change=lambda v: self.set_setting("ms_cache_limit_gb", v)))
         sw("ms_counts_wan", _t("万/亿计数"), _t("开了大数字显示成 4.8万 这样，不再一长串"))
@@ -11021,14 +11020,12 @@ class MediaSuiteComponent(_HostComponent):
         rows.append(Header(text=_t("播放与定时")))
         sw("ms_play_mode", _t("播放模式选项"), _t("开了下面选的播放模式才生效"))
         rows.append(Selector(key="ms_play_mode_value", text=_t("播放模式"),
-                             subtext=_t("播完后停下、循环，还是自动播下一条"),
                              default=0,
                              items=[_t("播完停止"), _t("循环播放"), _t("连续播放下一条")],
                              on_change=lambda v: self.set_setting(
                                  "ms_play_mode_value", v)))
         sw("ms_sleep_timer", _t("睡眠定时"), _t("开了到下面填的时间自动暂停播放"), default=False)
         rows.append(Input(key="ms_sleep_minutes", text=_t("睡眠定时（分钟）"),
-                          subtext=_t("多少分钟后暂停播放"),
                           default="30",
                           on_change=lambda v: (self.set_setting(
                               "ms_sleep_minutes", v), self._arm_sleep_timer())))
@@ -11615,18 +11612,44 @@ class XiaoyuToolboxPack(BasePlugin):
             return rows
 
     def _create_settings(self):
-        from ui.settings import Divider, Header, Selector, Switch, Text
+        from ui.settings import Divider
         lang_index = self._sync_ui_lang()
-        rows = [Header(text=_t("工具包 v") + __version__),
+        rows = []
+        for make in (lambda: self._settings_head(lang_index),
+                     self._settings_master):
+            try:
+                rows.extend(make())
+            except Exception:
+                try:
+                    self.log("[工具包] 设置页生成失败: %s" % traceback.format_exc())
+                except Exception:
+                    pass
+        rows.append(Divider())
+        for comp in (self._ram, self._okgram, self._mini, self._direct_drop,
+                     self._spoiler, self._media):
+            try:
+                rows.extend(comp.create_settings())
+            except Exception as e:
+                self.log("[工具包] 设置页生成出错: %s" % e)
+            rows.append(Divider())
+        rows.extend(self._updater.settings_rows())
+        return rows
+
+    def _settings_head(self, lang_index):
+        from ui.settings import Header, Selector, Text
+        return [Header(text=_t("工具包 v") + __version__),
                 Text(text=_t("九个小工具合在一个包里"),
                      subtext=_t("先开总开关，再到下面各组细调；改总开关后重载插件生效")),
                 Header(text=_t("通用设置")),
                 Selector(key="ui_lang", text=_t("语言"),
-                         subtext=_t("切换后重载插件生效"),
                          default=lang_index,
                          items=[_t("中文"), _t("英文")],
                          on_change=self._on_ui_lang_change),
-                Header(text=_t("总开关（改后重载插件生效）"))]
+                ]
+
+    def _settings_master(self):
+        from ui.settings import Header, Switch
+        rows = [Header(text=_t("总开关（改后重载插件生效）"))]
         labels = [
             ("pack_shortcut_enabled", _t("侧边栏插件入口")),
             ("pack_avatar_enabled", _t("定位头像消息")),
@@ -11654,13 +11677,4 @@ class XiaoyuToolboxPack(BasePlugin):
             rows.append(Switch(key=key, text=label,
                                subtext=descriptions.get(key), default=True,
                                on_change=lambda v, k=key: self.set_setting(k, v)))
-        rows.append(Divider())
-        for comp in (self._ram, self._okgram, self._mini, self._direct_drop,
-                     self._spoiler, self._media):
-            try:
-                rows.extend(comp.create_settings())
-            except Exception as e:
-                self.log("[工具包] 设置页生成出错: %s" % e)
-            rows.append(Divider())
-        rows.extend(self._updater.settings_rows())
         return rows

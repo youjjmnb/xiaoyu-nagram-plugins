@@ -12378,7 +12378,7 @@ class ForwardPlusComponent(_Component):
                 blocked_text = _client_problem() or self._blocked
             finally:
                 _LANG[0] = saved_lang
-            return [Header(text=_ui("转发增强 · 转发时改字/回复", "Forward Plus · Edit/Reply on Forward")),
+            return [Header(text=_ui("转发增强 · 转发时改字/回复", "Forward Plus")),
                     Divider(text=blocked_text)]
         return [
             Switch(
@@ -13917,7 +13917,7 @@ class _UpdateChecker:
     def settings_rows(self):
         rows = [
             Divider(),
-            Header(text=_ui("自动更新 · 新版提醒与下载", "Auto Update · Notify & Download")),
+            Header(text=_ui("自动更新 · 新版提醒与下载", "Auto Update")),
             Switch(key="upd_enabled",
                    text=_ui("自动检查更新", "Check for Updates"),
                    default=True,
@@ -14074,7 +14074,7 @@ class XiaoyuInputPack(BasePlugin):
                              "what you want; no need for the original "
                              "plugins separately.")),
             Text(text=_ui("与原版插件不能同时启用",
-                          "Do not enable with the original plugins"),
+                          "Do not run with originals"),
                  subtext=_ui("装了本包就停用快速贴纸、第二草稿、"
                              "转发增强等原版插件，不然功能会重复、"
                              "互相打架。",
@@ -14088,7 +14088,7 @@ class XiaoyuInputPack(BasePlugin):
             Text(text=_ui("切换后重新打开设置页生效",
                           "Reopen settings to apply")),
             Divider(),
-            Header(text=_ui("快速贴纸 · 长按速发", "Quick Stickers · Long-press to Send")),
+            Header(text=_ui("快速贴纸 · 长按速发", "Quick Stickers")),
             Switch(key="qs_enabled",
                    text=_ui("快速贴纸", "Quick Stickers"), default=True,
                    subtext=_ui("开了：长按表情/贴纸按钮弹出最近贴纸，"
@@ -14120,7 +14120,7 @@ class XiaoyuInputPack(BasePlugin):
                                "unfinished message and swap it with "
                                "what you are typing (restart to apply)")),
             Divider(),
-            Header(text=_ui("长文自动引用 · 长日志不刷屏", "Long Text Auto Quote · No Flood")),
+            Header(text=_ui("长文自动引用 · 长日志不刷屏", "Long Text Quote")),
             Switch(key="lqa_enabled",
                    text=_ui("长文自动引用", "Long Text Auto Quote"),
                    default=True,
@@ -14138,7 +14138,7 @@ class XiaoyuInputPack(BasePlugin):
                                "sent as-is and never folded, so bot "
                                "commands stay intact")),
             Divider(),
-            Header(text=_ui("转发增强 · 转发时改字/回复", "Forward Plus · Edit/Reply on Forward")),
+            Header(text=_ui("转发增强 · 转发时改字/回复", "Forward Plus")),
             Switch(key="fp_enabled",
                    text=_ui("转发增强", "Forward Plus"), default=False,
                    subtext=_ui("开了：转发消息时能改转发文字、顺带"
@@ -14153,10 +14153,10 @@ class XiaoyuInputPack(BasePlugin):
         except Exception as ex:
             log("xiaoyu_input_pack fp settings: %s" % ex)
             items.append(Text(text=_ui("转发增强设置加载失败",
-                                      "Forward Plus settings failed to load")))
+                                      "Forward settings failed")))
         items.extend([
             Divider(),
-            Header(text=_ui("面板与论坛 · 列数和话题标签", "Panels & Forums · Columns & Tabs")),
+            Header(text=_ui("面板与论坛 · 列数和话题标签", "Panels & Forums")),
             Switch(key="ok_stickers",
                    text=_ui("贴纸五列", "Five-column Stickers"),
                    default=False,
@@ -14184,7 +14184,7 @@ class XiaoyuInputPack(BasePlugin):
                                "topics is quicker"),
                    on_change=self._ok.on_always_tabs_change),
             Divider(),
-            Header(text=_ui("悬浮附件 · 按钮不被挤掉", "Floating Attach · Never Squeezed Out")),
+            Header(text=_ui("悬浮附件 · 按钮不被挤掉", "Floating Attach")),
             Switch(key="fab_enabled",
                    text=_ui("悬浮附件按钮", "Floating Attach Button"),
                    default=False,

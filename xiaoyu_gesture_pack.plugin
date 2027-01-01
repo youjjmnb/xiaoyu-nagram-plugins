@@ -1061,7 +1061,7 @@ class FastSelectPlugin(_ComponentBase):
                 icon="msg_recent",
                 on_change=self.changed,
             ),
-            Header(text=_tr("会话列表里多选时", "Selecting chats in the chat list")),
+            Header(text=_tr("会话列表里多选时", "Selecting chats")),
             Input(
                 key="chat_scale",
                 text=_tr("滚动速度", "Scroll speed"),
@@ -2293,7 +2293,7 @@ class OverscrollComponent(_ComponentBase):
         stretch_enabled = bool(self.get_setting("os_stretch_enabled", True))
 
         items: List[Any] = [
-            Header(text=_os_tr("效果开关（拉到头时的样子）", "Effects (when pulled past the end)")),
+            Header(text=_os_tr("效果开关（拉到头时的样子）", "Overscroll effects")),
             Selector(
                 key="os_preset",
                 text=_os_tr("预设", "Preset"),
@@ -2326,7 +2326,7 @@ class OverscrollComponent(_ComponentBase):
                 icon="pip_video_expand",
                 on_change=self._on_stretch_toggle,
             ),
-            Header(text=_os_tr("手感参数（不懂就别动，用预设就行）", "Feel parameters (leave alone if unsure, presets are enough)")),
+            Header(text=_os_tr("手感参数（不懂就别动，用预设就行）", "Feel parameters")),
             Input(
                 key="os_intensity",
                 text=_os_tr("整体拉伸", "Overscroll tension"),
@@ -4331,7 +4331,7 @@ class XiaoyuGesturePack(BasePlugin):
         except Exception:
             lang_idx = 0
         items = [
-            Text(text=_tr("手感包 · 让动画和手势更跟手", "Gesture Pack · snappier animations & gestures"),
+            Text(text=_tr("手感包 · 让动画和手势更跟手", "Gesture Pack"),
                  subtext=_tr("五组功能各有总开关，关掉就等于没装，互不影响。注意：别和原版的动画变速/多选加速/返回手势/橡皮筋插件同时开，会打架。",
                              "Five feature groups, each with its own master switch; off = not installed. Do not enable together with the original plugins.")),
             Selector(key="ui_lang", text=_tr("语言", "Language"),
