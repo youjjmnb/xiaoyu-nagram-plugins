@@ -10,7 +10,7 @@ __id__ = "xiaoyu_safety_pack"
 __name__ = "安全工具合集·小鱼版"
 __description__ = '隐私安全和清理。\n自动归档、清服务消息、独立文件夹、隐藏锁、批量删消息、前台保活、链接下载、隐藏文件夹、网络工具、自动退频道、链接防护、机房测速、聊天存档、详情查看、安静反应、相册防窥、专注模式、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.5"
+__version__ = "1.3.6"
 __min_version__ = "12.10.6"
 UPDATE_REPO = 'youjjmnb/xiaoyu-nagram-plugins'
 UPDATE_FILE = 'xiaoyu_safety_pack.plugin'
@@ -8605,7 +8605,11 @@ class XiaoyuSafetyPack(BasePlugin):
             except Exception: pass
     def create_settings(self):
         from ui.settings import Header, Divider, Switch, Text
-        rows=[Header(text="安全工具合集·小鱼版 v"+__version__),
+        rows=[Text(text="★ 一键更新全部（点这里）",
+                   subtext="点这里：五个包一起查新版、下载校验并直接覆盖，重启应用生效",
+                   on_click=(self._updater.check_and_update_all if self._updater else (lambda *a, **k: None))),
+              Divider(),
+              Header(text="安全工具合集·小鱼版 v"+__version__),
               Divider(text="想用哪组开哪组，改完重载生效。")]
         for _cls,_label in _XY_NEW_COMPONENTS:
             try:
