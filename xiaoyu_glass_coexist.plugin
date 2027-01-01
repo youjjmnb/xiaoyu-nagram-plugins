@@ -105,7 +105,7 @@ __name__ = "玻璃界面美化·小鱼版"
 __description__ = ('玻璃界面美化·小鱼版\n' '• 聊天气泡玻璃：气泡变半透明、能透出壁纸；液态、水晶、气泡三种风格可选\n' '• 气泡半透明：让气泡更透一点，壁纸看得更清楚\n' '• 聊天列表玻璃底栏：底栏变紧凑的玻璃条，搜索按钮变正圆，高度能调\n' '• 页头玻璃（第二组，默认开）：聊天顶部变 iOS 的样子，胶囊和搜索栏可选；点名字照样进群主页\n' '• 资料页玻璃（第三组，比较重、默认关）：个人资料页变仿苹果的样子，背景色跟着头像走，按钮变圆玻璃钮\n' '• 默认怎么开：气泡和页头默认开；资料页比较重、默认关，想用再开\n'
 '• 自动更新：有新版会提醒，点「一键更新全部」四个包一起下载校验并直接覆盖，重启应用生效，不用逐个手动导入')
 __author__ = "小鱼"
-__version__ = "1.2.3"
+__version__ = "1.2.4"
 __app_version__ = ">=13.2.0"
 __sdk_version__ = ">=1.4.8.0"
 __category__ = ["appearance"]
@@ -2572,22 +2572,22 @@ class XiaoyuGlassFusion(BasePlugin):
                                on_change=self._bottom_height_change),
             Divider(),
             Header(text=self._t("运行状态", "Status")),
-            Text(text=self._t("引擎 页头%s 资料%s", "Engines header %s profile %s") % (
+            Text(text=self._t("引擎 页%s 资%s", "Engines h%s p%s") % (
                 self._t("运行", "on") if _exp_engine.running else self._t("未运行", "off"),
                 self._t("运行", "on") if _prof_engine.running else self._t("未运行", "off"))),
-            Text(text=self._t("已装钩子：%d 个", "Hooks installed: %d")
+            Text(text=self._t("钩子 %d 个", "Hooks: %d")
                  % len(self._unhooks)),
-            Text(text=self._t("触发 玻璃%s 模糊%s 强制%s",
-                              "Hits glass %s blur %s force %s")
+            Text(text=self._t("触发 玻%s 模%s 强%s",
+                              "Hits g%s b%s f%s")
                  % (saved.get("glass", 0), saved.get("blur", 0),
                     saved.get("force", 0))),
-            Text(text=self._t("触发气泡%d 压泡%d 底栏%d 标题%d",
-                              "Hits b%d cap%d bar%d title%d")
+            Text(text=self._t("泡%d 压%d 栏%d 题%d",
+                              "b%d cap%d bar%d t%d")
                  % (saved.get("bubble", 0), saved.get("bubble_capped", 0),
                     saved.get("bottom_applied", 0),
                     saved.get("header_profile", 0))),
-            Text(text=self._t("标题守卫触摸%s 布局%s 绘制%s",
-                              "Guard touch%s layout%s draw%s")
+            Text(text=self._t("守卫 触%s 版%s 绘%s",
+                              "Guard t%s l%s d%s")
                  % (self._installed.get("标题触摸", "?"),
                     self._installed.get("标题布局", "?"),
                     self._installed.get("标题绘制", "?"))),

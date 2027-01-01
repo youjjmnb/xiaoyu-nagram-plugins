@@ -75,7 +75,7 @@ __name__ = "滑动手感优化·小鱼版"
 __description__ = ('滑动手感优化·小鱼版\n' '• 动画变速：整个应用的动画想快想慢自己定，0.5 倍到 2 倍\n' '• 多选加速：多选消息时拖到边缘滚得更快，长按多久触发也能调\n' '• 返回手势：返回时按住不松手，直接跳回主页，不用一页页往回退\n' '• 橡皮筋滚动：列表拉到头还能再拉一点、松手弹回去，像 iPhone 的手感\n' '• 视频手势：双击快进快退、长按加速、左右滑调亮度和音量、双指缩放、中央竖滑全屏\n'
 '• 自动更新：有新版会提醒，点「一键更新全部」四个包一起下载校验并直接覆盖，重启应用生效，不用逐个手动导入')
 __author__ = "小鱼"
-__version__ = "1.2.3"
+__version__ = "1.2.4"
 __category__ = ["appearance", "tools"]
 __app_version__ = ">=12.10.6"
 
@@ -994,9 +994,9 @@ def kind(view):
     while cls is not None:
         name = cls.getName()
         if name.endswith("$DialogsRecyclerView"):
-            return "chat"
-        if name.endswith("$ChatListRecyclerView"):
             return "msg"
+        if name.endswith("$ChatListRecyclerView"):
+            return "chat"
         cls = cls.getSuperclass()
     return None
 
