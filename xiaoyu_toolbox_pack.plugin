@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-工具包 · 小鱼合并版 v1.2.1（基包 v1.0.0 升小版）
+实用工具合集·小鱼版 v1.2.2（小鱼合并版，基包 v1.0.0 升小版）
 ================================================
 
 一个插件文件合并下列组件，设置页按组件分组、每组一个总开关
@@ -41,7 +41,7 @@
        isMediaSpoilersRevealed / isMediaSpoilersRevealedInSharedMedia
        =True、revealingMediaSpoilers=False（另清 messageOwner.media
        .spoiler）。总开关 pack_spoiler_enabled + 分开关
-       spoiler_text/spoiler_media（v1.2.0 起默认关）。
+       spoiler_text/spoiler_media（v1.2.2 起默认开，恢复原版）。
     9) 媒体大包重写         原 id: nagramxf_media_suite      v1.8.19 作者 ztszts777（GPL-3.0-only）
        只作功能参考 clean-room 重写，禁止/未粘贴 GPL 代码段。
        小件已重写：返回原文件夹、缓存上限检查、万/亿计数、三行文件名、
@@ -54,13 +54,15 @@
        睡眠定时时钟简化版（查看器悬浮倒计时，点按 +15 分钟、长按
        取消）、音乐双行悬浮条（标题/作者两行，点按暂停/继续；
        非改原生播放器布局）、隐藏资料页通话/视频通话按钮。
+       v1.2.2 新增小件（默认关）：隐藏音乐资料页按钮
+       （ms_hide_music_profile_button，复用隐藏资料页按钮钩子）。
        残留未重写：AyuGram 过滤增强、手势全家桶（双击播放/
        快进退、长按倍速、双指缩放、亮度/音量竖滑、全屏竖滑、方向锁定）、
        聊天列表玻璃底栏、缩略图大小/位置/记忆
        范围设置、振动刻度设置、插件语言切换。
-  v1.2.0 默认收敛：缓存自动删（ms_cache_limit）、剧透揭示
-  （spoiler_text/spoiler_media）、后台听（ms_background_audio）
-  与本次新件默认关；已手动开过的设置值不受影响。
+  v1.2.2 默认恢复原版：剧透揭示（spoiler_text/spoiler_media）
+  默认开（装上即有）；缓存自动删（ms_cache_limit）、后台听
+  （ms_background_audio）与新件仍默认关；已存设置值不受影响。
 
 设置键零撞名：全部加组件前缀——pack_*（总开关）、ram_*、ok_*、
 mini_*（含 mini_enabled）、dd_*、spoiler_*、ms_*。基包 RAM 键由
@@ -204,10 +206,12 @@ import traceback
 import weakref
 
 __id__ = "xiaoyu_toolbox_pack"
-__name__ = "工具包"
-__description__ = ('• 侧边栏插件入口：侧边栏多一个「插件」入口，点开直达插件管理\n' '• 定位头像消息：看头像大图时，能跳回当初发这个头像的那条消息\n' '• 保存所选文件：勾选好的文件一次保存到下载文件夹，不用一个个存\n' '• 内存信息小组件：小组件栏显示内存占用多少，还能带电量、调颜色\n' '• 聊天媒体工具：图片更清晰、状态动画循环播、入群申请直达资料页、共享媒体分照片/视频/语音页、切歌从头播\n' '• 迷你应用悬浮窗：迷你应用和网页能折叠成小窗飘在屏幕上，不占全屏\n' '• 拖放发送：长按拖动文件和文字，拖到聊天里就能发送\n' '• 防剧透：带剧透的文字和图片直接展开看，不用一个个点开\n' '• 媒体工具：看图/视频工具栏、书签、睡眠定时、后台听、画中画、自动旋转、缓存上限、隐藏资料页通话按钮')
+__name__ = "实用工具合集·小鱼版"
+__description__ = ('实用工具合集·小鱼版\n' '• 侧边栏插件入口：侧边栏多一个「插件」入口，点开直达插件管理\n' '• 定位头像消息：看头像大图时，能跳回当初发这个头像的那条消息\n' '• 保存所选文件：勾选好的文件一次保存到下载文件夹，不用一个个存\n' '• 内存信息小组件：小组件栏显示内存占用多少，还能带电量、调颜色\n' '• 聊天媒体工具：图片更清晰、状态动画循环播、入群申请直达资料页、共享媒体分照片/视频/语音页、切歌从头播\n' '• 迷你应用悬浮窗：迷你应用和网页能折叠成小窗飘在屏幕上，不占全屏\n' '• 拖放发送：长按拖动文件和文字，拖到聊天里就能发送\n' '• 防剧透：带剧透的文字和图片直接展开看，不用一个个点开\n' '• 媒体工具：看图/视频工具栏、书签、睡眠定时、后台听、画中画、自动旋转、缓存上限、隐藏资料页通话按钮、隐藏音乐资料页按钮\n'
+'• 话题播放列表：在话题里播音乐会按话题排成列表，接着播下一首\n'
+'• 自动更新：有新版会提醒，点「一键更新全部」四个包一起下载校验并直接覆盖，重启应用生效，不用逐个手动导入')
 __author__ = "小鱼"
-__version__ = "1.2.1"
+__version__ = "1.2.2"
 __min_version__ = "12.9.0"
 __app_version__ = ">=13.1.1"
 __category__ = ["tools", "chats", "media"]
@@ -224,10 +228,10 @@ UPDATE_ALL_FILES = (
     "xiaoyu_toolbox_pack.plugin",
 )
 UPDATE_ALL_NAMES = {
-    "xiaoyu_input_pack.plugin": "输入包",
-    "xiaoyu_glass_coexist.plugin": "融合玻璃",
-    "xiaoyu_gesture_pack.plugin": "手感包",
-    "xiaoyu_toolbox_pack.plugin": "工具包",
+    "xiaoyu_input_pack.plugin": "聊天输入增强·小鱼版",
+    "xiaoyu_glass_coexist.plugin": "玻璃界面美化·小鱼版",
+    "xiaoyu_gesture_pack.plugin": "滑动手感优化·小鱼版",
+    "xiaoyu_toolbox_pack.plugin": "实用工具合集·小鱼版",
 }
 
 # 界面语言（设置键 ui_lang：0=中文默认，1=英文；切换后重载插件生效）
@@ -334,9 +338,11 @@ _UI_TEXT_EN = {
     '开了底部显示歌名和作者两行，点按暂停或继续': 'Title and artist at the bottom; tap to pause/resume',
     '隐藏通话按钮': 'Hide call buttons',
     '开了资料页不显示通话和视频通话按钮': 'Hides call and video-call buttons on profiles',
+    '隐藏音乐资料页按钮': 'Hide music profile button',
+    '开了资料页不显示「保存到资料页」那颗音乐按钮，页面更干净': 'Hides the "Add to profile" music button on profiles for a cleaner page',
     '播放模式选项': 'Playback mode options',
     '睡眠定时': 'Sleep timer',
-    '开了到下面填的时间自动暂停播放': 'Pauses playback after the time below',
+    '开了到下面填的时间自动暂停播放，拨关就取消已启动的定时': 'Pauses playback after the time below; turning it off cancels a running timer',
     '媒体工具（改后重载生效）': 'Media tools (reload to apply)',
     '缓存上限（吉字节）': 'Cache limit (GB)',
     '打开最近书签': 'Open latest bookmark',
@@ -352,8 +358,8 @@ _UI_TEXT_EN = {
     '开了启动时自动查新版，有新版弹窗提示': 'Checks on start and prompts if a new version exists',
     '检查并下载更新': 'Check & download update',
     '一键更新全部': 'Update all',
-    '四包有新版全部下载校验': 'Download all four packs if newer',
-    '下载新版并校验后导入': 'Download, verify, then import',
+    '四包有新版全部下载校验并直接覆盖，重启应用生效': 'Download, verify and directly overwrite all four packs if newer; restart to apply',
+    '下载校验后直接覆盖本包，重启应用生效，不用手动导入': 'Downloads, verifies and directly overwrites this pack; restart to apply, no manual import',
     '当前版本 v': 'Current version v',
     '总开关（改后重载插件生效）': 'Master switches (reload to apply)',
     '侧边栏插件入口': 'Plugins in sidebar',
@@ -361,7 +367,7 @@ _UI_TEXT_EN = {
     '保存所选文件': 'Save selected files',
     '防剧透': 'Anti-spoiler',
     '媒体工具': 'Media tools',
-    '工具包 v': 'Toolbox v',
+    '实用工具合集·小鱼版 v': 'Utility Toolbox · Xiaoyu v',
     '语言': 'Language',
     '切换后重载插件生效': 'Reload the plugin to apply',
     '中文': 'Chinese',
@@ -377,7 +383,7 @@ _UI_TEXT_EN = {
     '开了下面「聊天媒体工具」那组才生效': 'Enables the Chat & media tools group below',
     '开了迷你应用和网页能折叠成悬浮小窗': 'Mini apps and web pages can float as small windows',
     '开了能长按拖文件和文字来发送': 'Long-press and drag files or text to send',
-    '开了下面两个防剧透开关才生效，默认不展开': 'Enables the two anti-spoiler switches below; reveals stay off by default',
+    '开了下面两个防剧透开关才生效，两个默认都展开': 'Enables the two anti-spoiler switches below; both reveal by default',
     '开了下面「媒体工具」那组才生效': 'Enables the Media tools group below',
     '开了在小组件栏显示内存占用': 'Show memory usage in the pill bar',
     '每隔几秒刷新一次数字，别填太小': 'How often the numbers refresh; avoid tiny values',
@@ -9728,11 +9734,11 @@ class AntiSpoilerComponent(_HostComponent):
     def on_plugin_load(self):
         self._refs = []
         self._span_cls = None
-        if self.get_setting("spoiler_text", False):
+        if self.get_setting("spoiler_text", True):
             self._refs += _hook_all(
                 self, "org.telegram.messenger.MessageObject",
                 "addEntitiesToText", after=self._strip_spoiler_spans)
-        if self.get_setting("spoiler_media", False):
+        if self.get_setting("spoiler_media", True):
             self._refs += _hook_all(
                 self, "org.telegram.messenger.MessageObject",
                 "hasMediaSpoilers", before=self._reveal_media)
@@ -9812,11 +9818,11 @@ class AntiSpoilerComponent(_HostComponent):
             Header(text=_t("防剧透（改后重载生效）")),
             Switch(key="spoiler_text", text=_t("展开文字剧透"),
                    subtext=_t("开了带剧透的文字不用点，直接看得见"),
-                   default=False,
+                   default=True,
                    on_change=lambda v: self.set_setting("spoiler_text", v)),
             Switch(key="spoiler_media", text=_t("展开媒体剧透"),
                    subtext=_t("开了带剧透的图片视频不用点，不再模糊"),
-                   default=False,
+                   default=True,
                    on_change=lambda v: self.set_setting("spoiler_media", v)),
         ]
 
@@ -9902,7 +9908,8 @@ class MediaSuiteComponent(_HostComponent):
             self._refs += _hook_all(
                 self, "org.telegram.messenger.MediaController",
                 "pauseAudioOrAwait", after=self._music_bar_refresh)
-        if on("ms_hide_profile_buttons", False):
+        if (on("ms_hide_profile_buttons", False)
+                or on("ms_hide_music_profile_button", False)):
             self._refs += _hook_all(self, "org.telegram.ui.ProfileActivity",
                                     "createView", after=self._hide_profile_buttons)
             self._refs += _hook_all(self, "org.telegram.ui.ProfileActivity",
@@ -10848,13 +10855,29 @@ class MediaSuiteComponent(_HostComponent):
         if self.get_setting("ms_sleep_clock", False):
             self._show_sleep_clock(viewer)
 
-    def _cancel_sleep_timer(self):
+    def _cancel_sleep_timer(self, notify=True):
         self._sleep_token += 1
         self._sleep_deadline = 0.0
+        if not notify:
+            return
         try:
             BulletinHelper.showInfo("睡眠定时已取消")
         except Exception:
             pass
+
+    def _on_sleep_timer_change(self, value):
+        # 开关拨关：取消已启动的定时；拨开：按当前分钟数启动。
+        self.set_setting("ms_sleep_timer", value)
+        if value:
+            self._arm_sleep_timer()
+        else:
+            self._cancel_sleep_timer(notify=False)
+
+    def _on_sleep_minutes_change(self, value):
+        # 改分钟数只在开关开时（重新）启动，关着改不偷偷启动。
+        self.set_setting("ms_sleep_minutes", value)
+        if self.get_setting("ms_sleep_timer", False):
+            self._arm_sleep_timer()
 
     # 音乐双行布局（简化版）：当前界面底部悬浮双行条，第一行歌名、
     # 第二行作者，点按暂停/继续；没在播就隐藏。不改原生播放器布局。
@@ -10948,11 +10971,26 @@ class MediaSuiteComponent(_HostComponent):
 
         run_on_ui_thread(show, 300)
 
-    # 隐藏资料页按钮：只藏文案/无障碍描述明确是语音/视频通话的
-    # 按钮（中英），其它按钮不动；默认关，关掉重进资料页即恢复。
+    # 隐藏资料页按钮：只藏文案/无障碍描述明确命中的按钮（中英），
+    # 其它按钮不动；默认关，关掉重进资料页即恢复。
     # 不用裸 "Call"/"Video"：资料页媒体标签也可能叫 Video，会误藏。
     _PROFILE_HIDE_LABELS = ("语音通话", "视频通话", "Voice Call",
                             "Video Call")
+    # 音乐资料页按钮（v1.2.2 新增小件，clean-room 自写，默认关）：
+    # 资料页上把音乐保存/添加到资料页的那颗按钮，中英文案都认。
+    _MUSIC_PROFILE_HIDE_LABELS = (
+        "保存到资料页", "添加到资料页", "保存到个人资料页",
+        "添加到个人资料", "保存到我的资料页",
+        "Add to profile", "Add to Profile", "Save to profile",
+        "Add to my profile")
+
+    def _profile_hide_labels(self):
+        labels = []
+        if self.get_setting("ms_hide_profile_buttons", False):
+            labels.extend(self._PROFILE_HIDE_LABELS)
+        if self.get_setting("ms_hide_music_profile_button", False):
+            labels.extend(self._MUSIC_PROFILE_HIDE_LABELS)
+        return tuple(labels)
 
     def _hide_profile_buttons(self, param):
         root = None
@@ -10970,6 +11008,9 @@ class MediaSuiteComponent(_HostComponent):
         if root is None:
             return
         hidden = [0]
+        hide_labels = self._profile_hide_labels()
+        if not hide_labels:
+            return
 
         def walk(view, depth):
             if view is None or depth > 12:
@@ -10983,7 +11024,7 @@ class MediaSuiteComponent(_HostComponent):
                     text = view.getText()
                     if text is not None:
                         label = str(text).strip()
-                if label in self._PROFILE_HIDE_LABELS:
+                if label in hide_labels:
                     view.setVisibility(View.GONE)
                     hidden[0] += 1
                     return
@@ -11034,6 +11075,7 @@ class MediaSuiteComponent(_HostComponent):
         sw("ms_sleep_clock", _t("定时时钟"), _t("开了查看器显示倒计时，点按加 15 分钟、长按取消"), default=False)
         sw("ms_music_two_line", _t("音乐双行条"), _t("开了底部显示歌名和作者两行，点按暂停或继续"), default=False)
         sw("ms_hide_profile_buttons", _t("隐藏通话按钮"), _t("开了资料页不显示通话和视频通话按钮"), default=False)
+        sw("ms_hide_music_profile_button", _t("隐藏音乐资料页按钮"), _t("开了资料页不显示「保存到资料页」那颗音乐按钮，页面更干净"), default=False)
         rows.append(Divider())
         rows.append(Header(text=_t("播放与定时")))
         sw("ms_play_mode", _t("播放模式选项"), _t("开了下面选的播放模式才生效"))
@@ -11042,11 +11084,13 @@ class MediaSuiteComponent(_HostComponent):
                              items=[_t("播完停止"), _t("循环播放"), _t("连续播放下一条")],
                              on_change=lambda v: self.set_setting(
                                  "ms_play_mode_value", v)))
-        sw("ms_sleep_timer", _t("睡眠定时"), _t("开了到下面填的时间自动暂停播放"), default=False)
+        rows.append(Switch(key="ms_sleep_timer", text=_t("睡眠定时"),
+                           subtext=_t("开了到下面填的时间自动暂停播放，拨关就取消已启动的定时"),
+                           default=False,
+                           on_change=self._on_sleep_timer_change))
         rows.append(Input(key="ms_sleep_minutes", text=_t("睡眠定时（分钟）"),
                           default="30",
-                          on_change=lambda v: (self.set_setting(
-                              "ms_sleep_minutes", v), self._arm_sleep_timer())))
+                          on_change=self._on_sleep_minutes_change))
         return rows
 
 
@@ -11059,9 +11103,11 @@ class MediaSuiteComponent(_HostComponent):
 
 # ================================================================
 # 自动更新（小鱼自写）：启动时后台拉 versions.json 比版本（12 小时
-# 节流，时间存设置键 upd_last_check），有新版弹窗提示；一键下载到
-# Downloads 并校验 sha256，提示手动导入覆盖。框架不支持插件自覆盖，
-# 不自动覆盖正在运行的插件文件。自动检查失败/无网静默，手动检查
+# 节流，时间存设置键 upd_last_check），有新版弹窗提示；下载校验 sha256 后
+# 直接覆盖应用私有插件目录里同 id 的现有文件（.py/.plugin 都认，
+# 原子替换、旧文件留一份 .bak），重启生效；没匹配到则写 <id>.py
+# 并同时存 Downloads 兜底。单包与一键全部同路。自动检查失败/无网
+# 静默，手动检查
 # 才报错。仓库/文件/manifest 地址见文件头常量 UPDATE_REPO /
 # UPDATE_FILE / UPDATE_MANIFEST_URL，改常量即可换源；不使用令牌。
 # 设置键：upd_enabled（自动检查开关）、upd_last_check（上次检查时间）
@@ -11178,6 +11224,97 @@ def _upd_save_to_downloads(payload, filename=UPDATE_FILE):
     return "下载文件夹/" + filename
 
 
+def _upd_text(host, zh, en):
+    """更新提示中英同步：跟随各包 ui_lang（_UI_LANG 全局或设置键）。"""
+    try:
+        lang = globals().get("_UI_LANG")
+        if lang is not None:
+            return en if str(lang[0]).lower() in ("1", "en", "english") else zh
+    except Exception:
+        pass
+    try:
+        return en if int(host.get_setting("ui_lang", 0) or 0) == 1 else zh
+    except Exception:
+        return zh
+
+
+def _upd_plugins_dir():
+    """应用私有插件目录：ApplicationLoader.applicationContext.getFilesDir()/plugins。"""
+    loader = globals().get("ApplicationLoader")
+    if loader is None:
+        from java import jclass as _jclass
+        loader = _jclass("org.telegram.messenger.ApplicationLoader")
+    context = getattr(loader, "applicationContext", None)
+    if context is None:
+        raise RuntimeError("拿不到应用上下文")
+    return os.path.join(str(context.getFilesDir().getAbsolutePath()), "plugins")
+
+
+def _upd_atomic_write(payload, target):
+    """先写临时文件再 rename 原子替换，失败清掉临时文件。"""
+    tmp = target + ".part"
+    try:
+        with open(tmp, "wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            try:
+                os.fsync(handle.fileno())
+            except Exception:
+                pass
+        os.replace(tmp, target)
+    except Exception:
+        try:
+            os.remove(tmp)
+        except Exception:
+            pass
+        raise
+
+
+def _upd_install(payload, filename):
+    """sha256 校验通过后直接覆盖，返回 (方式, 说明)。
+
+    overwrite：私有插件目录里按文件 stem==插件 id 匹配到现有
+    .py/.plugin（都认），逐个原子替换，旧文件各留一份 .bak；
+    new：目录不存在/没匹配到，写 <id>.py 并同时存 Downloads 兜底；
+    downloads：私有目录写不了，只存 Downloads。
+    """
+    plugin_id = filename.rsplit(".", 1)[0]
+    try:
+        directory = _upd_plugins_dir()
+    except Exception:
+        directory = None
+    matches = []
+    if directory and os.path.isdir(directory):
+        try:
+            for name in sorted(os.listdir(directory)):
+                stem, dot, ext = name.rpartition(".")
+                if dot and stem == plugin_id and ext.lower() in ("py", "plugin"):
+                    matches.append(os.path.join(directory, name))
+        except Exception:
+            matches = []
+    if matches:
+        for target in matches:
+            try:
+                with open(target, "rb") as handle:
+                    _upd_atomic_write(handle.read(), target + ".bak")
+            except Exception:
+                pass
+            _upd_atomic_write(payload, target)
+        return "overwrite", "、".join(os.path.basename(p) for p in matches)
+    written = None
+    if directory:
+        try:
+            os.makedirs(directory, exist_ok=True)
+            written = os.path.join(directory, plugin_id + ".py")
+            _upd_atomic_write(payload, written)
+        except Exception:
+            written = None
+    where = _upd_save_to_downloads(payload, filename)
+    if written:
+        return "new", written
+    return "downloads", where
+
+
 class _UpdateChecker:
     """宿主插件的更新检查器：自动检查只提示，点下载/手动按钮才下载。"""
 
@@ -11272,7 +11409,7 @@ class _UpdateChecker:
             worker()
 
     def check_and_update_all(self, view=None):
-        """设置页「一键更新全部」：查四包，有新版全部下载校验。"""
+        """设置页「一键更新全部」：查四包，有新版全部下载校验并直接覆盖。"""
         if _UPDATE_BUSY[0]:
             self._notify("更新检查进行中，请稍等")
             return
@@ -11322,8 +11459,12 @@ class _UpdateChecker:
                     pass
             (done if ok else failed).append(name)
         if done:
-            self._notify("一键更新完成：%s 已下载并校验通过，"
-                         "请在插件管理里逐个导入覆盖" % "、".join(done))
+            self._notify(_upd_text(
+                self._host,
+                "一键更新完成：%s 已直接覆盖，重启应用生效"
+                % "、".join(done),
+                "Update complete: %s overwritten directly; "
+                "restart the app to apply" % ", ".join(done)))
         if failed:
             self._notify("以下包更新失败：%s，请看插件日志"
                          % "、".join(failed), error=True)
@@ -11352,12 +11493,19 @@ class _UpdateChecker:
                 if activity is None:
                     raise RuntimeError("no activity")
                 builder = AlertDialogBuilder(activity)
-                builder.set_title("小鱼插件有新版")
-                builder.set_message(
+                builder.set_title(_upd_text(
+                    self._host, "小鱼插件有新版",
+                    "Xiaoyu plugins update available"))
+                builder.set_message(_upd_text(
+                    self._host,
                     "%s（当前 v%s）。点「一键更新全部」把新版全部"
-                    "下到下载目录并逐个校验，再到插件管理里逐个"
-                    "导入覆盖（不会自动覆盖正在运行的插件）。"
-                    % (listing, __version__))
+                    "下载、校验，并直接覆盖插件文件，重启应用生效"
+                    "（不用再逐个手动导入）。"
+                    % (listing, __version__),
+                    "%s (current v%s). Tap \"Update all\" to download, "
+                    "verify and directly overwrite the plugin files; "
+                    "restart the app to apply (no manual import needed)."
+                    % (listing, __version__)))
 
                 def _on_all(_bld, _w):
                     try:
@@ -11367,9 +11515,11 @@ class _UpdateChecker:
                     self._run_async(
                         lambda: self._download_all(updates), manual=True)
 
-                builder.set_positive_button("一键更新全部", _on_all)
+                builder.set_positive_button(_upd_text(
+                    self._host, "一键更新全部", "Update all"), _on_all)
                 builder.set_negative_button(
-                    "稍后", lambda bld, _w: bld.dismiss())
+                    _upd_text(self._host, "稍后", "Later"),
+                    lambda bld, _w: bld.dismiss())
                 builder.show()
             except Exception:
                 self._notify("%s 有新版，到任一包设置里点"
@@ -11437,11 +11587,17 @@ class _UpdateChecker:
                 if activity is None:
                     raise RuntimeError("no activity")
                 builder = AlertDialogBuilder(activity)
-                builder.set_title("工具包有新版 v%s" % latest)
-                builder.set_message(
-                    "当前 v%s。点「下载更新」把新版下到下载文件夹并校验，"
-                    "再到插件管理里导入覆盖（不会自动覆盖正在运行的插件）。"
-                    % __version__)
+                builder.set_title(_upd_text(
+                    self._host, "实用工具合集·小鱼版有新版 v%s" % latest,
+                    "Toolbox update v%s" % latest))
+                builder.set_message(_upd_text(
+                    self._host,
+                    "当前 v%s。点「下载更新」下载、校验，并直接覆盖"
+                    "插件文件，重启应用生效（不用手动导入）。" % __version__,
+                    "Current v%s. Tap \"Download update\" to download, "
+                    "verify and directly overwrite the plugin file; "
+                    "restart the app to apply (no manual import needed)."
+                    % __version__))
 
                 def _on_download(_bld, _w):
                     try:
@@ -11451,9 +11607,12 @@ class _UpdateChecker:
                     self._run_async(
                         lambda: self._download(entry, latest), manual=True)
 
-                builder.set_positive_button("下载更新", _on_download)
+                builder.set_positive_button(_upd_text(
+                    self._host, "下载更新", "Download update"),
+                    _on_download)
                 builder.set_negative_button(
-                    "稍后", lambda bld, _w: bld.dismiss())
+                    _upd_text(self._host, "稍后", "Later"),
+                    lambda bld, _w: bld.dismiss())
                 builder.show()
             except Exception:
                 self._notify("工具包有新版 v%s（当前 v%s），到插件设置里点"
@@ -11482,17 +11641,36 @@ class _UpdateChecker:
             except Exception:
                 pass
             return False
-        where = _upd_save_to_downloads(
-            payload, filename or UPDATE_FILE)
+        mode, where = _upd_install(payload, filename or UPDATE_FILE)
         try:
-            self._host.log("[自动更新] v%s 已下载到 %s sha256=%s"
-                           % (latest, where, digest))
+            self._host.log("[自动更新] v%s 已安装(%s) %s sha256=%s"
+                           % (latest, mode, where, digest))
         except Exception:
             pass
-        # 走到这里 sha 必填且已比对一致，才报校验通过。
-        self._notify("新版 v%s 已下载到 %s，校验通过，"
-                     "请在插件管理里导入覆盖" % (latest, where))
-        return True
+        _name = UPDATE_ALL_NAMES.get(filename or UPDATE_FILE,
+                                     filename or UPDATE_FILE)
+        if mode == "overwrite":
+            self._notify(_upd_text(
+                self._host,
+                "%s 新版 %s 已直接覆盖，重启应用生效" % (_name, latest),
+                "%s %s overwritten directly; restart the app to apply"
+                % (_name, latest)))
+        elif mode == "new":
+            self._notify(_upd_text(
+                self._host,
+                "%s 新版 %s 已写入插件目录（%s），并已存一份到"
+                "下载文件夹兜底，重启应用生效" % (_name, latest, where),
+                "%s %s written to the plugin folder (%s), with a "
+                "backup copy in Downloads; restart the app to apply"
+                % (_name, latest, where)))
+        else:
+            self._notify(_upd_text(
+                self._host,
+                "%s 新版 %s 插件目录写不了，已存到下载文件夹，"
+                "请手动导入覆盖" % (_name, latest),
+                "%s %s could not write the plugin folder; saved to "
+                "Downloads, please import it manually" % (_name, latest)))
+        return mode
 
     def settings_rows(self):
         rows = [
@@ -11501,10 +11679,10 @@ class _UpdateChecker:
             Switch(key="upd_enabled", text=_t("自动检查更新"), default=True,
                    subtext=_t("开了启动时自动查新版，有新版弹窗提示")),
             Text(text=_t("检查并下载更新"),
-                 subtext=_t("下载新版并校验后导入"),
+                 subtext=_t("下载校验后直接覆盖本包，重启应用生效，不用手动导入"),
                  on_click=self.check_and_download),
             Text(text=_t("一键更新全部"),
-                 subtext=_t("四包有新版全部下载校验"),
+                 subtext=_t("四包有新版全部下载校验并直接覆盖，重启应用生效"),
                  on_click=self.check_and_update_all),
             Text(text=_t("当前版本 v") + __version__,
                  subtext=_t("这是现在装的版本")),
@@ -11622,7 +11800,7 @@ class XiaoyuToolboxPack(BasePlugin):
                          % traceback.format_exc())
             except Exception:
                 pass
-            rows = [Header(text=_t("工具包 v") + __version__)]
+            rows = [Header(text=_t("实用工具合集·小鱼版 v") + __version__)]
             try:
                 rows.extend(self._updater.settings_rows())
             except Exception:
@@ -11655,7 +11833,7 @@ class XiaoyuToolboxPack(BasePlugin):
 
     def _settings_head(self, lang_index):
         from ui.settings import Header, Selector, Text
-        return [Header(text=_t("工具包 v") + __version__),
+        return [Header(text=_t("实用工具合集·小鱼版 v") + __version__),
                 Text(text=_t("九个小工具合在一个包里"),
                      subtext=_t("先开总开关，再到下面各组细调；改总开关后重载插件生效")),
                 Text(text=_t('侧边栏插件入口'), subtext=_t('侧边栏多一个「插件」入口，点开直达插件管理')),
@@ -11697,7 +11875,7 @@ class XiaoyuToolboxPack(BasePlugin):
             "pack_okgram_enabled": _t("开了下面「聊天媒体工具」那组才生效"),
             "pack_mini_enabled": _t("开了迷你应用和网页能折叠成悬浮小窗"),
             "pack_direct_drop_enabled": _t("开了能长按拖文件和文字来发送"),
-            "pack_spoiler_enabled": _t("开了下面两个防剧透开关才生效，默认不展开"),
+            "pack_spoiler_enabled": _t("开了下面两个防剧透开关才生效，两个默认都展开"),
             "pack_media_enabled": _t("开了下面「媒体工具」那组才生效"),
         }
         for key, label in labels:

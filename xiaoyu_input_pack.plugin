@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-输入包 · 小鱼合并版 v1.2.1
+聊天输入增强·小鱼版 v1.2.2（小鱼合并版）
 
 把输入相关的 NagramXF 插件合并为一个文件，组件与原作者如下：
 
@@ -65,10 +65,10 @@ long_quote_auto / forward_plus / okgram / floating_attach_button）不能
 在同 id 下可继承），请在本插件设置页重新选一次。
 总开关 qs_enabled / ds_enabled / fp_enabled / fab_enabled 在插件加载时
 读取，切换后重启应用生效；其余开关即时或按原版方式读取。
-v1.2.0 默认收敛：新并入的 Forward Plus（fp_enabled）、OkGram 输入
-部分（ok_stickers / ok_emoji / ok_always_tabs_forums）、悬浮附件
-（fab_enabled）无已存设置时默认关，手动开启才生效；已有已存值
-不受影响。快速贴纸 / 第二草稿 / 长文自动引用维持默认开。
+v1.2.2 默认恢复原版（装上即有）：Forward Plus（fp_enabled）、
+OkGram 输入部分（ok_stickers / ok_emoji / ok_always_tabs_forums）、
+悬浮附件（fab_enabled）无已存设置时默认开；已有已存值不受影响。
+fp_keep_attach_in_input 保持默认关（与悬浮附件二选一，见下）。
 
 【钩子冲突处理】
   - checkSendButton：悬浮附件与 Forward Plus 保留附件同钩此方法且作用
@@ -96,10 +96,10 @@ Forward Plus 逻辑整包原样搬入，仅改：组件类名/构造、设置键
 """
 
 __id__ = "xiaoyu_input_pack"
-__name__ = "输入包"
-__description__ = ('• 快速贴纸：长按贴纸按钮，滑到哪张松手就发哪张，不用打开面板慢慢找\n' '• 第二草稿：输入框上方多存一份没写完的话，能和正在打的一键互换\n' '• 长文自动引用：发出的长日志自动折起来，群里不刷屏，别人点开能看全文\n' '• 转发增强：转发时能改转发文字、顺带回复，不用分两次发\n' '• 贴纸五列 / 表情八列：贴纸和表情面板每行固定个数，图更大更整齐、更好点\n' '• 论坛标签常显：群里的话题标签一直露着，换话题不用先点开\n' '• 悬浮附件按钮：字打满时附件按钮飘到侧边，不会被挤没，随时能发图发文件\n' '• 自动更新：有新版会提醒，点「一键更新全部」四个包一起下载')
+__name__ = "聊天输入增强·小鱼版"
+__description__ = ('聊天输入增强·小鱼版\n' '• 快速贴纸：长按贴纸按钮，滑到哪张松手就发哪张，不用打开面板慢慢找\n' '• 第二草稿：输入框上方多存一份没写完的话，能和正在打的一键互换\n' '• 长文自动引用：发出的长日志自动折起来，群里不刷屏，别人点开能看全文\n' '• 转发增强：转发时能改转发文字、顺带回复，不用分两次发\n' '• 贴纸五列 / 表情八列：贴纸和表情面板每行固定个数，图更大更整齐、更好点\n' '• 论坛标签常显：群里的话题标签一直露着，换话题不用先点开\n' '• 悬浮附件按钮：字打满时附件按钮飘到侧边，不会被挤没，随时能发图发文件\n' '• 自动更新：有新版会提醒，点「一键更新全部」四个包一起下载校验并直接覆盖，重启应用生效，不用逐个手动导入')
 __author__ = "小鱼"
-__version__ = "1.2.1"
+__version__ = "1.2.2"
 __min_version__ = "13.2.2"
 __app_version__ = ">=13.2.2"
 __sdk_version__ = ">=1.4.4.3"
@@ -116,10 +116,10 @@ UPDATE_ALL_FILES = (
     "xiaoyu_toolbox_pack.plugin",
 )
 UPDATE_ALL_NAMES = {
-    "xiaoyu_input_pack.plugin": "输入包",
-    "xiaoyu_glass_coexist.plugin": "融合玻璃",
-    "xiaoyu_gesture_pack.plugin": "手感包",
-    "xiaoyu_toolbox_pack.plugin": "工具包",
+    "xiaoyu_input_pack.plugin": "聊天输入增强·小鱼版",
+    "xiaoyu_glass_coexist.plugin": "玻璃界面美化·小鱼版",
+    "xiaoyu_gesture_pack.plugin": "滑动手感优化·小鱼版",
+    "xiaoyu_toolbox_pack.plugin": "实用工具合集·小鱼版",
 }
 
 import json
@@ -12417,13 +12417,13 @@ class ForwardPlusComponent(_Component):
             Switch(
                 key="fp_keep_attach_in_input",
                 text=_ui("输入时保留附件按钮", "Keep Attach Button"),
-                subtext=_ui("开了：打字时附件（回形针）按钮一直留在"
-                            "输入框里，不会被文字挤掉；和下面的"
-                            "悬浮附件二选一，别两个都开",
-                            "On: the attach (paperclip) button stays "
-                            "in the input box while typing and is "
-                            "never squeezed out; pick this or the "
-                            "floating attach below, not both"),
+                subtext=_ui("默认关。开了：打字时附件（回形针）按钮一直留在"
+                            "输入框里，不会被文字挤掉；和悬浮附件"
+                            "二选一，别两个都开（悬浮附件默认开）",
+                            "Off by default. On: the attach (paperclip) "
+                            "button stays in the input box while typing "
+                            "and is never squeezed out; pick this or the "
+                            "floating attach (on by default), not both"),
                 default=False,
                 icon="msg_input_attach2",
             ),
@@ -12914,10 +12914,10 @@ class OkGramInputComponent(_Component):
         self._hooks = []
 
     def _sync_settings(self):
-        self.opt_stickers = bool(self.get_setting("ok_stickers", False))
-        self.opt_emoji = bool(self.get_setting("ok_emoji", False))
+        self.opt_stickers = bool(self.get_setting("ok_stickers", True))
+        self.opt_emoji = bool(self.get_setting("ok_emoji", True))
         self.opt_always_tabs_forums = bool(
-            self.get_setting("ok_always_tabs_forums", False)
+            self.get_setting("ok_always_tabs_forums", True)
         )
 
     def on_stickers_change(self, value):
@@ -13443,9 +13443,11 @@ class FloatingAttachComponent(_Component):
 
 # ================================================================
 # 自动更新（小鱼自写）：启动时后台拉 versions.json 比版本（12 小时
-# 节流，时间存设置键 upd_last_check），有新版弹窗提示；一键下载到
-# 下载目录并校验 sha256，提示手动导入覆盖。框架不支持插件自覆盖，
-# 不自动覆盖正在运行的插件文件。自动检查失败/无网静默，手动检查
+# 节流，时间存设置键 upd_last_check），有新版弹窗提示；下载校验 sha256 后
+# 直接覆盖应用私有插件目录里同 id 的现有文件（.py/.plugin 都认，
+# 原子替换、旧文件留一份 .bak），重启生效；没匹配到则写 <id>.py
+# 并同时存 Downloads 兜底。单包与一键全部同路。自动检查失败/无网
+# 静默，手动检查
 # 才报错。仓库/文件/manifest 地址见文件头常量 UPDATE_REPO /
 # UPDATE_FILE / UPDATE_MANIFEST_URL；不使用令牌。
 # 安全口径（v1.2.0）：清单与下载地址只许 https 且域名必须是
@@ -13597,6 +13599,97 @@ def _upd_save_to_downloads(payload, filename=UPDATE_FILE):
     return "下载目录/" + filename
 
 
+def _upd_text(host, zh, en):
+    """更新提示中英同步：跟随各包 ui_lang（_UI_LANG 全局或设置键）。"""
+    try:
+        lang = globals().get("_UI_LANG")
+        if lang is not None:
+            return en if str(lang[0]).lower() in ("1", "en", "english") else zh
+    except Exception:
+        pass
+    try:
+        return en if int(host.get_setting("ui_lang", 0) or 0) == 1 else zh
+    except Exception:
+        return zh
+
+
+def _upd_plugins_dir():
+    """应用私有插件目录：ApplicationLoader.applicationContext.getFilesDir()/plugins。"""
+    loader = globals().get("ApplicationLoader")
+    if loader is None:
+        from java import jclass as _jclass
+        loader = _jclass("org.telegram.messenger.ApplicationLoader")
+    context = getattr(loader, "applicationContext", None)
+    if context is None:
+        raise RuntimeError("拿不到应用上下文")
+    return os.path.join(str(context.getFilesDir().getAbsolutePath()), "plugins")
+
+
+def _upd_atomic_write(payload, target):
+    """先写临时文件再 rename 原子替换，失败清掉临时文件。"""
+    tmp = target + ".part"
+    try:
+        with open(tmp, "wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            try:
+                os.fsync(handle.fileno())
+            except Exception:
+                pass
+        os.replace(tmp, target)
+    except Exception:
+        try:
+            os.remove(tmp)
+        except Exception:
+            pass
+        raise
+
+
+def _upd_install(payload, filename):
+    """sha256 校验通过后直接覆盖，返回 (方式, 说明)。
+
+    overwrite：私有插件目录里按文件 stem==插件 id 匹配到现有
+    .py/.plugin（都认），逐个原子替换，旧文件各留一份 .bak；
+    new：目录不存在/没匹配到，写 <id>.py 并同时存 Downloads 兜底；
+    downloads：私有目录写不了，只存 Downloads。
+    """
+    plugin_id = filename.rsplit(".", 1)[0]
+    try:
+        directory = _upd_plugins_dir()
+    except Exception:
+        directory = None
+    matches = []
+    if directory and os.path.isdir(directory):
+        try:
+            for name in sorted(os.listdir(directory)):
+                stem, dot, ext = name.rpartition(".")
+                if dot and stem == plugin_id and ext.lower() in ("py", "plugin"):
+                    matches.append(os.path.join(directory, name))
+        except Exception:
+            matches = []
+    if matches:
+        for target in matches:
+            try:
+                with open(target, "rb") as handle:
+                    _upd_atomic_write(handle.read(), target + ".bak")
+            except Exception:
+                pass
+            _upd_atomic_write(payload, target)
+        return "overwrite", "、".join(os.path.basename(p) for p in matches)
+    written = None
+    if directory:
+        try:
+            os.makedirs(directory, exist_ok=True)
+            written = os.path.join(directory, plugin_id + ".py")
+            _upd_atomic_write(payload, written)
+        except Exception:
+            written = None
+    where = _upd_save_to_downloads(payload, filename)
+    if written:
+        return "new", written
+    return "downloads", where
+
+
 class _UpdateChecker:
     """宿主插件的更新检查器：自动检查只提示，点下载/手动按钮才下载。"""
 
@@ -13691,7 +13784,7 @@ class _UpdateChecker:
             worker()
 
     def check_and_update_all(self, view=None):
-        """设置页「一键更新全部」：查四包，有新版全部下载校验。"""
+        """设置页「一键更新全部」：查四包，有新版全部下载校验并直接覆盖。"""
         if _UPDATE_BUSY[0]:
             self._notify("更新检查进行中，请稍等")
             return
@@ -13741,8 +13834,12 @@ class _UpdateChecker:
                     pass
             (done if ok else failed).append(name)
         if done:
-            self._notify("一键更新完成：%s 已下载并校验通过，"
-                         "请在插件管理里逐个导入覆盖" % "、".join(done))
+            self._notify(_upd_text(
+                self._host,
+                "一键更新完成：%s 已直接覆盖，重启应用生效"
+                % "、".join(done),
+                "Update complete: %s overwritten directly; "
+                "restart the app to apply" % ", ".join(done)))
         if failed:
             self._notify("以下包更新失败：%s，请看插件日志"
                          % "、".join(failed), error=True)
@@ -13771,12 +13868,19 @@ class _UpdateChecker:
                 if activity is None:
                     raise RuntimeError("no activity")
                 builder = AlertDialogBuilder(activity)
-                builder.set_title("小鱼插件有新版")
-                builder.set_message(
+                builder.set_title(_upd_text(
+                    self._host, "小鱼插件有新版",
+                    "Xiaoyu plugins update available"))
+                builder.set_message(_upd_text(
+                    self._host,
                     "%s（当前 v%s）。点「一键更新全部」把新版全部"
-                    "下到下载目录并逐个校验，再到插件管理里逐个"
-                    "导入覆盖（不会自动覆盖正在运行的插件）。"
-                    % (listing, __version__))
+                    "下载、校验，并直接覆盖插件文件，重启应用生效"
+                    "（不用再逐个手动导入）。"
+                    % (listing, __version__),
+                    "%s (current v%s). Tap \"Update all\" to download, "
+                    "verify and directly overwrite the plugin files; "
+                    "restart the app to apply (no manual import needed)."
+                    % (listing, __version__)))
 
                 def _on_all(_bld, _w):
                     try:
@@ -13786,9 +13890,11 @@ class _UpdateChecker:
                     self._run_async(
                         lambda: self._download_all(updates), manual=True)
 
-                builder.set_positive_button("一键更新全部", _on_all)
+                builder.set_positive_button(_upd_text(
+                    self._host, "一键更新全部", "Update all"), _on_all)
                 builder.set_negative_button(
-                    "稍后", lambda bld, _w: bld.dismiss())
+                    _upd_text(self._host, "稍后", "Later"),
+                    lambda bld, _w: bld.dismiss())
                 builder.show()
             except Exception:
                 self._notify("%s 有新版，到任一包设置里点"
@@ -13852,11 +13958,17 @@ class _UpdateChecker:
                 if activity is None:
                     raise RuntimeError("no activity")
                 builder = AlertDialogBuilder(activity)
-                builder.set_title("输入包有新版 v%s" % latest)
-                builder.set_message(
-                    "当前 v%s。点「下载更新」把新版下到下载目录并校验，"
-                    "再到插件管理里导入覆盖（不会自动覆盖正在运行的插件）。"
-                    % __version__)
+                builder.set_title(_upd_text(
+                    self._host, "聊天输入增强·小鱼版有新版 v%s" % latest,
+                    "Input Pack update v%s" % latest))
+                builder.set_message(_upd_text(
+                    self._host,
+                    "当前 v%s。点「下载更新」下载、校验，并直接覆盖"
+                    "插件文件，重启应用生效（不用手动导入）。" % __version__,
+                    "Current v%s. Tap \"Download update\" to download, "
+                    "verify and directly overwrite the plugin file; "
+                    "restart the app to apply (no manual import needed)."
+                    % __version__))
 
                 def _on_download(_bld, _w):
                     try:
@@ -13866,9 +13978,12 @@ class _UpdateChecker:
                     self._run_async(
                         lambda: self._download(entry, latest), manual=True)
 
-                builder.set_positive_button("下载更新", _on_download)
+                builder.set_positive_button(_upd_text(
+                    self._host, "下载更新", "Download update"),
+                    _on_download)
                 builder.set_negative_button(
-                    "稍后", lambda bld, _w: bld.dismiss())
+                    _upd_text(self._host, "稍后", "Later"),
+                    lambda bld, _w: bld.dismiss())
                 builder.show()
             except Exception:
                 self._notify("输入包有新版 v%s（当前 v%s），到插件设置里点"
@@ -13903,16 +14018,36 @@ class _UpdateChecker:
             except Exception:
                 pass
             return False
-        where = _upd_save_to_downloads(
-            payload, filename or UPDATE_FILE)
+        mode, where = _upd_install(payload, filename or UPDATE_FILE)
         try:
-            self._host.log("[自动更新] v%s 已下载到 %s sha256=%s"
-                           % (latest, where, digest))
+            self._host.log("[自动更新] v%s 已安装(%s) %s sha256=%s"
+                           % (latest, mode, where, digest))
         except Exception:
             pass
-        self._notify("新版 v%s 已下载到 %s，校验通过，"
-                     "请在插件管理里导入覆盖" % (latest, where))
-        return True
+        _name = UPDATE_ALL_NAMES.get(filename or UPDATE_FILE,
+                                     filename or UPDATE_FILE)
+        if mode == "overwrite":
+            self._notify(_upd_text(
+                self._host,
+                "%s 新版 %s 已直接覆盖，重启应用生效" % (_name, latest),
+                "%s %s overwritten directly; restart the app to apply"
+                % (_name, latest)))
+        elif mode == "new":
+            self._notify(_upd_text(
+                self._host,
+                "%s 新版 %s 已写入插件目录（%s），并已存一份到"
+                "下载文件夹兜底，重启应用生效" % (_name, latest, where),
+                "%s %s written to the plugin folder (%s), with a "
+                "backup copy in Downloads; restart the app to apply"
+                % (_name, latest, where)))
+        else:
+            self._notify(_upd_text(
+                self._host,
+                "%s 新版 %s 插件目录写不了，已存到下载文件夹，"
+                "请手动导入覆盖" % (_name, latest),
+                "%s %s could not write the plugin folder; saved to "
+                "Downloads, please import it manually" % (_name, latest)))
+        return mode
 
     def settings_rows(self):
         rows = [
@@ -13927,12 +14062,14 @@ class _UpdateChecker:
                                "app opens and reminds you, so you do "
                                "not have to check yourself")),
             Text(text=_ui("检查并下载更新", "Check and Download Update"),
-                 subtext=_ui("下载后手动导入覆盖",
-                             "Download, then import manually"),
+                 subtext=_ui("下载校验后直接覆盖本包，重启应用生效，不用手动导入",
+                             "Downloads, verifies and directly overwrites "
+                             "this pack; restart to apply, no manual import"),
                  on_click=self.check_and_download),
             Text(text=_ui("一键更新全部", "Update All"),
-                 subtext=_ui("四包有新版全部下载校验",
-                             "Download all four packs if newer"),
+                 subtext=_ui("四包有新版全部下载校验并直接覆盖，重启应用生效",
+                             "Download, verify and directly overwrite all "
+                             "four packs if newer; restart to apply"),
                  on_click=self.check_and_update_all),
             Text(text=_ui("当前版本 ", "Current Version ") + __version__),
         ]
@@ -13968,15 +14105,15 @@ class XiaoyuInputPack(BasePlugin):
         self._ensure_components()
         if getattr(self, "_loaded", None):
             return
-        # (设置键, 无已存值时的默认, 组件)；新并入组件默认关，
+        # (设置键, 无已存值时的默认, 组件)；v1.2.2 恢复原版默认开，
         # 已有已存值不受默认影响。
         plan = (
             ("qs_enabled", True, self._qs),
             ("ds_enabled", True, self._ds),
             (None, True, self._lqa),
-            ("fp_enabled", False, self._fp),
+            ("fp_enabled", True, self._fp),
             (None, True, self._ok),
-            ("fab_enabled", False, self._fab),
+            ("fab_enabled", True, self._fab),
         )
         for key, default, component in plan:
             if key is not None and not bool(
@@ -14058,7 +14195,7 @@ class XiaoyuInputPack(BasePlugin):
         except Exception:
             _UI_LANG[0] = 0
         items = [
-            Header(text=_ui("输入包 · 打字发送增强",
+            Header(text=_ui("聊天输入增强·小鱼版（打字发送增强）",
                             "Input Pack · Typing & Sending")),
             Text(text=_ui("这包是干嘛的", "What this pack does"),
                  subtext=_ui("把打字发消息相关的功能合在一个插件里："
@@ -14080,7 +14217,7 @@ class XiaoyuInputPack(BasePlugin):
             Text(text=_ui('贴纸五列 / 表情八列', 'Panel columns'), subtext=_ui('贴纸和表情面板每行固定个数，图更大更整齐、更好点', 'Sticker and emoji panels keep a fixed count per row, bigger and neater')),
             Text(text=_ui('论坛标签常显', 'Forum tabs'), subtext=_ui('群里的话题标签一直露着，换话题不用先点开', 'Group topic tabs stay visible, so switching topics is quicker')),
             Text(text=_ui('悬浮附件按钮', 'Floating attach'), subtext=_ui('字打满时附件按钮飘到侧边，不会被挤没，随时能发图发文件', 'When text fills the box, the attach button floats at the side instead of vanishing')),
-            Text(text=_ui('自动更新', 'Auto update'), subtext=_ui('有新版会提醒，点「一键更新全部」四个包一起下载', 'Get notified of new versions; one tap downloads all four packs')),
+            Text(text=_ui('自动更新', 'Auto update'), subtext=_ui('有新版会提醒，点「一键更新全部」四个包一起下载校验并直接覆盖，重启生效', 'Get notified of new versions; one tap downloads, verifies and directly overwrites all four packs, restart to apply')),
             Text(text=_ui("与原版插件不能同时启用",
                           "Do not run with originals"),
                  subtext=_ui("装了本包就停用快速贴纸、第二草稿、"
@@ -14148,13 +14285,13 @@ class XiaoyuInputPack(BasePlugin):
             Divider(),
             Header(text=_ui("转发增强 · 转发时改字/回复", "Forward Plus")),
             Switch(key="fp_enabled",
-                   text=_ui("转发增强", "Forward Plus"), default=False,
+                   text=_ui("转发增强", "Forward Plus"), default=True,
                    subtext=_ui("开了：转发消息时能改转发文字、顺带"
-                               "回复（下面几项才管用）；默认关，改后"
+                               "回复（下面几项才管用）；默认开，改后"
                                "重启应用生效",
                                "On: edit text and reply while "
                                "forwarding (enables the options below); "
-                               "off by default, restart to apply")),
+                               "on by default, restart to apply")),
         ]
         try:
             items.extend(self._fp.create_settings())
@@ -14167,7 +14304,7 @@ class XiaoyuInputPack(BasePlugin):
             Header(text=_ui("面板与论坛 · 列数和话题标签", "Panels & Forums")),
             Switch(key="ok_stickers",
                    text=_ui("贴纸五列", "Five-column Stickers"),
-                   default=False,
+                   default=True,
                    subtext=_ui("开了：贴纸面板固定每行 5 个，贴纸"
                                "更大更好点，不会挤成一排小图",
                                "On: the sticker panel is fixed at 5 "
@@ -14176,7 +14313,7 @@ class XiaoyuInputPack(BasePlugin):
                    on_change=self._ok.on_stickers_change),
             Switch(key="ok_emoji",
                    text=_ui("表情八列", "Eight-column Emoji"),
-                   default=False,
+                   default=True,
                    subtext=_ui("开了：表情面板固定每行 8 个，大小"
                                "整齐好找，不会忽大忽小",
                                "On: the emoji panel is fixed at 8 per "
@@ -14184,7 +14321,7 @@ class XiaoyuInputPack(BasePlugin):
                    on_change=self._ok.on_emoji_change),
             Switch(key="ok_always_tabs_forums",
                    text=_ui("论坛标签常显", "Always Show Forum Tabs"),
-                   default=False,
+                   default=True,
                    subtext=_ui("开了：群里的话题（论坛）标签一直显示，"
                                "不用点开才看得到，切换话题更快",
                                "On: forum topic tabs in groups stay "
@@ -14195,14 +14332,14 @@ class XiaoyuInputPack(BasePlugin):
             Header(text=_ui("悬浮附件 · 按钮不被挤掉", "Floating Attach")),
             Switch(key="fab_enabled",
                    text=_ui("悬浮附件按钮", "Floating Attach Button"),
-                   default=False,
+                   default=True,
                    subtext=_ui("开了：打字打满时附件按钮挪到侧边悬浮"
                                "着，不会被文字挤没，随时能发图片文件；"
-                               "默认关，改后重启应用生效",
+                               "默认开，改后重启应用生效",
                                "On: when typed text fills the box, the "
                                "attach button floats at the side instead "
                                "of being squeezed out, so you can always "
-                               "send photos/files; off by default, "
+                               "send photos/files; on by default, "
                                "restart to apply")),
         ])
         items.extend(self._updater.settings_rows())

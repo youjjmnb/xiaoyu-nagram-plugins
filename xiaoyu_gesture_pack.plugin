@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-手感包 · 小鱼合并版 v1.2.1
+滑动手感优化·小鱼版 v1.2.2（小鱼合并版）
 ================================
 本文件把下面五个组件合并为一个 NagramXF 插件（唯一入口
 XiaoyuGesturePack，各组件经 _ComponentBase 转发框架 API，
@@ -29,12 +29,16 @@ XiaoyuGesturePack，各组件经 _ComponentBase 转发框架 API，
 v1.2.0：动画变速防重入（关开不重复挂钩、卸载还原全局动画缩放）；
 视频手势改挂 PhotoViewer 窗口根视图收触摸、提示浮层挂同一窗口；
 自动更新强制 sha256 且下载地址限 https://raw.githubusercontent.com；
-设置页全汉化；视频手势/橡皮筋过滚动新组件默认关；
-补震动刻度、长按自定义倍速、双指缩放（默认关）、中央竖滑全屏（默认关）。
+设置页全汉化；补震动刻度、长按自定义倍速、中央竖滑全屏（默认关）。
+v1.2.2 默认恢复原版（装上即有）：橡皮筋滚动（os_enabled）、视频
+手势（vg_enabled）、双指缩放（vg_pinch_zoom）默认开；已有已存值
+不受影响。
 
 自动更新：启动/进设置时后台拉 versions.json 比版本，有新版提示；
-设置页「检查并下载更新」一键下载到 Downloads 并校验 sha256，
-提示手动导入覆盖（框架不支持自覆盖，默认不自动覆盖插件文件）。
+设置页单包更新与「一键更新全部」下载校验 sha256 后，直接覆盖应用
+私有插件目录里同 id 的现有文件（.py/.plugin 都认，原子替换、旧文件
+留一份 .bak），重启应用生效，不用逐个手动导入；没匹配到则写 <id>.py
+并同时存 Downloads 兜底。
 更新源由下方常量控制，改常量即可换源；不使用任何令牌：
   UPDATE_REPO / UPDATE_FILE / UPDATE_MANIFEST_URL
 
@@ -66,10 +70,11 @@ Animation Speed、Fast Select、Quick Back、iOS Overscroll；
 """
 
 __id__ = "xiaoyu_gesture_pack"
-__name__ = "手感包"
-__description__ = ('• 动画变速：整个应用的动画想快想慢自己定，0.5 倍到 2 倍\n' '• 多选加速：多选消息时拖到边缘滚得更快，长按多久触发也能调\n' '• 返回手势：返回时按住不松手，直接跳回主页，不用一页页往回退\n' '• 橡皮筋滚动：列表拉到头还能再拉一点、松手弹回去，像 iPhone 的手感\n' '• 视频手势：双击快进快退、长按加速、左右滑调亮度和音量、双指缩放、中央竖滑全屏')
+__name__ = "滑动手感优化·小鱼版"
+__description__ = ('滑动手感优化·小鱼版\n' '• 动画变速：整个应用的动画想快想慢自己定，0.5 倍到 2 倍\n' '• 多选加速：多选消息时拖到边缘滚得更快，长按多久触发也能调\n' '• 返回手势：返回时按住不松手，直接跳回主页，不用一页页往回退\n' '• 橡皮筋滚动：列表拉到头还能再拉一点、松手弹回去，像 iPhone 的手感\n' '• 视频手势：双击快进快退、长按加速、左右滑调亮度和音量、双指缩放、中央竖滑全屏\n'
+'• 自动更新：有新版会提醒，点「一键更新全部」四个包一起下载校验并直接覆盖，重启应用生效，不用逐个手动导入')
 __author__ = "小鱼"
-__version__ = "1.2.1"
+__version__ = "1.2.2"
 __category__ = ["appearance", "tools"]
 __app_version__ = ">=12.10.6"
 
@@ -84,10 +89,10 @@ UPDATE_ALL_FILES = (
     "xiaoyu_toolbox_pack.plugin",
 )
 UPDATE_ALL_NAMES = {
-    "xiaoyu_input_pack.plugin": "输入包",
-    "xiaoyu_glass_coexist.plugin": "融合玻璃",
-    "xiaoyu_gesture_pack.plugin": "手感包",
-    "xiaoyu_toolbox_pack.plugin": "工具包",
+    "xiaoyu_input_pack.plugin": "聊天输入增强·小鱼版",
+    "xiaoyu_glass_coexist.plugin": "玻璃界面美化·小鱼版",
+    "xiaoyu_gesture_pack.plugin": "滑动手感优化·小鱼版",
+    "xiaoyu_toolbox_pack.plugin": "实用工具合集·小鱼版",
 }
 
 # 设置语言：默认中文，设置页顶部可切英文（键 ui_lang，0=中文 1=英文）
@@ -673,10 +678,36 @@ class AnimationSpeed(_ComponentBase):
     def _on_change(self, *args):
         self.apply()
 
+    def _on_speed_i_change(self, *args):
+        # 改 speed_i 时同步写 speed：_load 以 speed 为准，只改
+        # speed_i 不写 speed 的话选择器是摆设、重启还会被盖回。
+        idx = None
+        for arg in args:
+            try:
+                idx = int(arg)
+                break
+            except Exception:
+                continue
+        if idx is None:
+            try:
+                idx = int(self.get_setting("speed_i", 5))
+            except Exception:
+                idx = 5
+        if 0 <= idx < len(SELECTOR_VALUES):
+            self.speed = snap(SELECTOR_VALUES[idx])
+            self.set_setting("speed", float(self.speed))
+        self.apply()
+
     def set_speed(self, v):
-        """由滑块调用：保存并应用。"""
+        """由滑块调用：保存并应用（同步 speed_i 档位）。"""
         self.speed = snap(v)
         self.set_setting("speed", float(self.speed))
+        try:
+            idx = min(range(len(SELECTOR_VALUES)),
+                      key=lambda i: abs(SELECTOR_VALUES[i] - self.speed))
+            self.set_setting("speed_i", idx)
+        except Exception:
+            pass
         self.apply()
 
     def _reset(self, *args):
@@ -695,7 +726,7 @@ class AnimationSpeed(_ComponentBase):
                       key=lambda i: abs(SELECTOR_VALUES[i] - self.speed))
             items.append(Selector(key="speed_i", text=_tr("动画速度", "Animation speed"), default=idx,
                                   items=[fmt(v) for v in SELECTOR_VALUES],
-                                  on_change=self._on_change))
+                                  on_change=self._on_speed_i_change))
         items += [
             Switch(key="nav", text=_tr("屏幕过渡", "Screen transitions"), default=True,
                    subtext=_tr("开：进出聊天、返回上一页的滑动动画也跟着变速；关：只有页面里的动画变速",
@@ -2780,7 +2811,7 @@ class OverscrollComponent(_ComponentBase):
 # 边缘区与 Quick Back 进行中一律让路不拦截。
 # ================================================================
 _VG_SEEK_CHOICES = [5, 10, 15, 30]
-_VG_HOLD_CHOICES = [1.5, 2.0, 2.5, 3.0]
+_VG_HOLD_CHOICES = [1.5, 2.0, 2.5, 3.0, 4.0]
 _VG_EDGE_CHOICES = [16, 24, 32, 48]
 _VG_ACTION_DOWN = 0
 _VG_ACTION_UP = 1
@@ -3216,7 +3247,7 @@ class VideoGestureComponent(_ComponentBase):
             value = 2.0
         return max(0.25, min(4.0, value))
 
-    # ---------------- 双指缩放（clean-room 自写，默认关） ----------------
+    # ---------------- 双指缩放（clean-room 自写，v1.2.2 起默认开） ----------------
     def _find_zoom_target(self, viewer, player):
         for obj, names in (
                 (viewer, ("videoTextureView", "textureView", "videoView",
@@ -3582,6 +3613,8 @@ class VideoGestureComponent(_ComponentBase):
         width = self._width or 1.0
         zone = x / width
         if zone < 1.0 / 3.0 or zone > 2.0 / 3.0:
+            if not self._bool("vg_double_tap", True):
+                return
             seconds = self._choice("vg_seek_seconds", _VG_SEEK_CHOICES, 1)
             delta = -seconds * 1000 if zone < 1.0 / 3.0 else seconds * 1000
             position = self._player_position(player)
@@ -3681,7 +3714,11 @@ class VideoGestureComponent(_ComponentBase):
                 self._mode = "ignore"
                 return False
             now = time.monotonic()
-            if (self._bool("vg_double_tap", True) and self._last_tap is not None
+            # 双击快进退与双击中央暂停任一开着就认双击；具体动作
+            # 再按各自开关分（中央暂停单开也能用，不被快进退门控挡）。
+            if ((self._bool("vg_double_tap", True)
+                    or self._bool("vg_center_pause", True))
+                    and self._last_tap is not None
                     and now - self._last_tap[2] <= 0.32
                     and abs(x - self._last_tap[0]) <= 80 * self._density
                     and abs(y - self._last_tap[1]) <= 80 * self._density):
@@ -3726,7 +3763,7 @@ class VideoGestureComponent(_ComponentBase):
             if self._mode == "hold":
                 self._restore_speed()
             self._hold_token += 1
-            if (self._bool("vg_pinch_zoom", False) and pointers >= 2
+            if (self._bool("vg_pinch_zoom", True) and pointers >= 2
                     and not self._quick_back_busy()):
                 viewer, player = self._viewer_state()
                 target = self._find_zoom_target(viewer, player) if viewer else None
@@ -3755,12 +3792,12 @@ class VideoGestureComponent(_ComponentBase):
                 dy = float(event.getY()) - self._down_y
                 threshold = 56 * self._density
                 if not self._fs_triggered and not self._quick_back_busy():
-                    if dy <= -threshold and not self._fullscreen:
+                    if dy >= threshold and not self._fullscreen:
                         self._fs_triggered = True
                         self._set_fullscreen(activity, True)
                         self._tick(force=True)
                         self._show_hud(activity, "全屏")
-                    elif dy >= threshold and self._fullscreen:
+                    elif dy <= -threshold and self._fullscreen:
                         self._fs_triggered = True
                         self._set_fullscreen(activity, False)
                         self._tick(force=True)
@@ -3896,19 +3933,20 @@ class VideoGestureComponent(_ComponentBase):
             switch("vg_hud", _tr("提示浮层", "Gesture hint"), subtext=_tr("开：快进、调亮度时画面上会弹出小提示告诉你调到多少；关：不显示", "On: show a small on-screen hint (e.g. brightness %) while adjusting; off: hidden")),
             switch("vg_haptic_ticks", _tr("震动刻度", "Haptic ticks"),
                    subtext=_tr("开：调亮度音量、快进时每到一格手机轻轻震一下，像刻度手感；关：不震", "On: a tiny vibration tick at each step while adjusting; off: no vibration")),
-            switch("vg_pinch_zoom", _tr("双指缩放", "Pinch to zoom"), default=False,
+            switch("vg_pinch_zoom", _tr("双指缩放", "Pinch to zoom"), default=True,
                    subtext=_tr("开：两根手指捏合能放大缩小画面看细节，退出视频自动复位；关：不能缩放", "On: pinch with two fingers to zoom the video, resets when you exit; off: no zoom")),
             switch("vg_center_fullscreen", _tr("中央竖滑全屏", "Center swipe for fullscreen"), default=False,
-                   subtext=_tr("开：在画面中间上滑进全屏、下滑退全屏；关：竖滑中间没反应", "On: swipe up in the center for fullscreen, down to exit; off: center swipe does nothing")),
+                   subtext=_tr("开：在画面中间下滑进全屏、上滑退全屏；关：竖滑中间没反应", "On: swipe down in the center for fullscreen, up to exit; off: center swipe does nothing")),
         ]
 
 
 # ================================================================
 # 自动更新（小鱼自写）：后台拉 versions.json 比版本，有新版提示；
-# 一键下载到下载文件夹并校验 sha256，提示手动导入覆盖。
+# 下载校验 sha256 后直接覆盖应用私有插件目录里同 id 的现有文件
+# （.py/.plugin 都认，原子替换、旧文件留一份 .bak），重启生效；
+# 没匹配到则写 <id>.py 并同时存 Downloads 兜底。单包与一键全部同路。
 # 安全门禁：sha256 必填且为 64 位十六进制，下载/清单地址只许
 # https://raw.githubusercontent.com；不合规不下载、不落盘、不报通过。
-# 框架不支持插件自覆盖，默认不自动覆盖插件文件（避免写坏/权限问题）。
 # 仓库/文件/manifest 地址见文件头常量 UPDATE_REPO / UPDATE_FILE /
 # UPDATE_MANIFEST_URL，改常量即可换源；不使用任何令牌。
 # ================================================================
@@ -3990,6 +4028,97 @@ def _upd_downloads_dir():
     return "/storage/emulated/0/Download"
 
 
+def _upd_text(host, zh, en):
+    """更新提示中英同步：跟随各包 ui_lang（_UI_LANG 全局或设置键）。"""
+    try:
+        lang = globals().get("_UI_LANG")
+        if lang is not None:
+            return en if str(lang[0]).lower() in ("1", "en", "english") else zh
+    except Exception:
+        pass
+    try:
+        return en if int(host.get_setting("ui_lang", 0) or 0) == 1 else zh
+    except Exception:
+        return zh
+
+
+def _upd_plugins_dir():
+    """应用私有插件目录：ApplicationLoader.applicationContext.getFilesDir()/plugins。"""
+    loader = globals().get("ApplicationLoader")
+    if loader is None:
+        from java import jclass as _jclass
+        loader = _jclass("org.telegram.messenger.ApplicationLoader")
+    context = getattr(loader, "applicationContext", None)
+    if context is None:
+        raise RuntimeError("拿不到应用上下文")
+    return os.path.join(str(context.getFilesDir().getAbsolutePath()), "plugins")
+
+
+def _upd_atomic_write(payload, target):
+    """先写临时文件再 rename 原子替换，失败清掉临时文件。"""
+    tmp = target + ".part"
+    try:
+        with open(tmp, "wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            try:
+                os.fsync(handle.fileno())
+            except Exception:
+                pass
+        os.replace(tmp, target)
+    except Exception:
+        try:
+            os.remove(tmp)
+        except Exception:
+            pass
+        raise
+
+
+def _upd_install(payload, filename):
+    """sha256 校验通过后直接覆盖，返回 (方式, 说明)。
+
+    overwrite：私有插件目录里按文件 stem==插件 id 匹配到现有
+    .py/.plugin（都认），逐个原子替换，旧文件各留一份 .bak；
+    new：目录不存在/没匹配到，写 <id>.py 并同时存 Downloads 兜底；
+    downloads：私有目录写不了，只存 Downloads。
+    """
+    plugin_id = filename.rsplit(".", 1)[0]
+    try:
+        directory = _upd_plugins_dir()
+    except Exception:
+        directory = None
+    matches = []
+    if directory and os.path.isdir(directory):
+        try:
+            for name in sorted(os.listdir(directory)):
+                stem, dot, ext = name.rpartition(".")
+                if dot and stem == plugin_id and ext.lower() in ("py", "plugin"):
+                    matches.append(os.path.join(directory, name))
+        except Exception:
+            matches = []
+    if matches:
+        for target in matches:
+            try:
+                with open(target, "rb") as handle:
+                    _upd_atomic_write(handle.read(), target + ".bak")
+            except Exception:
+                pass
+            _upd_atomic_write(payload, target)
+        return "overwrite", "、".join(os.path.basename(p) for p in matches)
+    written = None
+    if directory:
+        try:
+            os.makedirs(directory, exist_ok=True)
+            written = os.path.join(directory, plugin_id + ".py")
+            _upd_atomic_write(payload, written)
+        except Exception:
+            written = None
+    where = _upd_save_to_downloads(payload, filename)
+    if written:
+        return "new", written
+    return "downloads", where
+
+
 class _UpdateChecker:
     """宿主插件的更新检查器：自动检查只提示，手动按钮才下载。"""
 
@@ -4056,7 +4185,7 @@ class _UpdateChecker:
             worker()
 
     def check_and_update_all(self, view=None):
-        """设置页「一键更新全部」：查四包，有新版全部下载校验。"""
+        """设置页「一键更新全部」：查四包，有新版全部下载校验并直接覆盖。"""
         if _UPDATE_BUSY[0]:
             self._notify("更新检查进行中，请稍等")
             return
@@ -4101,8 +4230,12 @@ class _UpdateChecker:
                     pass
             (done if ok else failed).append(name)
         if done:
-            self._notify("一键更新完成：%s 已下载并校验通过，"
-                         "请在插件管理里逐个导入覆盖" % "、".join(done))
+            self._notify(_upd_text(
+                self._host,
+                "一键更新完成：%s 已直接覆盖，重启应用生效"
+                % "、".join(done),
+                "Update complete: %s overwritten directly; "
+                "restart the app to apply" % ", ".join(done)))
         if failed:
             self._notify("以下包更新失败：%s，请看插件日志"
                          % "、".join(failed), error=True)
@@ -4129,12 +4262,19 @@ class _UpdateChecker:
                 if activity is None:
                     raise RuntimeError("no activity")
                 builder = AlertDialogBuilder(activity)
-                builder.set_title("小鱼插件有新版")
-                builder.set_message(
+                builder.set_title(_upd_text(
+                    self._host, "小鱼插件有新版",
+                    "Xiaoyu plugins update available"))
+                builder.set_message(_upd_text(
+                    self._host,
                     "%s（当前 v%s）。点「一键更新全部」把新版全部"
-                    "下到下载目录并逐个校验，再到插件管理里逐个"
-                    "导入覆盖（不会自动覆盖正在运行的插件）。"
-                    % (listing, __version__))
+                    "下载、校验，并直接覆盖插件文件，重启应用生效"
+                    "（不用再逐个手动导入）。"
+                    % (listing, __version__),
+                    "%s (current v%s). Tap \"Update all\" to download, "
+                    "verify and directly overwrite the plugin files; "
+                    "restart the app to apply (no manual import needed)."
+                    % (listing, __version__)))
 
                 def _on_all(_bld, _w):
                     try:
@@ -4144,9 +4284,11 @@ class _UpdateChecker:
                     self._run_async(
                         lambda: self._download_all(updates))
 
-                builder.set_positive_button("一键更新全部", _on_all)
+                builder.set_positive_button(_upd_text(
+                    self._host, "一键更新全部", "Update all"), _on_all)
                 builder.set_negative_button(
-                    "稍后", lambda bld, _w: bld.dismiss())
+                    _upd_text(self._host, "稍后", "Later"),
+                    lambda bld, _w: bld.dismiss())
                 builder.show()
             except Exception:
                 self._notify("%s 有新版，到任一包设置里点"
@@ -4186,16 +4328,36 @@ class _UpdateChecker:
             except Exception:
                 pass
             return False
-        where = _upd_save_to_downloads(payload, filename)
+        mode, where = _upd_install(payload, filename or UPDATE_FILE)
         try:
-            self._host.log("[自动更新] v%s 已下载到 %s sha256=%s"
-                           % (latest, where, digest))
+            self._host.log("[自动更新] v%s 已安装(%s) %s sha256=%s"
+                           % (latest, mode, where, digest))
         except Exception:
             pass
-        self._notify("%s 新版 %s 已下载到下载文件夹，校验通过，"
-                     "请在插件管理里导入覆盖"
-                     % (UPDATE_ALL_NAMES.get(filename, filename), latest))
-        return True
+        _name = UPDATE_ALL_NAMES.get(filename or UPDATE_FILE,
+                                     filename or UPDATE_FILE)
+        if mode == "overwrite":
+            self._notify(_upd_text(
+                self._host,
+                "%s 新版 %s 已直接覆盖，重启应用生效" % (_name, latest),
+                "%s %s overwritten directly; restart the app to apply"
+                % (_name, latest)))
+        elif mode == "new":
+            self._notify(_upd_text(
+                self._host,
+                "%s 新版 %s 已写入插件目录（%s），并已存一份到"
+                "下载文件夹兜底，重启应用生效" % (_name, latest, where),
+                "%s %s written to the plugin folder (%s), with a "
+                "backup copy in Downloads; restart the app to apply"
+                % (_name, latest, where)))
+        else:
+            self._notify(_upd_text(
+                self._host,
+                "%s 新版 %s 插件目录写不了，已存到下载文件夹，"
+                "请手动导入覆盖" % (_name, latest),
+                "%s %s could not write the plugin folder; saved to "
+                "Downloads, please import it manually" % (_name, latest)))
+        return mode
 
     def _check(self, download, manual):
         if not download:
@@ -4246,7 +4408,7 @@ class XiaoyuGesturePack(BasePlugin):
                 "os": self._os, "vg": self._vg}[which]
 
     _MASTER_DEFAULTS = {"as": True, "fs": True, "qb": True,
-                        "os": False, "vg": False}
+                        "os": True, "vg": True}
 
     def _wanted(self, which):
         default = self._MASTER_DEFAULTS.get(which, False)
@@ -4331,7 +4493,7 @@ class XiaoyuGesturePack(BasePlugin):
         except Exception:
             lang_idx = 0
         items = [
-            Text(text=_tr("手感包 · 让动画和手势更跟手", "Gesture Pack"),
+            Text(text=_tr("滑动手感优化·小鱼版（让动画和手势更跟手）", "Gesture Feel · Xiaoyu"),
                  subtext=_tr("五组功能各有总开关，关掉就等于没装，互不影响。注意：别和原版的动画变速/多选加速/返回手势/橡皮筋插件同时开，会打架。",
                              "Five feature groups, each with its own master switch; off = not installed. Do not enable together with the original plugins.")),
             Text(text=_tr('动画变速', 'Animation speed'), subtext=_tr('整个应用的动画想快想慢自己定，0.5 倍到 2 倍', 'Make all app animations faster or slower, from 0.5x to 2x')),
@@ -4367,14 +4529,14 @@ class XiaoyuGesturePack(BasePlugin):
         items += self._qb.create_settings()
         items += [
             Header(text=_tr("④ 橡皮筋滚动", "4. Overscroll")),
-            Switch(key="os_enabled", text=_tr("橡皮筋滚动", "Overscroll"), default=False,
+            Switch(key="os_enabled", text=_tr("橡皮筋滚动", "Overscroll"), default=True,
                    subtext=_tr("总开关。开：列表拉到头还能再拉一点、松手弹回去，像 iPhone 的手感；关：拉到头就停住", "Master switch. On: lists stretch past the end and spring back, iPhone-style; off: hard stop at the end"),
                    on_change=self._master_toggled("os")),
         ]
         items += self._os.create_settings()
         items += [
             Header(text=_tr("⑤ 视频手势", "5. Video gestures")),
-            Switch(key="vg_enabled", text=_tr("视频手势", "Video gestures"), default=False,
+            Switch(key="vg_enabled", text=_tr("视频手势", "Video gestures"), default=True,
                    subtext=_tr("总开关。开：看视频能双击快进、长按加速、左右滑调亮度音量；关：视频恢复原样操作", "Master switch. On: double-tap seek, hold to speed up, swipe for brightness/volume in videos; off: stock video controls"),
                    on_change=self._master_toggled("vg")),
         ]
@@ -4384,10 +4546,14 @@ class XiaoyuGesturePack(BasePlugin):
             Switch(key="upd_enabled", text=_tr("自动检查更新", "Auto-check updates"), default=True,
                    subtext=_tr("开：打开应用或进设置时悄悄看一眼有没有新版，有就提醒你；关：只在你点下面按钮时才查", "On: quietly check for a new version on launch/settings and notify you; off: only check when you tap below")),
             Text(text=_tr("检查更新", "Check for updates"),
+                 subtext=_tr("有新版就下载校验并直接覆盖本包，重启应用生效，不用手动导入",
+                             "Downloads, verifies and directly overwrites "
+                             "this pack; restart to apply, no manual import"),
                  on_click=self._updater.check_and_download),
             Text(text=_tr("一键更新全部", "Update all"),
-                 subtext=_tr("四包有新版全部下载校验",
-                             "Download all four packs if newer"),
+                 subtext=_tr("四包有新版全部下载校验并直接覆盖，重启应用生效",
+                             "Download, verify and directly overwrite all "
+                             "four packs if newer; restart to apply"),
                  on_click=self._updater.check_and_update_all),
             Text(text=_tr("当前版本 ", "Version ") + __version__),
         ]

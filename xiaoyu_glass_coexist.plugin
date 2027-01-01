@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-融合玻璃 · 共存版 v1.2.1（合并包）
+玻璃界面美化·小鱼版 v1.2.2（共存合并包）
 
 合并清单：
   1) 基包 融合玻璃 · 共存版 v1.0.0（小鱼）：聊天气泡透明 + 玻璃开关强制开启，原样保留。
@@ -31,24 +31,25 @@
 三层玻璃联调说明：
   第一层 气泡+底栏（本包自有）：enabled/theme/clear_bubbles 管气泡，glass_bottom_bar 管底栏；
          主题选「原生」只停气泡层，不停页头/资料层。设置页底部「触发」计数是钩子实证。
-  第二层 页头（iOS Experience）：exp_enabled 总开关，默认关（新组件默认收敛）；
+  第二层 页头（iOS Experience）：exp_enabled 总开关，v1.2.2 起默认开（恢复原版）；
          页头胶囊/折射/搜索栏/选择模式归它。胶囊 exp_bubble_enabled 默认关：
          真机证实 DEX 的 Bubble.drawBubbleBar 绘制胶囊时会把标题容器设为不可点，
          Touch 层又把头像点击改去打开搜索，导致点名字打不开群主页、长按落到
          消息列表弹菜单。v1.2.0 首次加载会一次性关掉已存的胶囊开关（可再手动开），
          并在 Python 层补标题点击守卫（exp_title_click_profile，默认开）：装饰层
          不拦截触摸、标题/头像轻点打开资料页、长按不落到消息菜单。
-  第三层 资料页（iOS Profile V2）：prof_enabled 总开关，默认关；资料页玻璃/礼物泡/音乐反应归它。
+  第三层 资料页（iOS Profile V2）：prof_enabled 总开关，默认关（比较重）；资料页玻璃/礼物泡/音乐反应归它。
   联调顺序：先只开第一层看计数与气泡 → 再开第二层看页头 → 再开底栏 → 最后开第三层看资料页。
   设置界面双语：ui_lang 键切换中文/英文，默认中文，切换后重载插件生效。
-  默认收敛：底栏、页头层、页头胶囊、页头搜索栏、资料淡出、资料层新组件一律默认关，
-  只有基包气泡层默认开；已存设置不受默认值影响（胶囊一次性迁移除外，见上）。
+  v1.2.2 默认恢复原版：气泡层与页头层（exp_enabled）默认开（装上即有）；
+  底栏、页头胶囊、页头搜索栏、资料淡出、资料层（比较重）仍默认关，
+  标题点击守卫默认开；已存设置不受默认值影响（胶囊一次性迁移除外）。
   出问题逐层关定位：关 exp_enabled 页头应回原生；关 prof_enabled 资料页应回原生；
   第三层的 Beta 玻璃页眉与第二层重叠，同开时保持关。
   设置键零撞名：基包键无前缀，页头键 exp_ 前缀，资料键 prof_ 前缀，底栏 glass_bottom_ 前缀；
   推给 DEX 的 cfg 协议键保持原样不变。
-  已知残留：页头隐藏键 avatar_gap_idx 对应的协议键 gap_idx 在 DEX 字符串里不存在，
-  疑似该版引擎已不用，暴露出来但可能无效果；x_idx/y_idx 为原隐藏档位，改后看页头位置，
+  页头隐藏键 avatar_gap_idx 的协议键 gap_idx 在 DEX 里不存在（真摆设），
+  v1.2.2 已删该设置行与推参；x_idx/y_idx 为原隐藏档位，改后看页头位置，
   不对就回默认档（x=3、y=4）。
   无网络、无消息操作；会把两个 DEX 与图标写到 App 私有目录（照原插件机制）。
 """
@@ -67,10 +68,11 @@ from java import dynamic_proxy, jarray, jclass, jfloat, jint, jlong
 from ui.settings import Header, Divider, Text, Switch, Selector
 
 __id__ = "xiaoyu_glass_coexist"
-__name__ = "融合玻璃"
-__description__ = ('• 聊天气泡玻璃：气泡变半透明、能透出壁纸；液态、水晶、气泡三种风格可选\n' '• 气泡半透明：让气泡更透一点，壁纸看得更清楚\n' '• 聊天列表玻璃底栏：底栏变紧凑的玻璃条，搜索按钮变正圆，高度能调\n' '• 页头玻璃（第二组，默认关）：聊天顶部变 iOS 的样子，胶囊和搜索栏可选；点名字照样进群主页\n' '• 资料页玻璃（第三组，默认关）：个人资料页变仿苹果的样子，背景色跟着头像走，按钮变圆玻璃钮\n' '• 默认怎么开：只有气泡默认开；页头和资料页默认关，想用哪个再开哪个')
+__name__ = "玻璃界面美化·小鱼版"
+__description__ = ('玻璃界面美化·小鱼版\n' '• 聊天气泡玻璃：气泡变半透明、能透出壁纸；液态、水晶、气泡三种风格可选\n' '• 气泡半透明：让气泡更透一点，壁纸看得更清楚\n' '• 聊天列表玻璃底栏：底栏变紧凑的玻璃条，搜索按钮变正圆，高度能调\n' '• 页头玻璃（第二组，默认开）：聊天顶部变 iOS 的样子，胶囊和搜索栏可选；点名字照样进群主页\n' '• 资料页玻璃（第三组，比较重、默认关）：个人资料页变仿苹果的样子，背景色跟着头像走，按钮变圆玻璃钮\n' '• 默认怎么开：气泡和页头默认开；资料页比较重、默认关，想用再开\n'
+'• 自动更新：有新版会提醒，点「一键更新全部」四个包一起下载校验并直接覆盖，重启应用生效，不用逐个手动导入')
 __author__ = "小鱼"
-__version__ = "1.2.1"
+__version__ = "1.2.2"
 __app_version__ = ">=13.2.0"
 __sdk_version__ = ">=1.4.8.0"
 __category__ = ["appearance"]
@@ -86,10 +88,10 @@ UPDATE_ALL_FILES = (
     "xiaoyu_toolbox_pack.plugin",
 )
 UPDATE_ALL_NAMES = {
-    "xiaoyu_input_pack.plugin": "输入包",
-    "xiaoyu_glass_coexist.plugin": "融合玻璃",
-    "xiaoyu_gesture_pack.plugin": "手感包",
-    "xiaoyu_toolbox_pack.plugin": "工具包",
+    "xiaoyu_input_pack.plugin": "聊天输入增强·小鱼版",
+    "xiaoyu_glass_coexist.plugin": "玻璃界面美化·小鱼版",
+    "xiaoyu_gesture_pack.plugin": "滑动手感优化·小鱼版",
+    "xiaoyu_toolbox_pack.plugin": "实用工具合集·小鱼版",
 }
 
 # 引擎版本与合并包版本解耦：DEX 只认自己原插件的版本号
@@ -354,7 +356,6 @@ def _exp_read_settings(plugin):
         "adaptive": bool(get("exp_bubble_adaptive", True)),
         "glass": bool(get("exp_bubble_glass", True)),
         "pad_idx": _exp_int(get("exp_bubble_pad_v3", 2), 2),
-        "gap_idx": _exp_int(get("exp_avatar_gap_idx", 1), 1),
         "glare": _exp_int(get("exp_glare_v4", 0), 0),
         "liquid": _exp_int(get("exp_liquid_idx", 0), 0),
         "ios_glass": bool(get("exp_ios_liquid_glass", True)),
@@ -367,11 +368,10 @@ def _exp_read_settings(plugin):
         "ios_profile_open": bool(get("exp_ios_profile_open", True)),
         "ios_selection": bool(get("exp_ios_selection", True)),
     }
-    # 隐藏档位钳制在已核实的表长内（pad 5 档 / gap 4 档 / liquid 0-3，见 DEX 数组与 applyCfg 钳制）
+    # 隐藏档位钳制在已核实的表长内（pad 5 档 / liquid 0-3，见 DEX 数组与 applyCfg 钳制）
     values["x_idx"] = max(0, min(6, values["x_idx"]))
     values["y_idx"] = max(0, min(8, values["y_idx"]))
     values["pad_idx"] = max(0, min(4, values["pad_idx"]))
-    values["gap_idx"] = max(0, min(3, values["gap_idx"]))
     values["liquid"] = max(0, min(3, values["liquid"]))
     return values
 
@@ -671,7 +671,7 @@ _prof_engine = _ProfEngine()
 _PROF_TEXT = {
     "zh": {
         "sec_main": "资料页基本设置",
-        "enabled": ("启用资料页层", "总开关。开了：个人资料页变仿苹果的样子（默认关；开了没变化就重启应用）"),
+        "enabled": ("启用资料页层", "总开关。开了：个人资料页变仿苹果的样子（比较重，默认关；开了没变化就重启应用）"),
         "adaptive_avatar_color": ("背景色取自头像", "开了：资料页背景颜色自动跟着头像走，看起来更搭"),
         "palette_style": "配色",
         "palettes": ["自动", "鲜艳", "深色", "柔和"],
@@ -730,7 +730,7 @@ _PROF_TEXT = {
     },
     "en": {
         "sec_main": "Profile basics",
-        "enabled": ("Enable profile layer", "Master switch. On: profile pages get an Apple-style look (off by default; restart the app if nothing changes)"),
+        "enabled": ("Enable profile layer", "Master switch. On: profile pages get an Apple-style look (heavier, off by default; restart the app if nothing changes)"),
         "adaptive_avatar_color": ("Backdrop from avatar", "On: the profile backdrop color follows the avatar automatically"),
         "palette_style": "Palette",
         "palettes": ["Auto", "Vivid", "Dark", "Muted"],
@@ -799,9 +799,11 @@ def _prof_texts(plugin=None):
 
 # ================================================================
 # 自动更新（小鱼自写）：启动时后台拉 versions.json 比版本（12 小时
-# 节流，时间存设置键 upd_last_check），有新版弹窗提示；一键下载到
-# 下载文件夹并校验 sha256，提示手动导入覆盖。框架不支持插件自覆盖，
-# 不自动覆盖正在运行的插件文件。自动检查失败/无网静默，手动检查
+# 节流，时间存设置键 upd_last_check），有新版弹窗提示；下载校验 sha256 后
+# 直接覆盖应用私有插件目录里同 id 的现有文件（.py/.plugin 都认，
+# 原子替换、旧文件留一份 .bak），重启生效；没匹配到则写 <id>.py
+# 并同时存 Downloads 兜底。单包与一键全部同路。自动检查失败/无网
+# 静默，手动检查
 # 才报错。仓库/文件/manifest 地址见文件头常量 UPDATE_REPO /
 # UPDATE_FILE / UPDATE_MANIFEST_URL，改常量即可换源；不使用令牌。
 # 设置键：upd_enabled（自动检查开关）、upd_last_check（上次检查时间）
@@ -926,6 +928,97 @@ def _upd_save_to_downloads(payload, filename=UPDATE_FILE):
     return "Downloads/" + filename
 
 
+def _upd_text(host, zh, en):
+    """更新提示中英同步：跟随各包 ui_lang（_UI_LANG 全局或设置键）。"""
+    try:
+        lang = globals().get("_UI_LANG")
+        if lang is not None:
+            return en if str(lang[0]).lower() in ("1", "en", "english") else zh
+    except Exception:
+        pass
+    try:
+        return en if int(host.get_setting("ui_lang", 0) or 0) == 1 else zh
+    except Exception:
+        return zh
+
+
+def _upd_plugins_dir():
+    """应用私有插件目录：ApplicationLoader.applicationContext.getFilesDir()/plugins。"""
+    loader = globals().get("ApplicationLoader")
+    if loader is None:
+        from java import jclass as _jclass
+        loader = _jclass("org.telegram.messenger.ApplicationLoader")
+    context = getattr(loader, "applicationContext", None)
+    if context is None:
+        raise RuntimeError("拿不到应用上下文")
+    return os.path.join(str(context.getFilesDir().getAbsolutePath()), "plugins")
+
+
+def _upd_atomic_write(payload, target):
+    """先写临时文件再 rename 原子替换，失败清掉临时文件。"""
+    tmp = target + ".part"
+    try:
+        with open(tmp, "wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            try:
+                os.fsync(handle.fileno())
+            except Exception:
+                pass
+        os.replace(tmp, target)
+    except Exception:
+        try:
+            os.remove(tmp)
+        except Exception:
+            pass
+        raise
+
+
+def _upd_install(payload, filename):
+    """sha256 校验通过后直接覆盖，返回 (方式, 说明)。
+
+    overwrite：私有插件目录里按文件 stem==插件 id 匹配到现有
+    .py/.plugin（都认），逐个原子替换，旧文件各留一份 .bak；
+    new：目录不存在/没匹配到，写 <id>.py 并同时存 Downloads 兜底；
+    downloads：私有目录写不了，只存 Downloads。
+    """
+    plugin_id = filename.rsplit(".", 1)[0]
+    try:
+        directory = _upd_plugins_dir()
+    except Exception:
+        directory = None
+    matches = []
+    if directory and os.path.isdir(directory):
+        try:
+            for name in sorted(os.listdir(directory)):
+                stem, dot, ext = name.rpartition(".")
+                if dot and stem == plugin_id and ext.lower() in ("py", "plugin"):
+                    matches.append(os.path.join(directory, name))
+        except Exception:
+            matches = []
+    if matches:
+        for target in matches:
+            try:
+                with open(target, "rb") as handle:
+                    _upd_atomic_write(handle.read(), target + ".bak")
+            except Exception:
+                pass
+            _upd_atomic_write(payload, target)
+        return "overwrite", "、".join(os.path.basename(p) for p in matches)
+    written = None
+    if directory:
+        try:
+            os.makedirs(directory, exist_ok=True)
+            written = os.path.join(directory, plugin_id + ".py")
+            _upd_atomic_write(payload, written)
+        except Exception:
+            written = None
+    where = _upd_save_to_downloads(payload, filename)
+    if written:
+        return "new", written
+    return "downloads", where
+
+
 class _UpdateChecker:
     """宿主插件的更新检查器：自动检查只提示，点下载/手动按钮才下载。"""
 
@@ -1020,7 +1113,7 @@ class _UpdateChecker:
             worker()
 
     def check_and_update_all(self, view=None):
-        """设置页「一键更新全部」：查四包，有新版全部下载校验。"""
+        """设置页「一键更新全部」：查四包，有新版全部下载校验并直接覆盖。"""
         if _UPDATE_BUSY[0]:
             self._notify("更新检查进行中，请稍等")
             return
@@ -1070,8 +1163,12 @@ class _UpdateChecker:
                     pass
             (done if ok else failed).append(name)
         if done:
-            self._notify("一键更新完成：%s 已下载并校验通过，"
-                         "请在插件管理里逐个导入覆盖" % "、".join(done))
+            self._notify(_upd_text(
+                self._host,
+                "一键更新完成：%s 已直接覆盖，重启应用生效"
+                % "、".join(done),
+                "Update complete: %s overwritten directly; "
+                "restart the app to apply" % ", ".join(done)))
         if failed:
             self._notify("以下包更新失败：%s，请看插件日志"
                          % "、".join(failed), error=True)
@@ -1100,12 +1197,19 @@ class _UpdateChecker:
                 if activity is None:
                     raise RuntimeError("no activity")
                 builder = AlertDialogBuilder(activity)
-                builder.set_title("小鱼插件有新版")
-                builder.set_message(
+                builder.set_title(_upd_text(
+                    self._host, "小鱼插件有新版",
+                    "Xiaoyu plugins update available"))
+                builder.set_message(_upd_text(
+                    self._host,
                     "%s（当前 v%s）。点「一键更新全部」把新版全部"
-                    "下到下载目录并逐个校验，再到插件管理里逐个"
-                    "导入覆盖（不会自动覆盖正在运行的插件）。"
-                    % (listing, __version__))
+                    "下载、校验，并直接覆盖插件文件，重启应用生效"
+                    "（不用再逐个手动导入）。"
+                    % (listing, __version__),
+                    "%s (current v%s). Tap \"Update all\" to download, "
+                    "verify and directly overwrite the plugin files; "
+                    "restart the app to apply (no manual import needed)."
+                    % (listing, __version__)))
 
                 def _on_all(_bld, _w):
                     try:
@@ -1115,9 +1219,11 @@ class _UpdateChecker:
                     self._run_async(
                         lambda: self._download_all(updates), manual=True)
 
-                builder.set_positive_button("一键更新全部", _on_all)
+                builder.set_positive_button(_upd_text(
+                    self._host, "一键更新全部", "Update all"), _on_all)
                 builder.set_negative_button(
-                    "稍后", lambda bld, _w: bld.dismiss())
+                    _upd_text(self._host, "稍后", "Later"),
+                    lambda bld, _w: bld.dismiss())
                 builder.show()
             except Exception:
                 self._notify("%s 有新版，到任一包设置里点"
@@ -1183,11 +1289,17 @@ class _UpdateChecker:
                 if activity is None:
                     raise RuntimeError("no activity")
                 builder = AlertDialogBuilder(activity)
-                builder.set_title("融合玻璃有新版 v%s" % latest)
-                builder.set_message(
-                    "当前 v%s。下载到下载文件夹并校验，"
-                    "再到插件管理导入覆盖。"
-                    % __version__)
+                builder.set_title(_upd_text(
+                    self._host, "玻璃界面美化·小鱼版有新版 v%s" % latest,
+                    "Fusion Glass update v%s" % latest))
+                builder.set_message(_upd_text(
+                    self._host,
+                    "当前 v%s。点「下载更新」下载、校验，并直接覆盖"
+                    "插件文件，重启应用生效（不用手动导入）。" % __version__,
+                    "Current v%s. Tap \"Download update\" to download, "
+                    "verify and directly overwrite the plugin file; "
+                    "restart the app to apply (no manual import needed)."
+                    % __version__))
 
                 def _on_download(_bld, _w):
                     try:
@@ -1197,9 +1309,12 @@ class _UpdateChecker:
                     self._run_async(
                         lambda: self._download(entry, latest), manual=True)
 
-                builder.set_positive_button("下载更新", _on_download)
+                builder.set_positive_button(_upd_text(
+                    self._host, "下载更新", "Download update"),
+                    _on_download)
                 builder.set_negative_button(
-                    "稍后", lambda bld, _w: bld.dismiss())
+                    _upd_text(self._host, "稍后", "Later"),
+                    lambda bld, _w: bld.dismiss())
                 builder.show()
             except Exception:
                 self._notify("融合玻璃有新版 v%s（当前 v%s），到插件设置里点"
@@ -1232,16 +1347,36 @@ class _UpdateChecker:
             except Exception:
                 pass
             return False
-        where = _upd_save_to_downloads(
-            payload, filename or UPDATE_FILE)
+        mode, where = _upd_install(payload, filename or UPDATE_FILE)
         try:
-            self._host.log("[自动更新] v%s 已下载到 %s sha256=%s"
-                           % (latest, where, digest))
+            self._host.log("[自动更新] v%s 已安装(%s) %s sha256=%s"
+                           % (latest, mode, where, digest))
         except Exception:
             pass
-        self._notify("新版 v%s 已下载到 %s，校验通过，请在插件管理里导入覆盖"
-                     % (latest, where))
-        return True
+        _name = UPDATE_ALL_NAMES.get(filename or UPDATE_FILE,
+                                     filename or UPDATE_FILE)
+        if mode == "overwrite":
+            self._notify(_upd_text(
+                self._host,
+                "%s 新版 %s 已直接覆盖，重启应用生效" % (_name, latest),
+                "%s %s overwritten directly; restart the app to apply"
+                % (_name, latest)))
+        elif mode == "new":
+            self._notify(_upd_text(
+                self._host,
+                "%s 新版 %s 已写入插件目录（%s），并已存一份到"
+                "下载文件夹兜底，重启应用生效" % (_name, latest, where),
+                "%s %s written to the plugin folder (%s), with a "
+                "backup copy in Downloads; restart the app to apply"
+                % (_name, latest, where)))
+        else:
+            self._notify(_upd_text(
+                self._host,
+                "%s 新版 %s 插件目录写不了，已存到下载文件夹，"
+                "请手动导入覆盖" % (_name, latest),
+                "%s %s could not write the plugin folder; saved to "
+                "Downloads, please import it manually" % (_name, latest)))
+        return mode
 
     def settings_rows(self):
         en = _ui_lang_en(self._host)
@@ -1259,14 +1394,14 @@ class _UpdateChecker:
                              "On: checks now and then for a new version and reminds "
                              "you; never installs by itself")),
             Text(text=t("检查并下载更新", "Check and download update"),
-                 subtext=t("点一下：有新版就下载到下载文件夹，校验没问题再提醒你导入",
-                           "Tap: downloads the new version, verifies it, then "
-                           "reminds you to import"),
+                 subtext=t("点一下：有新版就下载校验并直接覆盖本包，重启应用生效，不用手动导入",
+                           "Tap: downloads, verifies and directly overwrites "
+                           "this pack; restart the app to apply, no manual import"),
                  on_click=self.check_and_download),
             Text(text=t("一键更新全部", "Update all"),
-                 subtext=t("点一下：小鱼四个包哪个有新版，就一起下载校验好",
-                           "Tap: downloads and verifies newer versions of all "
-                           "four packs"),
+                 subtext=t("点一下：小鱼四个包哪个有新版，就一起下载校验并直接覆盖，重启应用生效",
+                           "Tap: downloads, verifies and directly overwrites "
+                           "newer versions of all four packs; restart to apply"),
                  on_click=self.check_and_update_all),
             Text(text=t("当前版本 v", "Current version v") + __version__),
         ]
@@ -1544,7 +1679,9 @@ class XiaoyuGlassFusion(BasePlugin):
             if self._bottom_height_override is not None:
                 idx = int(self._bottom_height_override)
             else:
-                idx = int(self.get_setting("glass_bottom_height_idx") or 1)
+                # 不能用 `or 1`：44 档 idx=0 会被吞成 1，重启丢档。
+                raw = self.get_setting("glass_bottom_height_idx", 1)
+                idx = 1 if raw is None else int(raw)
         except Exception:
             idx = 1
         return self._BOTTOM_HEIGHTS_DP[max(0, min(len(self._BOTTOM_HEIGHTS_DP) - 1, idx))]
@@ -1781,7 +1918,7 @@ class XiaoyuGlassFusion(BasePlugin):
     # ---------------- 页头标题点击守卫 ----------------
 
     def _header_fix_enabled(self):
-        return (self._setting_bool("exp_enabled", False)
+        return (self._setting_bool("exp_enabled", True)
                 and self._setting_bool("exp_title_click_profile", True))
 
     @staticmethod
@@ -2172,7 +2309,7 @@ class XiaoyuGlassFusion(BasePlugin):
             self._install_header_hooks()
         except Exception as e:
             _plog("header title fix install failed: %s" % e)
-        if self._setting_bool("exp_enabled", False):
+        if self._setting_bool("exp_enabled", True):
             if not _exp_engine.start(self):
                 _exp_log("Java engine did not start; the stock header stays")
         else:
@@ -2261,20 +2398,20 @@ class XiaoyuGlassFusion(BasePlugin):
                             default=_exp_int(self.get_setting("exp_" + key, default), default))
 
         return [
-            Header(text=self._t("第二组 · 页头（默认关）", "Group 2 - Header (off)")),
+            Header(text=self._t("第二组 · 页头（默认开）", "Group 2 - Header (on)")),
             Text(text=self._t('聊天气泡玻璃', 'Bubble glass'), subtext=self._t('气泡变半透明、能透出壁纸；液态、水晶、气泡三种风格可选', 'Bubbles turn translucent so your wallpaper shows through; three styles to pick')),
             Text(text=self._t('气泡半透明', 'Clearer bubbles'), subtext=self._t('让气泡更透一点，壁纸看得更清楚', 'Makes bubbles clearer so the wallpaper is easier to see')),
             Text(text=self._t('聊天列表玻璃底栏', 'Glass bottom bar'), subtext=self._t('底栏变紧凑的玻璃条，搜索按钮变正圆，高度能调', 'The chat-list bottom bar becomes a compact glass bar with a round search button')),
-            Text(text=self._t('页头玻璃（第二组，默认关）', 'Header glass (off by default)'), subtext=self._t('聊天顶部变 iOS 的样子，胶囊和搜索栏可选；点名字照样进群主页', 'The chat top bar gets an iOS look; tapping the name still opens the group page')),
-            Text(text=self._t('资料页玻璃（第三组，默认关）', 'Profile glass (off by default)'), subtext=self._t('个人资料页变仿苹果的样子，背景色跟着头像走，按钮变圆玻璃钮', 'Profile pages get an Apple-like look; background follows the avatar, buttons turn round glass')),
-            Text(text=self._t('默认怎么开', 'Defaults'), subtext=self._t('只有气泡默认开；页头和资料页默认关，想用哪个再开哪个', 'Only bubbles are on by default; header and profile are off until you enable them')),
+            Text(text=self._t('页头玻璃（第二组，默认开）', 'Header glass (on by default)'), subtext=self._t('聊天顶部变 iOS 的样子，胶囊和搜索栏可选；点名字照样进群主页', 'The chat top bar gets an iOS look; tapping the name still opens the group page')),
+            Text(text=self._t('资料页玻璃（第三组，比较重、默认关）', 'Profile glass (heavier, off by default)'), subtext=self._t('个人资料页变仿苹果的样子，背景色跟着头像走，按钮变圆玻璃钮', 'Profile pages get an Apple-like look; background follows the avatar, buttons turn round glass')),
+            Text(text=self._t('默认怎么开', 'Defaults'), subtext=self._t('气泡和页头默认开；资料页比较重、默认关，想用再开', 'Bubbles and header are on by default; the heavier profile layer is off until you enable it')),
             Text(text=self._t("注意", "Note"), subtext=self._t("先关掉单独装的页头插件，别同时开", "Disable the standalone header plugin first")),
             self._switch_row("exp_enabled",
-                             self._t("启用页头层", "Enable header layer"), False,
+                             self._t("启用页头层", "Enable header layer"), True,
                              subtext=self._t("总开关。开了：聊天页顶部（名字那一栏）变玻璃样子"
-                                             "（默认关；开了没变化就重启应用）",
+                                             "（默认开；没变化就重启应用）",
                                              "Master switch. On: the top bar of a chat turns "
-                                             "into glass (off by default; restart the app if "
+                                             "into glass (on by default; restart the app if "
                                              "nothing changes)"),
                              on_change=self._exp_toggle),
             self._switch_row("exp_title_click_profile",
@@ -2330,11 +2467,6 @@ class XiaoyuGlassFusion(BasePlugin):
             self._selector_row("exp_bubble_pad_v3",
                                self._t("胶囊内边距档", "Capsule padding"),
                                self._level_items(5, 2), 2),
-            self._selector_row("exp_avatar_gap_idx",
-                               self._t("头像间距档", "Avatar gap"),
-                               self._level_items(4, 1), 1),
-            Text(text=self._t("头像间距档可能无效果",
-                              "Avatar gap may have no effect")),
             self._selector_row("exp_liquid_idx", self._t("液态档位", "Liquid level"),
                                self._level_items(4, 0), 0),
             Divider(),
@@ -2347,14 +2479,14 @@ class XiaoyuGlassFusion(BasePlugin):
         saved = self._diag_saved()
         boots = self._diag_boots()
         rows = [
-            Header(text=self._t("融合玻璃 v", "Fusion Glass v") + __version__),
+            Header(text=self._t("玻璃界面美化·小鱼版 v", "Glass UI · Xiaoyu v") + __version__),
             Text(text=self._t("让聊天界面变玻璃质感",
                               "Make your chats look like glass"),
                  subtext=self._t("聊天气泡、聊天页顶部、个人资料页，三处都能变半透明带模糊。"
-                                 "不懂就先只开第一组，其余保持默认关，好看了再慢慢开。",
+                                 "气泡和页头默认开；资料页比较重、默认关，好看了再慢慢开。",
                                  "Chat bubbles, the chat header and the profile page can all "
-                                 "turn translucent with blur. If unsure, enable only the "
-                                 "first group and leave the rest off.")),
+                                 "turn translucent with blur. Bubbles and header are on "
+                                 "by default; the heavier profile layer stays off.")),
             Text(text=self._t("注意", "Note"),
                  subtext=self._t("先关掉单独装的页头/资料插件，别同时开，会打架",
                                  "Disable the standalone header/profile plugins first; running both will clash")),
