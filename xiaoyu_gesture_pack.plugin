@@ -1,0 +1,4373 @@
+# -*- coding: utf-8 -*-
+"""
+手感包 · 小鱼合并版 v1.2.0
+================================
+本文件把下面五个组件合并为一个 NagramXF 插件（唯一入口
+XiaoyuGesturePack，各组件经 _ComponentBase 转发框架 API，
+每个组件都有总开关，关掉即不装载、等同未装）：
+
+  1) Animation Speed —— 全局动画变速（0.5x-2x / 立即）
+     原 id: animation_speed    原版本: 3.1    原作者: @qwukato
+  2) Fast Select —— 多选拖选加速 + 长按延迟可调
+     原 id: fast_select        原版本: 1.0    原作者: @mishabotov
+  3) Quick Back —— 返回手势长按跳级回主页/分区开头
+     原 id: quick_back         原版本: 1.0    原作者: @nonPlugins
+  4) iOS Overscroll —— iOS 式橡皮筋过滚动（v1.1.0 新增，整包并入）
+     原 id: ios_overscroll     原版本: 2.2    原作者: @nlvxm
+     加载器与 base64 嵌入的 DEX 按原机制原样保留（dex src:
+     https://github.com/nlvxm/ios_overscroll_dex）；合并版新增总开关
+     os_enabled（原版没有），设置键统一加 os_ 前缀防撞；预设 3 档
+     （标准/轻缓/强烈）+ 自定义、全部参数、剪贴板导入/导出保留，
+     导入兼容原版无前缀的导出 JSON，导出写 os_ 前缀键。
+  5) 视频手势（v1.1.0 新增，小鱼 clean-room 自写）
+     双击左右快进/快退、双击中央播放/暂停、长按加速（松手恢复）、
+     左侧上下滑调亮度、右侧上下滑调音量、自动旋转、边缘让路。
+     功能清单参考 NagramXF Media Suite（原作者 ztszts777，GPL-3.0）
+     的公开功能描述，实现代码为原创，未复制其源码。
+     边缘区（宽度可调）与 Quick Back 手势进行中一律让路不拦截。
+
+v1.2.0：动画变速防重入（关开不重复挂钩、卸载还原全局动画缩放）；
+视频手势改挂 PhotoViewer 窗口根视图收触摸、提示浮层挂同一窗口；
+自动更新强制 sha256 且下载地址限 https://raw.githubusercontent.com；
+设置页全汉化；视频手势/橡皮筋过滚动新组件默认关；
+补震动刻度、长按自定义倍速、双指缩放（默认关）、中央竖滑全屏（默认关）。
+
+自动更新：启动/进设置时后台拉 versions.json 比版本，有新版提示；
+设置页「检查并下载更新」一键下载到 Downloads 并校验 sha256，
+提示手动导入覆盖（框架不支持自覆盖，默认不自动覆盖插件文件）。
+更新源由下方常量控制，改常量即可换源；不使用任何令牌：
+  UPDATE_REPO / UPDATE_FILE / UPDATE_MANIFEST_URL
+
+警告：本合并版与上述原版插件【不能同时启用】！同开会双重挂钩、
+行为叠加甚至互相打架。启用前请先停用（或卸载）原版的
+Animation Speed、Fast Select、Quick Back、iOS Overscroll；
+媒体大包若开着视频手势，也请关掉其一，避免双击/长按重复触发。
+
+设置键说明（全包零撞名）：
+  - Animation Speed: enabled / nav / springs / scroll / speed / speed_i
+  - Fast Select:     fs_enabled / msg_scale / msg_press / chat_scale /
+                     chat_press / boost
+  - Quick Back:      qb_enabled / gesture_predictive / gesture_swipe /
+                     target_mode / threshold / vibration / animation /
+                     incompat_hint_hidden
+  - iOS Overscroll:  os_enabled / os_preset / os_bounce_enabled /
+                     os_zoom_enabled / os_stretch_enabled / os_intensity /
+                     os_fling_intensity / os_spring_speed / os_spring_bounce /
+                     os_zoom_intensity / os_stretch_intensity
+  - 视频手势:        vg_enabled / vg_double_tap / vg_seek_seconds /
+                     vg_center_pause / vg_hold_enabled / vg_hold_speed /
+                     vg_brightness_swipe / vg_volume_swipe /
+                     vg_restore_adjustments / vg_auto_rotate / vg_edge_dp /
+                     vg_hud / vg_haptic_ticks / vg_hold_speed_custom /
+                     vg_pinch_zoom / vg_center_fullscreen
+  - 语言:            ui_lang（0 中文 / 1 英文，默认中文）
+  - 自动更新:        upd_enabled
+  旧原版插件的设置不会自动迁移，首次使用请在设置页重新设一遍。
+"""
+
+__id__ = "xiaoyu_gesture_pack"
+__name__ = "手感包"
+__description__ = "动画、多选、返回、滚动与视频手势"
+__author__ = "小鱼"
+__version__ = "1.2.0"
+__category__ = ["appearance", "tools"]
+__app_version__ = ">=12.10.6"
+
+# 自动更新源（改这里即可换源，不要放令牌）
+UPDATE_REPO = "youjjmnb/xiaoyu-nagram-plugins"
+UPDATE_FILE = "xiaoyu_gesture_pack.plugin"
+UPDATE_MANIFEST_URL = "https://raw.githubusercontent.com/youjjmnb/xiaoyu-nagram-plugins/main/versions.json"
+UPDATE_ALL_FILES = (
+    "xiaoyu_input_pack.plugin",
+    "xiaoyu_glass_coexist.plugin",
+    "xiaoyu_gesture_pack.plugin",
+    "xiaoyu_toolbox_pack.plugin",
+)
+UPDATE_ALL_NAMES = {
+    "xiaoyu_input_pack.plugin": "输入包",
+    "xiaoyu_glass_coexist.plugin": "融合玻璃",
+    "xiaoyu_gesture_pack.plugin": "手感包",
+    "xiaoyu_toolbox_pack.plugin": "工具包",
+}
+
+# 设置语言：默认中文，设置页顶部可切英文（键 ui_lang，0=中文 1=英文）
+_UI_LANG = ["zh"]
+
+
+def _tr(zh, en):
+    return en if _UI_LANG[0] == "en" else zh
+
+
+def _set_ui_lang(value):
+    try:
+        _UI_LANG[0] = "en" if int(value) == 1 else "zh"
+    except Exception:
+        _UI_LANG[0] = "zh"
+
+import base64
+import hashlib
+import json
+import os
+import re
+import threading
+import time
+import traceback
+from typing import Any, List, Optional
+
+from android.os import Build, VibrationEffect
+from android.view import ViewConfiguration, ViewGroup
+from android_utils import log, run_on_ui_thread
+from base_plugin import BasePlugin, MethodHook
+from client_utils import get_last_fragment
+from hook_utils import find_class, get_private_field, set_private_field
+from java import dynamic_proxy, jclass, jfloat, jint, jlong
+from java.util import Locale
+from dalvik.system import InMemoryDexClassLoader
+from java.nio import ByteBuffer
+from org.telegram.messenger import ApplicationLoader, LocaleController
+from org.telegram.ui.Components import RecyclerListView
+from ui.bulletin import BulletinHelper
+from ui.settings import Divider, Header, Input, Selector, Switch, Text
+
+try:
+    from java import jarray
+except Exception:
+    jarray = None
+try:
+    from ui.settings import Custom, SimpleSettingFactory
+except Exception:
+    Custom = SimpleSettingFactory = None
+
+
+class _ComponentBase:
+    """组件基类：把插件框架 API 转发给合并入口（宿主插件）。
+
+    三个组件原本各自是一个 BasePlugin 子类；合并后它们不再直接继承
+    BasePlugin，而是持有宿主插件引用，get_setting / hook_* 等调用
+    全部转发给宿主，组件内部逻辑保持原样。
+    """
+
+    def __init__(self, host):
+        self._host = host
+
+    def get_setting(self, *args, **kwargs):
+        return self._host.get_setting(*args, **kwargs)
+
+    def set_setting(self, *args, **kwargs):
+        return self._host.set_setting(*args, **kwargs)
+
+    def import_settings(self, *args, **kwargs):
+        return self._host.import_settings(*args, **kwargs)
+
+    def hook_method(self, *args, **kwargs):
+        return self._host.hook_method(*args, **kwargs)
+
+    def hook_all_methods(self, *args, **kwargs):
+        return self._host.hook_all_methods(*args, **kwargs)
+
+    def hook_all_constructors(self, *args, **kwargs):
+        return self._host.hook_all_constructors(*args, **kwargs)
+
+    def unhook_method(self, *args, **kwargs):
+        return self._host.unhook_method(*args, **kwargs)
+
+    def log(self, *args, **kwargs):
+        return self._host.log(*args, **kwargs)
+
+    @property
+    def logger(self):
+        return self._host.logger
+
+# ================================================================
+# Component 1: Animation Speed (animation_speed v3.1, @qwukato)
+# ================================================================
+INSTANT = 9999.0        # 「立即」，同 Inugram
+SPEED_MIN = 0.5
+SPEED_STEP = 0.05
+STEPS = 30              # 0.5 … 2.0，步长 0.05 → 位置 0…30
+SEEK_MAX = STEPS + 1    # 位置 31 — 「立即」
+INT_MIN = -2147483648   # RecyclerView.UNDEFINED_DURATION
+
+SELECTOR_VALUES = [INSTANT, 2.0, 1.75, 1.5, 1.25, 1.0, 0.75, 0.5]  # 备用选项
+
+
+# ------------------------------------------------------------- 数值
+def snap(v):
+    """四舍五入到 0.05，范围 0.5…2.0（不动「立即」）。"""
+    if v >= 100:
+        return INSTANT
+    v = round(float(v) / SPEED_STEP) * SPEED_STEP
+    return round(max(SPEED_MIN, min(2.0, v)), 2)
+
+
+def fmt(v):
+    if v >= 100:
+        return _tr("立即", "Instant")
+    return ("%.2f" % v).rstrip("0").rstrip(".") + _tr("倍", "x")
+
+
+def progress_of(v):
+    if v >= 100:
+        return SEEK_MAX
+    return int(round((snap(v) - SPEED_MIN) / SPEED_STEP))
+
+
+def speed_of(p):
+    if p >= SEEK_MAX:
+        return INSTANT
+    return round(SPEED_MIN + SPEED_STEP * p, 2)
+
+
+# ------------------------------------- 滑块：Telegram 原生 SeekBarView
+_PLUGIN = [None]
+
+
+def _create_slider_row(context, list_view, account, class_guid, resources_provider):
+    from android.widget import LinearLayout, TextView
+    from org.telegram.messenger import AndroidUtilities
+    from org.telegram.ui.ActionBar import Theme
+    from org.telegram.ui.Components import LayoutHelper, SeekBarView
+
+    dp = AndroidUtilities.dp
+    root = LinearLayout(context)
+    root.setOrientation(LinearLayout.VERTICAL)
+    root.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite))
+    root.setPadding(dp(21), dp(14), dp(21), dp(6))
+
+    top = LinearLayout(context)
+    top.setOrientation(LinearLayout.HORIZONTAL)
+    title = TextView(context)
+    title.setText(_tr(_tr("动画速度", "Animation speed"), "Animation speed"))
+    title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText))
+    title.setTextSize(1, 16.0)
+    value = TextView(context)
+    value.setText(_tr("1倍", "1x"))
+    value.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteValueText))
+    value.setTextSize(1, 16.0)
+    top.addView(title, LayoutHelper.createLinear(0, -2, 1.0))
+    top.addView(value, LayoutHelper.createLinear(-2, -2))
+    root.addView(top, LayoutHelper.createLinear(-1, -2))
+
+    bar = SeekBarView(context)
+    bar.setReportChanges(True)
+    bar.setSeparatorsCount(SEEK_MAX + 1)
+    state = {"p": None}
+
+    def commit():
+        plugin = _PLUGIN[0]
+        if plugin is not None and state["p"] is not None:
+            plugin.set_speed(speed_of(state["p"]))
+            state["p"] = None
+
+    def on_drag(stop, progress):
+        p = max(0, min(SEEK_MAX, int(round(float(progress) * SEEK_MAX))))
+        state["p"] = p
+        value.setText(fmt(speed_of(p)))
+        if stop:
+            commit()
+
+    def on_pressed(pressed):
+        if not pressed:
+            commit()
+
+    iface = jclass("org.telegram.ui.Components.SeekBarView$SeekBarViewDelegate")
+    delegate = type("_SeekDelegate", (dynamic_proxy(iface),), {
+        "onSeekBarDrag": lambda self_, stop, progress: on_drag(stop, progress),
+        "onSeekBarPressed": lambda self_, pressed: on_pressed(pressed),
+        "getContentDescription": lambda self_: None,
+        "getStepsCount": lambda self_: 0,
+    })()
+    bar.setDelegate(delegate)
+    root.addView(bar, LayoutHelper.createLinear(-1, 38))
+    return root
+
+
+def _bind_slider_row(view, item, divider, adapter, list_view):
+    plugin = _PLUGIN[0]
+    sp = plugin.speed if plugin is not None else 1.0
+    view.getChildAt(0).getChildAt(1).setText(fmt(sp))
+    view.getChildAt(1).setProgress(progress_of(sp) / float(SEEK_MAX))
+
+
+_SLIDER_FACTORY = None
+if SimpleSettingFactory is not None and dynamic_proxy is not None:
+    try:
+        _SLIDER_FACTORY = SimpleSettingFactory(
+            _create_slider_row, _bind_slider_row, is_clickable=False, is_shadow=False)
+    except Exception:
+        _SLIDER_FACTORY = None
+
+
+# ---------------------------------------------------------------- 钩子
+class _AFSetDuration(MethodHook):
+    """AnimatedFloat/AnimatedColor.setDuration(long)：记录原始值，除以速度。"""
+    def __init__(self, p, reg):
+        self.p = p
+        self.reg = reg
+
+    def before_hooked_method(self, param):
+        try:
+            orig = int(param.args[0])
+            self.reg.put(param.thisObject, jlong(orig))
+            s = self.p.eff_speed()
+            if s != 1.0:
+                param.args[0] = jlong(max(1, int(orig / s)))
+        except Exception:
+            pass
+
+
+class _AFCtor(MethodHook):
+    """构造函数：记录原始时长并缩放。"""
+    def __init__(self, p, field, reg):
+        self.p = p
+        self.field = field
+        self.reg = reg
+
+    def after_hooked_method(self, param):
+        try:
+            obj = param.thisObject
+            orig = int(self.field.getLong(obj))
+            self.reg.put(obj, jlong(orig))
+            s = self.p.eff_speed()
+            if s != 1.0:
+                self.field.setLong(obj, jlong(max(1, int(orig / s))))
+        except Exception:
+            pass
+
+
+class _DynFrame(MethodHook):
+    """DynamicAnimation.doAnimationFrame：加速/减速弹簧与 fling 的时间。"""
+    def __init__(self, p, field):
+        self.p = p
+        self.field = field
+
+    def before_hooked_method(self, param):
+        try:
+            if not self.p.springs:
+                return
+            s = min(self.p.eff_speed(), 1000.0)
+            if s == 1.0:
+                return
+            obj = param.thisObject
+            frame = int(param.args[0])
+            last = int(self.field.getLong(obj))
+            if last > 0 and frame > last:
+                self.field.setLong(obj, jlong(frame - int((frame - last) * s)))
+        except Exception:
+            pass
+
+
+class _SpringStiffness(MethodHook):
+    """弹簧的备用路径：刚度 ~ 速度²。"""
+    def __init__(self, p):
+        self.p = p
+
+    def before_hooked_method(self, param):
+        try:
+            if not self.p.springs:
+                return
+            s = min(self.p.eff_speed(), 8.0)
+            if s != 1.0:
+                param.args[0] = jfloat(float(param.args[0]) * s * s)
+        except Exception:
+            pass
+
+
+class _StartScroll(MethodHook):
+    """Scroller/OverScroller.startScroll(x, y, dx, dy, duration)：平滑滚动
+    (RecyclerView.smoothScrollBy、滚动到消息、自定义滚动器)。"""
+    def __init__(self, p):
+        self.p = p
+
+    def before_hooked_method(self, param):
+        try:
+            s = self.p.eff_speed()
+            if not self.p.scroll or s == 1.0 or len(param.args) != 5:
+                return
+            d = int(param.args[4])
+            if d > 0:
+                param.args[4] = jint(max(1, int(d / s)))
+        except Exception:
+            pass
+
+
+class _AnimDuration(MethodHook):
+    """android.view.animation.Animation.setDuration(long) — 旧版 Animation 类。"""
+    def __init__(self, p):
+        self.p = p
+
+    def before_hooked_method(self, param):
+        try:
+            s = self.p.eff_speed()
+            if s != 1.0:
+                param.args[0] = jlong(max(1, int(int(param.args[0]) / s)))
+        except Exception:
+            pass
+
+
+class _VAStart(MethodHook):
+    """手动模式：如果 Android 不允许设置缩放，则在启动时除以每个
+    ValueAnimator 的时长（重复启动不会累积除法）。"""
+    def __init__(self, p):
+        self.p = p
+
+    def before_hooked_method(self, param):
+        try:
+            p = self.p
+            if not p.manual_active:
+                return
+            s = p.eff_speed()
+            obj = param.thisObject
+            d = int(obj.getDuration())
+            orig = p._va_orig.get(obj)
+            scaled = p._va_scaled.get(obj)
+            base = int(orig) if (orig is not None and scaled is not None and d == int(scaled)) else d
+            new = max(1, int(base / s)) if s != 1.0 else base
+            p._va_orig.put(obj, jlong(base))
+            p._va_scaled.put(obj, jlong(new))
+            if new != d:
+                obj.setDuration(jlong(new))
+        except Exception:
+            pass
+
+
+class _NavStart(MethodHook):
+    def __init__(self, p):
+        self.p = p
+
+    def after_hooked_method(self, param):
+        if not getattr(self.p, "_active", False):
+            return
+        try:
+            self.p._apply_scale()
+            self.p.nav_attach(param.thisObject)
+        except Exception:
+            self.p._log("nav attach error: " + traceback.format_exc())
+
+
+class _NavRun(MethodHook):
+    def __init__(self, p):
+        self.p = p
+
+    def before_hooked_method(self, param):
+        try:
+            self.p.nav_before(param)
+        except Exception:
+            self.p._log("nav before error: " + traceback.format_exc())
+
+    def after_hooked_method(self, param):
+        try:
+            self.p.nav_after(param)
+        except Exception:
+            self.p._log("nav after error: " + traceback.format_exc())
+
+
+class _OnResume(MethodHook):
+    def __init__(self, p):
+        self.p = p
+
+    def after_hooked_method(self, param):
+        if not getattr(self.p, "_active", False):
+            return
+        self.p._load()
+        self.p._apply_scale()
+
+
+# --------------------------------------------------------------- 插件
+class AnimationSpeed(_ComponentBase):
+    def __init__(self, host):
+        super().__init__(host)
+        self.speed = 1.0
+        self.enabled = True
+        self.nav = True
+        self.springs = True
+        self.scroll = True
+        self._af = []
+        self._nav_hooked = set()
+        self._nav_outer = {}
+        self._nav_layout = None
+        self._nav_rfield = None
+        self._f_prog = None
+        self._f_last = None
+        self._nav_p0 = 0.0
+        self._AL = None
+        self.status = {}
+        self._scale_ok = False
+        self.manual_active = False
+        self._manual_hooked = False
+        self._va_orig = None
+        self._va_scaled = None
+        self.System = None
+        self._active = False
+        self._hooks_started = False
+        self._orig_scale = None
+        self._applied_scale = None
+
+    def on_plugin_load(self):
+        # 防重入：已启用直接刷新；已挂钩只重新启用，绝不重复挂钩（防翻倍）
+        if self._active:
+            self._load()
+            self.apply()
+            return
+        self._active = True
+        _PLUGIN[0] = self
+        if self._hooks_started:
+            self._capture_orig_scale()
+            self._load()
+            self.apply()
+            return
+        self.speed = 1.0
+        self.enabled = True
+        self.nav = True
+        self.springs = True
+        self.scroll = True
+        self._af = []            # [(class, field, weak-registry)]
+        self._nav_hooked = set()
+        self._nav_outer = {}
+        self._nav_layout = None
+        self._nav_rfield = None
+        self._f_prog = None
+        self._f_last = None
+        self._nav_p0 = 0.0
+        self._AL = None
+        _PLUGIN[0] = self
+        self.status = {}
+        self._scale_ok = False
+        self.manual_active = False
+        self._manual_hooked = False
+        Collections = jclass("java.util.Collections")
+        WHM = jclass("java.util.WeakHashMap")
+        self._va_orig = Collections.synchronizedMap(WHM())
+        self._va_scaled = Collections.synchronizedMap(WHM())
+        self.System = jclass("java.lang.System")
+        self._load()
+        self._capture_orig_scale()
+        self.apply()
+        self._hooks_started = True
+
+        # 1) AnimatedFloat / AnimatedColor — Telegram 界面动画的基础
+        for cname in ("org.telegram.ui.Components.AnimatedFloat",
+                      "org.telegram.ui.Components.AnimatedColor"):
+            try:
+                C = find_class(cname)
+                f = C.getDeclaredField("transitionDuration")
+                f.setAccessible(True)
+                Collections = jclass("java.util.Collections")
+                reg = Collections.synchronizedMap(jclass("java.util.WeakHashMap")())
+                self.hook_all_methods(C, "setDuration", _AFSetDuration(self, reg))
+                ctor_hook = _AFCtor(self, f, reg)
+                ok = len(self.hook_all_constructors(C, ctor_hook) or [])
+                self._af.append((C, f, reg))
+                self._mark(cname.split(".")[-1], ok > 0,
+                           "已钩 %d 个构造函数" % ok if ok else "未钩住构造函数")
+                if not ok:
+                    self._log(cname + ": constructors not hooked")
+            except Exception:
+                self._mark(cname.split(".")[-1], False, "未找到类/字段")
+                self._log(cname + " hook failed: " + traceback.format_exc())
+
+        # 2) 屏幕之间的过渡（ActionBarLayout 逐帧动画）
+        try:
+            AL = find_class("org.telegram.ui.ActionBar.ActionBarLayout")
+            self._AL = AL
+            self._f_prog = AL.getDeclaredField("animationProgress")
+            self._f_last = AL.getDeclaredField("lastFrameTime")
+            self._f_prog.setAccessible(True)
+            self._f_last.setAccessible(True)
+            self.hook_all_methods(AL, "startLayoutAnimation", _NavStart(self))
+            self._mark(_tr("屏幕过渡", "Screen transitions"), True, "等待首次过渡")
+        except Exception:
+            self._mark(_tr("屏幕过渡", "Screen transitions"), False, "未找到 ActionBarLayout 字段")
+            self._log("nav hook failed: " + traceback.format_exc())
+
+        # 3) 弹簧与 fling：DynamicAnimation 的帧时间（备用路径 — 刚度）
+        frame_ok = False
+        for cname in ("androidx.dynamicanimation.animation.DynamicAnimation",
+                      "org.telegram.ui.Components.spring.DynamicAnimation"):
+            try:
+                D = find_class(cname)
+                f = D.getDeclaredField("mLastFrameTime")
+                f.setAccessible(True)
+                self.hook_all_methods(D, "doAnimationFrame", _DynFrame(self, f))
+                frame_ok = True
+            except Exception:
+                pass
+        self._mark("弹簧与 fling", True, "按帧时间" if frame_ok else "通过刚度")
+        if not frame_ok:
+            for cname in ("androidx.dynamicanimation.animation.SpringForce",
+                          "org.telegram.ui.Components.spring.SpringForce"):
+                try:
+                    SF = find_class(cname)
+                    self.hook_all_methods(SF, "setStiffness", _SpringStiffness(self))
+                except Exception:
+                    pass
+
+        # 4) 自动滚动：任意带时长的 startScroll
+        ok = 0
+        for cname in ("android.widget.OverScroller", "android.widget.Scroller"):
+            try:
+                self.hook_all_methods(find_class(cname), "startScroll", _StartScroll(self))
+                ok += 1
+            except Exception:
+                self._log(cname + " hook failed: " + traceback.format_exc())
+        self._mark(_tr("自动滚动", "Auto scroll"), ok > 0, "Scroller/OverScroller: %d/2" % ok)
+
+        # 4b) 旧版 android.view.animation.Animation
+        try:
+            self.hook_all_methods(find_class("android.view.animation.Animation"),
+                                  "setDuration", _AnimDuration(self))
+            self._mark("Animation（旧版）", True)
+        except Exception:
+            self._mark("Animation（旧版）", False, "钩子未生效")
+
+        # 5) 返回应用时确认缩放
+        try:
+            LA = find_class("org.telegram.ui.LaunchActivity")
+            self.hook_all_methods(LA, "onResume", _OnResume(self))
+        except Exception:
+            self._log("resume hook failed: " + traceback.format_exc())
+
+    def on_plugin_unload(self):
+        # 先停用再还原：eff_speed 归 1 还原已缩放时长，全局缩放还原到装载前原值。
+        # 注意不能走 apply()——它会 _load() 把 enabled 从设置读回来。
+        self._active = False
+        self.manual_active = False
+        try:
+            self._rescale_af()
+        except Exception:
+            pass
+        self._restore_orig_scale()
+        if _PLUGIN[0] is self:
+            _PLUGIN[0] = None
+
+    # ----------------------------------------------------------- 设置
+    def _load(self):
+        self.enabled = bool(self.get_setting("enabled", True))
+        self.nav = bool(self.get_setting("nav", True))
+        self.springs = bool(self.get_setting("springs", True))
+        self.scroll = bool(self.get_setting("scroll", True))
+        v = self.get_setting("speed", None)
+        if v is None:
+            i = self.get_setting("speed_i", None)
+            try:
+                v = SELECTOR_VALUES[int(i)] if i is not None else 1.0
+            except Exception:
+                v = 1.0
+        try:
+            self.speed = snap(float(v))
+        except Exception:
+            self.speed = 1.0
+
+    def eff_speed(self):
+        return self.speed if (self.enabled and getattr(self, "_active", False)) else 1.0
+
+    def _log(self, msg):
+        try:
+            self.logger.error(msg)
+        except Exception:
+            try:
+                self.log(msg)
+            except Exception:
+                pass
+
+    def _on_change(self, *args):
+        self.apply()
+
+    def set_speed(self, v):
+        """由滑块调用：保存并应用。"""
+        self.speed = snap(v)
+        self.set_setting("speed", float(self.speed))
+        self.apply()
+
+    def _reset(self, *args):
+        self.set_setting("speed", 1.0, reload_settings=True)
+        self.apply()
+
+    def create_settings(self):
+        if Header is None:
+            return []
+        self._load()
+        items = []
+        if Custom is not None and _SLIDER_FACTORY is not None:
+            items.append(Custom(factory=_SLIDER_FACTORY.instance.java))
+        else:  # 备用选项，当应用没有自定义行时
+            idx = min(range(len(SELECTOR_VALUES)),
+                      key=lambda i: abs(SELECTOR_VALUES[i] - self.speed))
+            items.append(Selector(key="speed_i", text=_tr("动画速度", "Animation speed"), default=idx,
+                                  items=[fmt(v) for v in SELECTOR_VALUES],
+                                  on_change=self._on_change))
+        items += [
+            Switch(key="nav", text=_tr("屏幕过渡", "Screen transitions"), default=True,
+                   on_change=self._on_change),
+            Switch(key="springs", text=_tr("弹簧动画", "Spring animations"), default=True,
+                   subtext=_tr("抽屉、弹窗", "Drawer, popups"), on_change=self._on_change),
+            Switch(key="scroll", text=_tr("自动滚动", "Auto scroll"), default=True,
+                   subtext=_tr("跳转消息", "Jump to message"), on_change=self._on_change),
+            Text(text=_tr("恢复原速", "Reset speed"), accent=True, on_click=self._reset),
+        ]
+        return items
+
+    # ----------------------------------------- 所有动画的缩放
+    def _mark(self, name, ok, info=""):
+        self.status[name] = (bool(ok), info)
+
+    def _va_class(self):
+        return jclass("java.lang.Class").forName("android.animation.ValueAnimator")
+
+    def _set_scale(self, scale):
+        Float = jclass("java.lang.Float")
+        m = self._va_class().getMethod("setDurationScale", Float.TYPE)
+        m.invoke(None, Float.valueOf(jfloat(scale)))
+
+    def _get_scale(self):
+        try:
+            return float(self._va_class().getMethod("getDurationScale").invoke(None).floatValue())
+        except Exception:
+            return None
+
+    def _exempt_hidden_api(self):
+        """绕过隐藏 API 限制（元反射）— 备用路径。"""
+        try:
+            Cls = jclass("java.lang.Class")
+            Obj = jclass("java.lang.Object")
+            Str = jclass("java.lang.String")
+            cc = Cls.forName("java.lang.Class")
+            gdm = cc.getDeclaredMethod("getDeclaredMethod", Cls.forName("java.lang.String"),
+                                       Cls.forName("[Ljava.lang.Class;"))
+            vm = Cls.forName("dalvik.system.VMRuntime")
+            get_rt = gdm.invoke(vm, "getRuntime", jarray(Cls)([]))
+            set_ex = gdm.invoke(vm, "setHiddenApiExemptions",
+                                jarray(Cls)([Cls.forName("[Ljava.lang.String;")]))
+            rt = get_rt.invoke(None)
+            set_ex.invoke(rt, jarray(Obj)([jarray(Str)(["L"])]))
+        except Exception:
+            self._log("hidden api exemption failed: " + traceback.format_exc())
+
+    def _capture_orig_scale(self):
+        """记下装载/重新启用前的全局动画缩放，卸载时原样还原。"""
+        try:
+            cur = self._get_scale()
+        except Exception:
+            cur = None
+        if cur is not None and cur > 0:
+            applied = self._applied_scale
+            if applied is None or abs(cur - applied) > max(1e-6, applied * 1e-3):
+                self._orig_scale = cur
+            elif self._orig_scale is None:
+                self._orig_scale = 1.0
+        elif self._orig_scale is None:
+            self._orig_scale = 1.0
+
+    def _restore_orig_scale(self):
+        target = self._orig_scale if (self._orig_scale and self._orig_scale > 0) else 1.0
+        try:
+            self._set_scale(target)
+            self._applied_scale = target
+            self._scale_ok = True
+        except Exception:
+            self._log("restore duration scale failed: " + traceback.format_exc())
+        self.manual_active = False
+
+    def _apply_scale(self):
+        """ValueAnimator.setDurationScale（同 Inugram）+ 校验 + 备用路径。"""
+        if not getattr(self, "_active", False):
+            self.manual_active = False
+            return False
+        if not self.enabled:
+            self._restore_orig_scale()
+            return self._scale_ok
+        scale = 1.0 / self.eff_speed()
+        ok = False
+        for attempt in range(2):
+            try:
+                self._set_scale(scale)
+                cur = self._get_scale()
+                ok = cur is None or abs(cur - scale) <= max(1e-6, scale * 1e-3)
+                if ok:
+                    break
+            except Exception:
+                if attempt == 0 and jarray is not None:
+                    self._exempt_hidden_api()
+        self._scale_ok = ok
+        if ok:
+            self._applied_scale = scale
+        self.manual_active = (not ok) and self.eff_speed() != 1.0
+        if not ok and not self._manual_hooked:
+            self._enable_manual()
+        cur = self._get_scale()
+        self._mark("ValueAnimator 缩放", ok,
+                   ("缩放 %s" % ("%.4g" % cur if cur is not None else "?")) if ok
+                   else "不可用 — 已启用手动模式")
+        return ok
+
+    def _enable_manual(self):
+        if self._manual_hooked:
+            return
+        try:
+            self.hook_all_methods(find_class("android.animation.ValueAnimator"),
+                                  "start", _VAStart(self))
+            self._manual_hooked = True
+        except Exception:
+            self._log("manual ValueAnimator hook failed: " + traceback.format_exc())
+
+    def apply(self):
+        self._load()
+        self._apply_scale()
+        self._rescale_af()
+
+    def _rescale_af(self):
+        """已创建的 AnimatedFloat/AnimatedColor 也会采用新速度。"""
+        s = self.eff_speed()
+        for C, f, reg in self._af:
+            try:
+                keys = jclass("java.util.ArrayList")(reg.keySet())
+                for i in range(int(keys.size())):
+                    obj = keys.get(i)
+                    orig = reg.get(obj)
+                    if orig is None:
+                        continue
+                    f.setLong(obj, jlong(max(1, int(int(orig) / s))))
+            except Exception:
+                self._log("rescale error: " + traceback.format_exc())
+
+    # ------------------------------------------- 屏幕过渡
+    def nav_attach(self, layout):
+        """在 startLayoutAnimation 之后，给动画 Runnable 的 run() 挂钩子。"""
+        self._nav_layout = layout
+        if self._nav_rfield is None:
+            for f in self._AL.getDeclaredFields():
+                if str(f.getName()) == "animationRunnable":
+                    f.setAccessible(True)
+                    self._nav_rfield = f
+                    break
+            if self._nav_rfield is None:
+                self._log("animationRunnable field not found")
+                return
+        r = self._nav_rfield.get(layout)
+        if r is None:
+            return
+        rc = r.getClass()
+        cn = str(rc.getName())
+        if cn in self._nav_hooked:
+            return
+        self._nav_hooked.add(cn)
+        self.hook_method(rc.getDeclaredMethod("run"), _NavRun(self))
+        self._mark(_tr("屏幕过渡", "Screen transitions"), True, "已连接")
+        al_name = str(self._AL.getName())
+        for g in rc.getDeclaredFields():
+            if str(g.getType().getName()) == al_name:
+                g.setAccessible(True)
+                self._nav_outer[cn] = g
+                break
+
+    def _nav_layout_of(self, runnable):
+        g = self._nav_outer.get(str(runnable.getClass().getName()))
+        if g is not None:
+            try:
+                return g.get(runnable)
+            except Exception:
+                pass
+        return self._nav_layout
+
+    def nav_before(self, param):
+        s = self.eff_speed()
+        if not self.nav or s == 1.0:
+            return
+        layout = self._nav_layout_of(param.thisObject)
+        if layout is None:
+            return
+        self._nav_p0 = float(self._f_prog.getFloat(layout))
+        if s < 1.0:
+            # 更慢：减小帧的 dt
+            now = int(self.System.nanoTime()) // 1000000
+            dt = now - int(self._f_last.getLong(layout))
+            if 0 < dt < 100:
+                self._f_last.setLong(layout, jlong(now - int(dt * s)))
+
+    def nav_after(self, param):
+        s = self.eff_speed()
+        if not self.nav or s <= 1.0:
+            return
+        layout = self._nav_layout_of(param.thisObject)
+        if layout is None:
+            return
+        p1 = float(self._f_prog.getFloat(layout))
+        p0 = self._nav_p0
+        if p0 < p1 < 1.0:
+            self._f_prog.setFloat(layout, jfloat(min(1.0, p0 + (p1 - p0) * s)))
+
+# ================================================================
+# Component 2: Fast Select (fast_select v1.0, @mishabotov)
+# ================================================================
+LIST_CLASS = "org.telegram.ui.Components.RecyclerListView"
+DEFAULT_SPEED = "2"
+MIN_SPEED = 0.1
+MAX_SPEED = 20.0
+MAX_PRESS = 5000
+BOOST = 1.5
+BOOST_TIME = 1.2
+EDGE_GAP = 0.15
+
+
+def number(value):
+    try:
+        text = str(value).strip().lower().replace(",", ".")
+        return float(text.strip("x× ms毫秒")) if text else None
+    except Exception:
+        return None
+
+
+def kind(view):
+    cls = view.getClass()
+    while cls is not None:
+        name = cls.getName()
+        if name.endswith("$DialogsRecyclerView"):
+            return "chat"
+        if name.endswith("$ChatListRecyclerView"):
+            return "msg"
+        cls = cls.getSuperclass()
+    return None
+
+
+class Relay(dynamic_proxy(RecyclerListView.onMultiSelectionChanged)):
+    def __init__(self, origin, speed: float, boost: bool):
+        super().__init__()
+        self.origin = origin
+        self.speed = speed
+        self.boost = boost
+        self.started = 0.0
+        self.last = 0.0
+        self.rest = 0.0
+
+    def onSelectionChanged(self, position, selected, x, y):
+        self.origin.onSelectionChanged(position, selected, x, y)
+
+    def canSelect(self, position):
+        return self.origin.canSelect(position)
+
+    def checkPosition(self, position, top):
+        return self.origin.checkPosition(position, top)
+
+    def limitReached(self):
+        return self.origin.limitReached()
+
+    def getPaddings(self, paddings):
+        self.origin.getPaddings(paddings)
+
+    def scrollBy(self, dy):
+        try:
+            now = time.monotonic()
+            if now - self.last > EDGE_GAP:
+                self.started = now
+                self.rest = 0.0
+            self.last = now
+            factor = self.speed
+            if self.boost:
+                factor *= 1 + min((now - self.started) / BOOST_TIME, 1.0) * BOOST
+            value = dy * factor + self.rest
+            step = int(value)
+            self.rest = value - step
+        except Exception:
+            step = dy
+        self.origin.scrollBy(step)
+
+
+class SelectHook(MethodHook):
+    def __init__(self, plugin):
+        super().__init__()
+        self.plugin = plugin
+
+    def before_hooked_method(self, param):
+        try:
+            origin = param.args[2]
+            if origin is None or isinstance(origin, Relay):
+                return
+            relay = self.plugin.relay(param.thisObject, origin)
+            if relay is not None:
+                param.args[2] = relay
+        except Exception as error:
+            self.plugin.log(f"无法加速拖选：{error}")
+
+
+class LongPressHook(MethodHook):
+    def __init__(self, plugin):
+        super().__init__()
+        self.plugin = plugin
+
+    def after_hooked_method(self, param):
+        try:
+            self.plugin.tune(param.thisObject)
+        except Exception as error:
+            self.plugin.log(f"无法修改长按延迟：{error}")
+
+
+class FastSelectPlugin(_ComponentBase):
+    def __init__(self, host):
+        super().__init__(host)
+        self.alive = False
+        self.field = None
+
+    def on_plugin_load(self):
+        self.alive = True
+        cls = find_class(LIST_CLASS).getClass()
+        try:
+            field = cls.getDeclaredField("gestureDetector")
+            field.setAccessible(True)
+            self.field = field
+        except Exception as error:
+            self.log(f"未找到 gestureDetector，长按延迟不变：{error}")
+        hooked = set()
+        for method in list(cls.getDeclaredMethods()):
+            name = method.getName()
+            count = len(method.getParameterTypes())
+            if name == "startMultiselect" and count == 3:
+                method.setAccessible(True)
+                self.hook_method(method, SelectHook(self))
+                hooked.add(name)
+            elif name == "setOnItemLongClickListener" and count == 2 and self.field is not None:
+                method.setAccessible(True)
+                self.hook_method(method, LongPressHook(self))
+                hooked.add(name)
+        for name in ("startMultiselect", "setOnItemLongClickListener"):
+            if name not in hooked:
+                self.log(f"{name} 在 RecyclerListView 中未找到")
+        run_on_ui_thread(self.refresh)
+
+    def on_plugin_unload(self):
+        self.alive = False
+        run_on_ui_thread(self.refresh)
+
+    def create_settings(self) -> List[Any]:
+        tap = ViewConfiguration.getTapTimeout()
+        system = tap + ViewConfiguration.getLongPressTimeout()
+        speed = (_tr("倍数，范围 ", "Multiplier, ") + f"{MIN_SPEED:g}–{MAX_SPEED:g}")
+        press = _tr(f"毫秒，留空为系统值 {system}", f"ms, empty = system {system}")
+        return [
+            Header(text=_tr("消息列表", "Messages")),
+            Input(
+                key="msg_scale",
+                text=_tr("滚动速度", "Scroll speed"),
+                default=DEFAULT_SPEED,
+                subtext=speed,
+                icon="msg_speed",
+            ),
+            Input(
+                key="msg_press",
+                text=_tr("长按延迟", "Long-press delay"),
+                default="",
+                subtext=press,
+                icon="msg_recent",
+                on_change=self.changed,
+            ),
+            Header(text=_tr("会话列表", "Chats")),
+            Input(
+                key="chat_scale",
+                text=_tr("滚动速度", "Scroll speed"),
+                default=DEFAULT_SPEED,
+                subtext=speed,
+                icon="msg_speed",
+            ),
+            Input(
+                key="chat_press",
+                text=_tr("长按延迟", "Long-press delay"),
+                default="",
+                subtext=press,
+                icon="msg_recent",
+                on_change=self.changed,
+            ),
+            Switch(
+                key="boost",
+                text=_tr("边缘加速", "Edge boost"),
+                default=True,
+                subtext=_tr("越靠边缘滚动越快", "Faster near the edge"),
+                icon="msg_speed_superfast",
+            ),
+        ]
+
+    def changed(self, value):
+        run_on_ui_thread(self.refresh, 100)
+
+    def speed(self, side: str) -> float:
+        value = number(self.get_setting(f"{side}_scale", DEFAULT_SPEED))
+        if value is None:
+            value = float(DEFAULT_SPEED)
+        return min(max(value, MIN_SPEED), MAX_SPEED)
+
+    def press(self, side: str) -> int:
+        value = number(self.get_setting(f"{side}_press", ""))
+        if value is None or value <= 0:
+            return ViewConfiguration.getLongPressTimeout()
+        return max(int(min(value, MAX_PRESS)) - ViewConfiguration.getTapTimeout(), 0)
+
+    def relay(self, view, origin):
+        if not self.alive:
+            return None
+        speed = self.speed(kind(view) or "msg")
+        boost = bool(self.get_setting("boost", True))
+        if speed == 1.0 and not boost:
+            return None
+        return Relay(origin, speed, boost)
+
+    def tune(self, view):
+        if self.field is None:
+            return
+        side = kind(view)
+        if side is None:
+            return
+        detector = self.field.get(view)
+        if detector is None:
+            return
+        delay = self.press(side) if self.alive else ViewConfiguration.getLongPressTimeout()
+        detector.setLongpressDuration(delay)
+
+    def refresh(self):
+        try:
+            fragment = get_last_fragment()
+            layout = fragment.getParentLayout() if fragment is not None else None
+            if layout is None:
+                return
+            stack = layout.getFragmentStack()
+            for i in range(stack.size()):
+                self.walk(stack.get(i).getFragmentView())
+        except Exception as error:
+            self.log(f"无法更新已打开的列表：{error}")
+
+    def walk(self, view):
+        if view is None:
+            return
+        if isinstance(view, RecyclerListView):
+            self.tune(view)
+            return
+        if isinstance(view, ViewGroup):
+            for i in range(view.getChildCount()):
+                self.walk(view.getChildAt(i))
+
+# ================================================================
+# Component 3: Quick Back (quick_back v1.0, @nonPlugins)
+# ================================================================
+_v='active'
+_u='client_disabled'
+_t='buttons'
+_s='tablet'
+_r='telegram_version'
+_q='android_version'
+_p='onBackStarted'
+_o='getName'
+_n='Unknown'
+_m='android.os.Build$VERSION'
+_l='prepareForMoving'
+_k='predictiveBackInProgress'
+_j='startedTracking'
+_i='containerViewBack'
+_h='org.telegram.ui.ActionBar.ActionBarLayout'
+_g='org.telegram.messenger.AndroidUtilities'
+_f='incompat_hint_hidden'
+_e='reason_tablet'
+_d='reason_buttons'
+_c='reason_telegram'
+_b='reason_android'
+_a='hint_incompat_prefix'
+_Z='anim_slide'
+_Y='anim_depth'
+_X='anim_fade'
+_W='anim_instant'
+_V='vib_strong'
+_U='vib_medium'
+_T='vib_light'
+_S='vib_disabled'
+_R='hold_threshold_ms'
+_Q='hold_threshold'
+_P='target_mode_section'
+_O='target_mode_home'
+_N='general_header'
+_M='gestures_header'
+_L='hide_incompat_hint'
+_K='reason_client'
+_J='animation'
+_I='vibration'
+_H='target_mode'
+_G='gesture_swipe'
+_F='gesture_predictive'
+_E='en'
+_D=1.
+_C=True
+_B=False
+_A=None
+STRINGS={'zh':{_M:'触发位置',_F:'预测返回手势',_G:'应用内滑动',_N:'返回行为',_H:'长按去向',_O:'到主页',_P:'到分区开头',_Q:'触发等待',_R:'{} 毫秒',_I:'震动',_S:'关闭',_T:'弱',_U:'中',_V:'强',_J:'动画',_W:'无动画',_X:'淡入淡出',_Y:'缩放',_Z:'从下方滑入',_a:'插件仅通过 应用内滑动触发',_b:'需安卓 14+（当前 {}）',_c:'当前版本不支持',_d:'需开启手势导航',_K:'需在设置中开启预测返回',_e:'平板模式不支持',_L:'隐藏提示',_f:'提示已隐藏'},'en':{_M:'Trigger',_F:'Predictive back',_G:'In-app swipe',_N:'Behavior',_H:'Hold destination',_O:'Home',_P:'Section start',_Q:'Trigger delay',_R:'{} ms',_I:'Vibration',_S:'Off',_T:'Light',_U:'Medium',_V:'Strong',_J:'Animation',_W:'None',_X:'Fade',_Y:'Zoom',_Z:'Slide up',_a:'In-app swipe only',_b:'Requires Android 14+ (current {})',_c:'Not supported in this version',_d:'Enable gesture navigation',_K:'Enable predictive back in settings',_e:'Not supported on tablets',_L:'Hide hint',_f:'Hint hidden'}}
+def get_language():
+	return _UI_LANG[0]
+def get_string(key):return STRINGS.get(_UI_LANG[0],STRINGS['zh']).get(key,STRINGS['zh'].get(key,''))
+def _frag_log(msg):
+	try:log(f"[Quick Back] {msg}")
+	except Exception as A:print(f"[Quick Back] {msg} (log failed: {A})")
+def java_runnable(func):
+	try:
+		A=find_class('java.lang.Runnable');B=dynamic_proxy(A)
+		class C(B):
+			def run(A):func()
+		return C()
+	except Exception as D:_frag_log(f"Runnable proxy failed: {D}");return
+def post_ui(func,delay_ms=0):
+	B=delay_ms
+	try:
+		C=find_class(_g);A=java_runnable(func)
+		if A is _A:return _B
+		if B:C.runOnUIThread(A,int(B))
+		else:C.runOnUIThread(A)
+		return _C
+	except Exception as D:_frag_log(f"post to UI failed: {D}");return _B
+_CACHED_SDK=_A
+_CACHED_VERSION=_A
+_CACHED_PREDICTIVE_SUPPORTED=_A
+def get_android_sdk():
+	global _CACHED_SDK
+	if _CACHED_SDK is not _A:return _CACHED_SDK
+	try:A=find_class(_m);_CACHED_SDK=int(getattr(A,'SDK_INT',0))if A else 0
+	except Exception:_CACHED_SDK=0
+	return _CACHED_SDK
+def get_client_version():
+	global _CACHED_VERSION
+	if _CACHED_VERSION is not _A:return _CACHED_VERSION
+	try:
+		A=find_class('org.telegram.messenger.BuildVars')
+		if A:
+			B=getattr(A,'BUILD_VERSION_STRING',_A)or getattr(A,'BUILD_VERSION',_A)
+			if B is not _A:_CACHED_VERSION=str(B);return _CACHED_VERSION
+	except Exception:0
+	_CACHED_VERSION=_n;return _CACHED_VERSION
+def parse_version(version_str):
+	try:
+		A=[int(A)for A in re.findall('\\d+',version_str.split()[0])]
+		while len(A)<3:A.append(0)
+		return tuple(A[:3])
+	except Exception:return 0,0,0
+def get_class_object(cls_or_obj):
+	A=cls_or_obj
+	if A is _A:return
+	try:
+		if hasattr(A,'getClass'):
+			B=A.getClass()
+			if getattr(B,_o,lambda:'')()!='java.lang.Class':return B
+	except Exception:0
+	return A
+def find_methods_by_name(cls_or_obj,method_name):
+	C=[];A=get_class_object(cls_or_obj);D=set()
+	while A is not _A:
+		try:
+			B=getattr(A,_o,lambda:_A)()
+			if B in D:break
+			if B:D.add(B)
+		except Exception:0
+		try:
+			for E in A.getDeclaredMethods():
+				if E.getName()==method_name:C.append(E)
+		except Exception:0
+		try:A=A.getSuperclass()
+		except Exception:break
+	return C
+def find_field(cls_or_obj,field_name):
+	A=get_class_object(cls_or_obj)
+	while A is not _A:
+		try:B=A.getDeclaredField(field_name);B.setAccessible(_C);return B
+		except Exception:0
+		try:A=A.getSuperclass()
+		except Exception:break
+def get_navigation_mode():
+	R='navigation_mode';Q='navigationbar_mode';P='navigation_gesture_on';O='secure_gesture_navigation';N='force_fsg_nav_bar'
+	try:
+		I=find_class('org.telegram.messenger.ApplicationLoader');J=getattr(I,'applicationContext',_A)if I else _A
+		if J is _A:return 2
+		A=J.getContentResolver();B=find_class('android.provider.Settings$Secure');C=find_class('android.provider.Settings$Global')
+		if C is not _A:
+			try:
+				D=C.getInt(A,N,-1)
+				if D==1:return 2
+				elif D==0:return 0
+			except Exception:
+				try:
+					D=C.getInt(A,N)
+					if D==1:return 2
+					elif D==0:return 0
+				except Exception:0
+		if B is not _A:
+			try:
+				E=B.getInt(A,O,-1)
+				if E==1:return 2
+				elif E==0:return 0
+			except Exception:
+				try:
+					E=B.getInt(A,O)
+					if E==1:return 2
+					elif E==0:return 0
+				except Exception:0
+		if B is not _A:
+			try:
+				F=B.getInt(A,P,-1)
+				if F==1:return 2
+				elif F==0:return 0
+			except Exception:
+				try:
+					F=B.getInt(A,P)
+					if F==1:return 2
+					elif F==0:return 0
+				except Exception:0
+		if C is not _A:
+			try:
+				G=C.getInt(A,Q,-1)
+				if G==1:return 2
+				elif G==0:return 0
+			except Exception:
+				try:
+					G=C.getInt(A,Q)
+					if G==1:return 2
+					elif G==0:return 0
+				except Exception:0
+		if B is not _A:
+			try:
+				H=B.getInt(A,R,-1)
+				if H>=0:return int(H)
+			except Exception:
+				try:H=B.getInt(A,R);return int(H)
+				except Exception:0
+		try:
+			K=find_class('android.content.res.Resources')
+			if K is not _A:
+				L=K.getSystem();M=int(L.getIdentifier('config_navBarInteractionMode','integer','android'))
+				if M>0:return int(L.getInteger(M))
+		except Exception:0
+	except Exception as S:print(f"[Quick Back] navigation mode error: {S}")
+	return 2
+def is_button_navigation():return get_navigation_mode()in(0,1)
+def get_navigation_mode_name():
+	A=get_navigation_mode()
+	if A==0:return'3-button'
+	elif A==1:return'2-button'
+	elif A==2:return'gestures'
+	return f"unknown ({A})"
+_CACHED_PLATFORM_SUPPORTED=_A
+def is_predictive_back_platform_supported():
+	global _CACHED_PLATFORM_SUPPORTED
+	if _CACHED_PLATFORM_SUPPORTED is not _A:return _CACHED_PLATFORM_SUPPORTED
+	C=get_android_sdk()
+	if C<34:_CACHED_PLATFORM_SUPPORTED=_B;return _B
+	A=get_client_version()
+	if A!=_n:
+		D=parse_version(A)
+		if D<(12,2,0):_CACHED_PLATFORM_SUPPORTED=_B;return _B
+	try:
+		B=find_class(_h)
+		if B is not _A:
+			E=find_methods_by_name(B,_p)
+			if not E:_CACHED_PLATFORM_SUPPORTED=_B;return _B
+	except Exception as F:print(f"[Quick Back] onBackStarted detection error: {F}")
+	_CACHED_PLATFORM_SUPPORTED=_C;return _C
+def is_exteraless_predictive_disabled():
+	H='predictiveBackIntensity'
+	try:
+		A=find_class('app.exteraless.utils.UtilsConfig')
+		if A is not _A:
+			C=find_methods_by_name(A,H)
+			if C:
+				D=C[0];D.setAccessible(_C);I=float(D.invoke(_A))
+				if I<=.001:return _C
+			E=find_field(A,H)
+			if E is not _A:
+				B=E.get(_A)
+				if B is not _A:
+					F=find_methods_by_name(B,'Int')
+					if F:
+						G=F[0];G.setAccessible(_C)
+						if int(G.invoke(B))<=0:return _C
+	except Exception:0
+	return _B
+exteraless_predictive=is_exteraless_predictive_disabled
+def is_extera_predictive_disabled():
+	try:
+		A=find_class('com.exteragram.messenger.ExteraConfig')
+		if A is not _A:
+			C=find_methods_by_name(A,'getPredictiveBackIntensity')
+			if C:
+				D=C[0];D.setAccessible(_C);B=float(D.invoke(_A))
+				if B<=.001:return _C
+			E=find_field(A,'predictiveBackAnimation')
+			if E is not _A:
+				B=bool(E.get(_A))
+				if not B:return _C
+	except Exception:0
+	return _B
+extera_predictive=is_extera_predictive_disabled
+def is_tablet():
+	try:
+		A=find_class(_g)
+		if A is not _A:return bool(A.isTablet())
+	except Exception:0
+	return _B
+def is_predictive_back_supported():
+	if not is_predictive_back_platform_supported():return _B
+	if is_tablet():return _B
+	if is_button_navigation():return _B
+	if is_exteraless_predictive_disabled():return _B
+	if is_extera_predictive_disabled():return _B
+	return _C
+def get_android_release():
+	try:
+		A=find_class(_m)
+		if A:
+			B=getattr(A,'RELEASE',_A)
+			if B:return str(B)
+	except Exception:0
+	C=get_android_sdk();return f"API {C}"if C else'unknown'
+def get_incompatibility_reason():
+	if get_android_sdk()<34:return _q
+	if not is_predictive_back_platform_supported():return _r
+	if is_tablet():return _s
+	if is_button_navigation():return _t
+	if is_exteraless_predictive_disabled()or is_extera_predictive_disabled():return _u
+class ContainerCore:
+	def __init__(A):A.saved_children=_A
+	def _container_back(A,layout):
+		try:return get_private_field(layout,_i)
+		except Exception:return
+	def clearBackContainer(B,layout):
+		try:
+			A=B._container_back(layout)
+			if A is _A:return _B
+			C=int(A.getChildCount());B.saved_children=[A.getChildAt(B)for B in range(C)];A.removeAllViews();return _C
+		except Exception as D:print(f"[Quick Back] clearBackContainer error: {D}");return _B
+	def restoreViews(A,layout):
+		try:
+			B=A._container_back(layout)
+			if B is _A or A.saved_children is _A:return _B
+			B.removeAllViews()
+			for C in A.saved_children:B.addView(C)
+			A.saved_children=_A;return _C
+		except Exception as D:print(f"[Quick Back] restoreViews error: {D}");return _B
+	def dropSaved(A):A.saved_children=_A
+_CORE=ContainerCore()
+def quick_back_core(plugin=_A):return _CORE
+_QB_ANIMATED_VIEW=_A
+def _anim_log(plugin,msg):
+	A=plugin
+	if A is not _A:
+		try:A.log(f"[Quick Back] {msg}")
+		except Exception as B:print(f"[Quick Back] anim log failed: {B}")
+def qb_reset_animated_view():
+	global _QB_ANIMATED_VIEW
+	if _QB_ANIMATED_VIEW is not _A:
+		try:_QB_ANIMATED_VIEW.animate().cancel();_QB_ANIMATED_VIEW.setAlpha(_D);_QB_ANIMATED_VIEW.setScaleX(_D);_QB_ANIMATED_VIEW.setScaleY(_D);_QB_ANIMATED_VIEW.setTranslationY(.0)
+		except Exception:0
+		_QB_ANIMATED_VIEW=_A
+def qb_animate_target_view(plugin,view):
+	E=plugin;A=view;global _QB_ANIMATED_VIEW
+	if A is _A:return
+	try:D=int(E.get_setting(CONF_ANIMATION,0)or 0)
+	except Exception:D=0
+	if D==0:return
+	qb_reset_animated_view();_QB_ANIMATED_VIEW=A;F=find_class('android.view.animation.DecelerateInterpolator');B=_A
+	if F is not _A:
+		try:B=F()
+		except Exception:B=_A
+	try:
+		if D==1:
+			A.setAlpha(.0);C=A.animate().alpha(_D).setDuration(180)
+			if B is not _A:C.setInterpolator(B)
+			C.start()
+		elif D==2:
+			A.setAlpha(.0);A.setScaleX(.76);A.setScaleY(.76);C=A.animate().alpha(_D).scaleX(_D).scaleY(_D).setDuration(240)
+			if B is not _A:C.setInterpolator(B)
+			C.start()
+		elif D==3:
+			try:H=find_class(_g);G=float(H.dp(40))
+			except Exception:G=1e2
+			A.setAlpha(.0);A.setTranslationY(G);C=A.animate().alpha(_D).translationY(.0).setDuration(200)
+			if B is not _A:C.setInterpolator(B)
+			C.start()
+		_anim_log(E,f"transition animation started (mode {D})")
+	except Exception as I:_anim_log(E,f"target view animation error: {I}");qb_reset_animated_view()
+_QB_HOOK_REFS=[]
+_QB_INSTALLED=_B
+_QB_BACK_START_TS=_A
+_QB_THRESHOLD_RUNNABLE=_A
+_QB_SWIPE_START_TS=_A
+_QB_SWIPE_RUNNABLE=_A
+_QB_VIBRATED=_B
+_QB_SNAPSHOT=_A
+_QB_SWAP_TS=_A
+_QB_DIRTY=_B
+_QB_INTERMEDIATE=[]
+_QB_TARGET_FRAGMENT=_A
+def _qb_log(plugin,msg):
+	try:plugin.log(f"[Quick Back] {msg}")
+	except Exception as A:print(f"[Quick Back] log failed: {A}")
+def _qb_threshold_sec(plugin):
+	B=plugin
+	try:
+		A=int(B.get_setting(CONF_HOLD_THRESHOLD,1)or 1)
+		if 0<=A<len(THRESHOLD_CHOICES):C=THRESHOLD_CHOICES[A]
+		else:C=A
+		return max(.15,C/1e3)
+	except Exception as D:_qb_log(B,f"threshold setting read failed: {D}");return .6
+def _qb_swap_background(plugin,layout,ts):
+	B=layout;A=plugin;global _QB_SWAP_TS,_QB_DIRTY,_QB_SNAPSHOT,_QB_INTERMEDIATE,_QB_TARGET_FRAGMENT
+	try:
+		if not qb_gesture_active(B):_qb_log(A,'swap skipped: no predictive gesture in flight');return _B
+		F=qb_hold_target(A,B)
+		if F is _A:_qb_log(A,'swap skipped: target not eligible');return _B
+		K,L,G,D=F;H=quick_back_core(A)
+		if H is _A:_qb_log(A,'swap skipped: core unavailable');return _B
+		if not H.clearBackContainer(B):_qb_log(A,'swap skipped: back container unavailable');return _B
+		_QB_DIRTY=_C;I,M=qb_target_behind_top(B,K,L,G,D)
+		if I is _A:_qb_revert(A,B,'reorder refused');return _B
+		_QB_SNAPSHOT=I;_QB_INTERMEDIATE=M;_QB_TARGET_FRAGMENT=D
+		if not qb_prepare_moving(B):_qb_revert(A,B,'prepareForMoving refused');return _B
+		qb_transition_background(B)
+		try:
+			C=get_private_field(B,_i)
+			if C is not _A:
+				J=int(C.getChildCount())
+				if J>0:N=C.getChildAt(J-1);qb_animate_target_view(A,N)
+				C.invalidate()
+			get_private_field(B,'containerView').invalidate()
+		except Exception as E:_qb_log(A,f"container invalidate failed: {E}")
+		_QB_SWAP_TS=ts;O=D.getClass().getSimpleName();_qb_log(A,f"threshold reached: back retargeted to {O} (idx {G}) | {qb_stack_dump(B)}");return _C
+	except Exception as E:_qb_log(A,f"swap background error: {E}");_qb_revert(A,B,'swap exception');return _B
+def _qb_revert(plugin,layout,reason):
+	C=reason;B=layout;A=plugin;global _QB_SNAPSHOT,_QB_SWAP_TS,_QB_DIRTY,_QB_INTERMEDIATE,_QB_TARGET_FRAGMENT,_QB_SWIPE_START_TS;qb_reset_animated_view();_QB_SWIPE_START_TS=_A
+	if not _QB_DIRTY:return
+	_QB_DIRTY=_B;_QB_SWAP_TS=_A;_QB_INTERMEDIATE=[];_QB_TARGET_FRAGMENT=_A
+	try:
+		D=quick_back_core(A)
+		if D is _A or not D.restoreViews(B):_qb_log(A,f"revert ({C}): back container not restored")
+		if _QB_SNAPSHOT is not _A:qb_apply_order(B,_QB_SNAPSHOT)
+		_qb_log(A,f"reverted ({C}) | {qb_stack_dump(B)}")
+	except Exception as E:_qb_log(A,f"revert ({C}) error: {E}")
+	finally:_QB_SNAPSHOT=_A
+class _QbThresholdRunnable:
+	def __init__(A,plugin,ts,layout):A.plugin=plugin;A.ts=ts;A.layout=layout
+	def run(A):
+		global _QB_VIBRATED
+		try:
+			if _QB_BACK_START_TS!=A.ts:_qb_log(A.plugin,f"threshold cancelled: start_ts changed ({_QB_BACK_START_TS!r} vs {A.ts!r})");return
+			if _QB_VIBRATED:return
+			_QB_VIBRATED=_C;play_vibration(A.plugin);_qb_swap_background(A.plugin,A.layout,A.ts)
+		except Exception as B:_qb_log(A.plugin,f"threshold runnable error: {B}")
+class _QbSwipeThresholdRunnable:
+	def __init__(A,plugin,ts,layout):A.plugin=plugin;A.ts=ts;A.layout=layout
+	def run(A):
+		global _QB_VIBRATED
+		try:
+			if _QB_SWIPE_START_TS!=A.ts:return
+			if _QB_VIBRATED:return
+			if not qb_bool_field(A.layout,_j):return
+			_QB_VIBRATED=_C;play_vibration(A.plugin);_qb_swap_background(A.plugin,A.layout,A.ts);_qb_log(A.plugin,'in-app swipe threshold reached: background swapped & vibrated')
+		except Exception as B:_qb_log(A.plugin,f"swipe threshold runnable error: {B}")
+class _QbOnBackStartedHook(MethodHook):
+	def __init__(A,plugin):A.plugin=plugin
+	def before_hooked_method(A,param):
+		if _QB_DIRTY:_qb_revert(A.plugin,param.thisObject,'previous gesture never resolved')
+	def after_hooked_method(A,param):
+		C=param;global _QB_BACK_START_TS,_QB_VIBRATED,_QB_THRESHOLD_RUNNABLE
+		try:
+			_QB_BACK_START_TS=_A
+			if not bool(A.plugin.get_setting(CONF_GESTURE_PREDICTIVE,_C)):_qb_log(A.plugin,'onBackStarted ignored: predictive gesture disabled in settings');return
+			B=C.thisObject;D=C.getResult();K=qb_bool_field(B,_k);E=qb_stack_dump(B);_qb_log(A.plugin,f"onBackStarted: result={D!r}, in_progress={K!r}, stack={E}")
+			if D is _B:_qb_log(A.plugin,'ignored: onBackStarted returned False');return
+			F=B.getFragmentStack();G=int(F.size())if F is not _A else 0
+			if G<3:_qb_log(A.plugin,f"ignored: stack depth ({G}) < 3, no intermediate screens to skip");return
+			if not qb_gesture_active(B):_qb_log(A.plugin,'ignored: predictiveBackInProgress is False');return
+			H=qb_hold_target(A.plugin,B)
+			if H is _A:_qb_log(A.plugin,f"ignored: no eligible target in stack ({E})");return
+			L,L,M,N=H;O=N.getClass().getSimpleName();I=_qb_threshold_sec(A.plugin);_QB_BACK_START_TS=time.monotonic();_QB_VIBRATED=_B;_qb_log(A.plugin,f"tracking hold gesture -> target={O} (idx {M}), threshold={I:.2f}s");J=_QbThresholdRunnable(A.plugin,_QB_BACK_START_TS,B);_QB_THRESHOLD_RUNNABLE=J;post_ui(J.run,int(I*1000))
+		except Exception as P:_qb_log(A.plugin,f"onBackStarted hook error: {P}");_QB_BACK_START_TS=_A
+class _QbOnBackCancelledHook(MethodHook):
+	def __init__(A,plugin):A.plugin=plugin
+	def after_hooked_method(A,param):global _QB_BACK_START_TS,_QB_VIBRATED;_qb_log(A.plugin,f"onBackCancelled (tracking={_v if _QB_BACK_START_TS else'none'}, dirty={_QB_DIRTY})");_QB_BACK_START_TS=_A;_QB_VIBRATED=_B;_qb_revert(A.plugin,param.thisObject,'gesture cancelled')
+class _QbOnBackInvokedHook(MethodHook):
+	def __init__(A,plugin):A.plugin=plugin
+	def before_hooked_method(A,param):
+		global _QB_BACK_START_TS,_QB_VIBRATED,_QB_SNAPSHOT,_QB_SWAP_TS,_QB_DIRTY,_QB_INTERMEDIATE,_QB_TARGET_FRAGMENT;qb_reset_animated_view()
+		try:
+			C=_QB_BACK_START_TS;B=param.thisObject;_qb_log(A.plugin,f"onBackInvoked: tracking={_v if C else'none'}, dirty={_QB_DIRTY}")
+			if C is _A or _QB_SWAP_TS!=C:
+				if _QB_DIRTY:_qb_log(A.plugin,'back invoked for another gesture, reverting');_qb_revert(A.plugin,B,'stale swap')
+				return
+			D=time.monotonic()-C;E=_qb_threshold_sec(A.plugin)
+			if D<E or not qb_gesture_active(B):_qb_log(A.plugin,f"back released after {D:.2f}s < threshold {E:.2f}s, no jump");_qb_revert(A.plugin,B,'released early');return
+			G=0
+			for I in list(_QB_INTERMEDIATE):
+				try:B.removeFragmentFromStack(I,_B);G+=1
+				except Exception as F:_qb_log(A.plugin,f"remove intermediate screen error: {F}")
+			_qb_log(A.plugin,f"back held for {D:.2f}s >= {E:.2f}s, {G} skipped screen(s) dropped | {qb_stack_dump(B)}");H=quick_back_core(A.plugin)
+			if H is not _A:H.dropSaved()
+			_QB_SNAPSHOT=_A;_QB_SWAP_TS=_A;_QB_DIRTY=_B;_QB_VIBRATED=_B;_QB_INTERMEDIATE=[];_QB_TARGET_FRAGMENT=_A
+		except Exception as F:_qb_log(A.plugin,f"onBackInvoked hook error: {F}")
+	def after_hooked_method(A,param):global _QB_BACK_START_TS,_QB_VIBRATED,_QB_SWAP_TS;_QB_BACK_START_TS=_A;_QB_VIBRATED=_B;_QB_SWAP_TS=_A
+class _QbOnTouchEventHook(MethodHook):
+	def __init__(A,plugin):A.plugin=plugin
+	def before_hooked_method(A,param):
+		B=param;global _QB_SWIPE_START_TS
+		try:
+			if not B.args:return
+			C=B.args[0]
+			if C is _A:return
+			D=int(C.getActionMasked());E=B.thisObject
+			if D==0:
+				if _QB_DIRTY:_qb_revert(A.plugin,E,'new touch down while dirty')
+				_QB_SWIPE_START_TS=_A
+			elif D in(1,3):
+				if _QB_SWIPE_START_TS is not _A:
+					F=time.monotonic()-_QB_SWIPE_START_TS;G=_qb_threshold_sec(A.plugin)
+					if F<G:
+						_QB_SWIPE_START_TS=_A
+						if _QB_DIRTY:_qb_revert(A.plugin,E,'swipe released early')
+		except Exception as H:_qb_log(A.plugin,f"onTouchEvent before hook error: {H}")
+	def after_hooked_method(A,param):
+		C=param;global _QB_SWIPE_START_TS,_QB_VIBRATED,_QB_SWIPE_RUNNABLE
+		try:
+			if not C.args:return
+			D=C.args[0]
+			if D is _A:return
+			if int(D.getActionMasked())!=2:return
+			if _QB_SWIPE_START_TS is not _A:return
+			if _QB_BACK_START_TS is not _A:return
+			B=C.thisObject
+			if qb_bool_field(B,_k):return
+			if not bool(A.plugin.get_setting(CONF_GESTURE_SWIPE,_C)):return
+			if not qb_bool_field(B,_j):return
+			E=B.getFragmentStack();I=int(E.size())if E is not _A else 0
+			if I<3:return
+			F=qb_hold_target(A.plugin,B)
+			if F is _A:return
+			J,J,K,L=F;M=L.getClass().getSimpleName();G=_qb_threshold_sec(A.plugin);_QB_SWIPE_START_TS=time.monotonic();_QB_VIBRATED=_B;_qb_log(A.plugin,f"tracking swipe hold -> target={M} (idx {K}), threshold={G:.2f}s");H=_QbSwipeThresholdRunnable(A.plugin,_QB_SWIPE_START_TS,B);_QB_SWIPE_RUNNABLE=H;post_ui(H.run,int(G*1000))
+		except Exception as N:_qb_log(A.plugin,f"onTouchEvent after hook error: {N}")
+class _QbOnSlideAnimationEndHook(MethodHook):
+	def __init__(A,plugin):A.plugin=plugin
+	def before_hooked_method(A,param):
+		B=param;global _QB_SWIPE_START_TS,_QB_VIBRATED,_QB_SNAPSHOT,_QB_SWAP_TS,_QB_DIRTY,_QB_INTERMEDIATE,_QB_TARGET_FRAGMENT;qb_reset_animated_view();_QB_SWIPE_START_TS=_A;_QB_VIBRATED=_B
+		try:
+			C=B.thisObject;E=bool(B.args[0])if B.args else _B;_qb_log(A.plugin,f"onSlideAnimationEnd: backAnimation={E}, dirty={_QB_DIRTY}")
+			if E:
+				if _QB_DIRTY:_qb_revert(A.plugin,C,'swipe cancelled (bounced back)')
+			elif _QB_DIRTY:
+				F=0
+				for H in list(_QB_INTERMEDIATE):
+					try:C.removeFragmentFromStack(H,_B);F+=1
+					except Exception as D:_qb_log(A.plugin,f"remove intermediate screen error: {D}")
+				_qb_log(A.plugin,f"swipe committed: {F} intermediate screen(s) dropped | {qb_stack_dump(C)}");G=quick_back_core(A.plugin)
+				if G is not _A:G.dropSaved()
+				_QB_SNAPSHOT=_A;_QB_SWAP_TS=_A;_QB_DIRTY=_B;_QB_INTERMEDIATE=[];_QB_TARGET_FRAGMENT=_A
+		except Exception as D:_qb_log(A.plugin,f"onSlideAnimationEnd hook error: {D}")
+def _qb_diagnose_env(plugin):
+	A=plugin
+	try:B=get_android_sdk();C=get_client_version();D=get_navigation_mode_name();E=is_tablet();F=is_predictive_back_supported();_qb_log(A,f"env: SDK {B}, TG {C}, nav={D}, tablet={E}, predictive={F}")
+	except Exception as G:_qb_log(A,f"diagnose env failed: {G}")
+def install_quick_back(plugin):
+	A=plugin;global _QB_INSTALLED
+	if _QB_INSTALLED:return
+	try:
+		C=find_class(_h)
+		if not C:_qb_log(A,'ActionBarLayout not found, quick back disabled');return
+		D=[('onTouchEvent',_QbOnTouchEventHook),('onSlideAnimationEnd',_QbOnSlideAnimationEndHook)]
+		if is_predictive_back_supported():D.extend([(_p,_QbOnBackStartedHook),('onBackCancelled',_QbOnBackCancelledHook),('onBackInvoked',_QbOnBackInvokedHook)])
+		for(E,I)in D:
+			F=find_methods_by_name(C,E)
+			if not F:continue
+			for G in F:
+				try:
+					G.setAccessible(_C);H=A.hook_method(G,I(A))
+					if H:_QB_HOOK_REFS.append(H)
+				except Exception as B:_qb_log(A,f"hook {E} failed: {B}");continue
+		qb_cache_prepare_moving(A);_QB_INSTALLED=_C;_qb_log(A,f"quick back hooks installed ({len(_QB_HOOK_REFS)})");_qb_diagnose_env(A)
+	except Exception as B:_qb_log(A,f"install error: {B}")
+def uninstall_quick_back(plugin):
+	A=plugin;global _QB_INSTALLED,_QB_BACK_START_TS,_QB_THRESHOLD_RUNNABLE,_QB_SWIPE_START_TS,_QB_SWIPE_RUNNABLE,_QB_SNAPSHOT,_QB_SWAP_TS,_QB_DIRTY,_QB_INTERMEDIATE,_QB_TARGET_FRAGMENT;qb_reset_animated_view()
+	for B in _QB_HOOK_REFS:
+		try:A.unhook_method(B)
+		except Exception as C:_qb_log(A,f"unhook failed: {C}")
+	_QB_HOOK_REFS.clear();_QB_INSTALLED=_B;_QB_BACK_START_TS=_A;_QB_THRESHOLD_RUNNABLE=_A;_QB_SWIPE_START_TS=_A;_QB_SWIPE_RUNNABLE=_A;_QB_SNAPSHOT=_A;_QB_SWAP_TS=_A;_QB_DIRTY=_B;_QB_INTERMEDIATE=[];_QB_TARGET_FRAGMENT=_A;_qb_log(A,'quick back hooks uninstalled')
+_QB_FIELDS={}
+_QB_MISSING=object()
+_QB_PREPARE_MOVING=_A
+def qb_bool_field(target,name):
+	C=target;B=name;A=_QB_FIELDS.get(B,_QB_MISSING)
+	if A is _QB_MISSING:A=find_field(C,B);_QB_FIELDS[B]=A
+	if A is _A:return
+	try:return bool(A.get(C))
+	except Exception:return
+def qb_gesture_active(layout):
+	A=layout;B=qb_bool_field(A,_k)
+	if B:return _C
+	C=qb_bool_field(A,_j)
+	if C:return _C
+	if B is _A and C is _A:return _C
+	return _B
+def qb_stack_dump(layout):
+	try:
+		A=layout.getFragmentStack();B=[]
+		for C in range(int(A.size())):D=A.get(C);E='null'if D is _A else D.getClass().getSimpleName();B.append(f"{C}:{E}")
+		return' '.join(B)
+	except Exception as F:return f"<dump failed: {F}>"
+def _is_class(obj,*C):
+	if obj is _A:return _B
+	try:
+		A=obj.getClass()
+		while A is not _A:
+			D=A.getName();E=A.getSimpleName()
+			for B in C:
+				if B==D or B==E:return _C
+			A=A.getSuperclass()
+	except Exception:0
+	return _B
+def find_main_fragment(layout):
+	try:
+		A=layout.getFragmentStack()
+		if A is _A or A.isEmpty():return-1,_A
+		D=int(A.size())
+		for C in range(D):
+			B=A.get(C)
+			if B is _A:continue
+			if _is_class(B,'MainTabsActivity','org.telegram.ui.MainTabsActivity'):return C,B
+			if _is_class(B,'DialogsActivity','org.telegram.ui.DialogsActivity'):return C,B
+		return 0,A.get(0)
+	except Exception:0
+	return-1,_A
+def qb_hold_target(plugin,layout):
+	F=layout;E=plugin
+	try:
+		C=F.getFragmentStack();D=int(C.size())
+		if D<3:return
+		G=int(E.get_setting(CONF_TARGET_MODE,0)or 0);A=-1;B=_A
+		if G==1:
+			A=1;B=C.get(1)
+			if A>=D-2:A,B=find_main_fragment(F)
+		else:A,B=find_main_fragment(F)
+		if B is _A or A<0:A=0;B=C.get(0)
+		if A>=D-2:return
+		return C,D,A,B
+	except Exception as H:
+		if E is not _A:
+			try:E.log(f"[Quick Back] hold target resolve error: {H}")
+			except Exception:0
+		return
+def qb_stack_snapshot(stack,size):
+	try:return[stack.get(A)for A in range(size)]
+	except Exception:return
+def qb_apply_order(layout,fragments):
+	try:
+		A=layout.getFragmentStack();A.clear()
+		for B in fragments:A.add(B)
+		return _C
+	except Exception:return _B
+def qb_target_behind_top(layout,stack,size,target_index,target_fragment):
+	D=target_index;C=size;B=stack;A=qb_stack_snapshot(B,C)
+	if A is _A:return _A,_A
+	F=A[0:D];G=A[D];E=A[D+1:C-1];H=A[C-1];I=F+E+[G,H]
+	if not qb_apply_order(layout,I):return _A,_A
+	try:
+		if B.get(int(B.size())-2)!=target_fragment:return _A,_A
+	except Exception:return _A,_A
+	return A,E
+def qb_cache_prepare_moving(plugin=_A):
+	A=plugin;global _QB_PREPARE_MOVING
+	if _QB_PREPARE_MOVING is not _A:return _C
+	try:
+		B=find_class(_h)
+		if not B:return _B
+		C=find_methods_by_name(B,_l)
+		if C:D=C[0];D.setAccessible(_C);_QB_PREPARE_MOVING=D;return _C
+	except Exception as E:
+		if A is not _A:
+			try:A.log(f"[Quick Back] cache prepareForMoving failed: {E}")
+			except Exception:0
+	return _B
+def _manual_prepare_moving(layout):
+	J='parentActivity';C=layout
+	try:
+		F=C.getFragmentStack()
+		if F is _A:return _B
+		H=int(F.size())
+		if H<2:return _B
+		A=F.get(H-2)
+		if A is _A:return _B
+		if hasattr(A,'prepareFragmentToSlide'):
+			try:A.prepareFragmentToSlide(_C,_B)
+			except Exception:0
+		B=getattr(A,'fragmentView',_A)
+		if B is _A:
+			try:
+				E=getattr(C,J,_A)
+				if E is _A:E=get_private_field(C,J)
+				if E is not _A:B=A.createView(E)
+			except Exception as G:print(f"[Quick Back] manual createView error: {G}")
+		if B is not _A:
+			I=B.getParent()
+			if I is not _A:
+				if hasattr(A,'onRemoveFromParent'):
+					try:A.onRemoveFromParent()
+					except Exception:0
+				I.removeView(B)
+			D=get_private_field(C,_i)
+			if D is not _A:
+				K=D.getParent()
+				if K is _A:C.addView(D,0)
+				D.addView(B);D.setVisibility(0);return _C
+	except Exception as G:print(f"[Quick Back] manual prepare moving error: {G}")
+	return _B
+def qb_prepare_moving(layout):
+	A=layout
+	if _QB_PREPARE_MOVING is not _A:
+		try:
+			B=len(_QB_PREPARE_MOVING.getParameterTypes())
+			if B==0:_QB_PREPARE_MOVING.invoke(A)
+			elif B==1:_QB_PREPARE_MOVING.invoke(A,_C)
+			return _C
+		except Exception as C:print(f"[Quick Back] cached prepareForMoving invoke error: {C}")
+	if hasattr(A,_l):
+		try:A.prepareForMoving();return _C
+		except Exception as C:print(f"[Quick Back] direct layout.prepareForMoving() error: {C}")
+	try:
+		E=find_methods_by_name(A,_l)
+		if E:
+			D=E[0];D.setAccessible(_C);B=len(D.getParameterTypes())
+			if B==0:D.invoke(A)
+			elif B==1:D.invoke(A,_C)
+			return _C
+	except Exception as C:print(f"[Quick Back] dynamic prepareForMoving search error: {C}")
+	return _manual_prepare_moving(A)
+def qb_transition_background(layout):
+	A=layout
+	for D in('com.exteragram.messenger.utils.ui.PredictiveBackAnimationHelper','org.telegram.ui.ActionBar.PredictiveBackAnimationHelper','org.telegram.ui.PredictiveBackAnimationHelper'):
+		try:
+			C=find_class(D)
+			if not C:continue
+			B=C.getTransitionBackground(A.getFragmentStack(),A.getLastFragment())
+			if B is not _A:
+				set_private_field(A,'predictiveBackBackgroundDrawable',B)
+				try:set_private_field(A,'springRouteBackgroundDrawable',B)
+				except Exception:0
+				return _C
+		except Exception:continue
+	return _B
+def _play_effect(vibrator,effect,VibratorUtils=_A):
+	C=VibratorUtils;B=vibrator;A=effect
+	if A is not _A:
+		if C is not _A:
+			try:C.vibrateEffect(A);return _C
+			except Exception:0
+		try:B.cancel();B.vibrate(A);return _C
+		except Exception:0
+	return _B
+def _play_raw(vibrator,ms,VibratorUtils=_A):
+	B=VibratorUtils;A=vibrator
+	if B is not _A:
+		try:B.vibrate(int(ms));return _C
+		except Exception:0
+	try:A.cancel();A.vibrate(int(ms));return _C
+	except Exception:0
+	return _B
+def play_vibration(plugin,mode=_A):
+	H=plugin;B=mode
+	if B is _A:
+		try:B=int(H.get_setting(CONF_VIBRATION,2)or 2)
+		except Exception:B=2
+	if B==0:return
+	try:
+		I=ApplicationLoader.applicationContext;A=I.getSystemService('vibrator')
+		if A is _A:return
+		try:
+			if not A.hasVibrator():return
+		except Exception:0
+		E=_B;F=int(Build.VERSION.SDK_INT)
+		if F>=26:
+			try:E=bool(A.hasAmplitudeControl())
+			except Exception:E=_B
+		C=find_class('com.exteragram.messenger.utils.system.VibratorUtils')
+		if B==1:
+			if F>=29:
+				try:
+					D=VibrationEffect.createPredefined(int(VibrationEffect.EFFECT_CLICK))
+					if _play_effect(A,D,C):return
+				except Exception:0
+			if F>=26:
+				try:
+					G=60 if E else-1;D=VibrationEffect.createOneShot(15,G)
+					if _play_effect(A,D,C):return
+				except Exception:0
+			_play_raw(A,15,C);return
+		elif B==2:
+			if F>=26:
+				try:
+					G=160 if E else-1;D=VibrationEffect.createOneShot(55,G)
+					if _play_effect(A,D,C):return
+				except Exception:0
+			_play_raw(A,55,C);return
+		elif B==3:
+			if F>=26:
+				try:
+					G=255 if E else-1;D=VibrationEffect.createOneShot(160,G)
+					if _play_effect(A,D,C):return
+				except Exception:0
+			_play_raw(A,160,C);return
+	except Exception as J:
+		if H is not _A:
+			try:H.log(f"[Quick Back] vibration error: {J}")
+			except Exception:0
+CONF_GESTURE_PREDICTIVE=_F
+CONF_GESTURE_SWIPE=_G
+CONF_TARGET_MODE=_H
+CONF_HOLD_THRESHOLD='threshold'
+CONF_VIBRATION=_I
+CONF_ANIMATION=_J
+CONF_HIDE_INCOMPAT_HINT=_L
+THRESHOLD_CHOICES=[400,600,800,1000]
+def build_settings(plugin):
+	B=plugin;E=[get_string(_O),get_string(_P)];F=[get_string(_R).format(A)for A in THRESHOLD_CHOICES];G=[get_string(_S),get_string(_T),get_string(_U),get_string(_V)];H=[get_string(_W),get_string(_X),get_string(_Y),get_string(_Z)];A=[]
+	if is_predictive_back_supported():A.extend([Header(text=get_string(_M)),Switch(key=CONF_GESTURE_PREDICTIVE,text=get_string(_F),default=_C),Switch(key=CONF_GESTURE_SWIPE,text=get_string(_G),default=_C)])
+	A.extend([Selector(key=CONF_TARGET_MODE,text=get_string(_H),default=0,items=E),Selector(key=CONF_HOLD_THRESHOLD,text=get_string(_Q),default=1,items=F),Selector(key=CONF_VIBRATION,text=get_string(_I),default=2,items=G,on_change=lambda value:play_vibration(B,value)),Selector(key=CONF_ANIMATION,text=get_string(_J),default=0,items=H)]);C=get_incompatibility_reason()
+	if C and not B.get_setting(CONF_HIDE_INCOMPAT_HINT,_B):
+		I=get_string(_a);J={_q:lambda:get_string(_b).format(get_android_release()),_r:lambda:get_string(_c),_s:lambda:get_string(_e),_t:lambda:get_string(_d),_u:lambda:get_string(_K),'extera_disabled':lambda:get_string(_K)};D=J.get(C)
+		if D:
+			def K(_=_A):
+				B.set_setting(CONF_HIDE_INCOMPAT_HINT,_C,reload_settings=_C)
+				try:BulletinHelper.show_info(get_string(_f))
+				except Exception:0
+			A.extend([Divider(text=f"{I}: {D()}"),Text(text=get_string(_L),icon='msg_close',on_click=K)])
+	return A
+class QuickBackComponent(_ComponentBase):
+	def on_plugin_load(A):install_quick_back(A);A.log('[Quick Back] loaded')
+	def on_plugin_unload(A):uninstall_quick_back(A);A.log('[Quick Back] unloaded')
+	def create_settings(A):return build_settings(A)
+
+
+#       @@@@
+# @@@@@@@@@@@@@@@@
+# @@@@@@@@@@@@@@@@
+# @@@@@@@@@@@@@@@@
+# @@@@@@@@@@@@@@@
+# @@@@@@@@@@@@@@@
+# @@@@@@@@@@@@@@@
+# @@@@@@@@@@@@@@@@
+# @@@@@@@@@@@@@@@@
+# @@@@@@@@@@@@@@@@
+
+
+# ================================================================
+# Component 4: iOS Overscroll (ios_overscroll v2.2, @nlvxm)
+# 整包并入：加载器 + base64 DEX 按原机制保留；仅做结构封装
+# （改组件类、名字加 _os 前缀、设置键加 os_ 前缀、导入兼容旧键）。
+# ================================================================
+_OS_LANG_ZH = None
+_OS_LANG_RESOLVED = False
+
+
+def _os_tr(zh: str, en: str = "") -> str:
+    return en if (_UI_LANG[0] == "en" and en) else zh
+
+_OS_PRESETS = [
+    {
+        "os_intensity": "1.35",
+        "os_fling_intensity": "1.30",
+        "os_spring_speed": "19.5",
+        "os_spring_bounce": "0.72",
+        "os_zoom_intensity": "1.0",
+        "os_stretch_intensity": "1.0",
+    },
+    {
+        "os_intensity": "0.75",
+        "os_fling_intensity": "0.70",
+        "os_spring_speed": "23.0",
+        "os_spring_bounce": "0.85",
+        "os_zoom_intensity": "0.5",
+        "os_stretch_intensity": "0.5",
+    },
+    {
+        "os_intensity": "1.90",
+        "os_fling_intensity": "1.80",
+        "os_spring_speed": "16.0",
+        "os_spring_bounce": "0.58",
+        "os_zoom_intensity": "1.8",
+        "os_stretch_intensity": "1.8",
+    },
+]
+
+def _os_preset_names() -> List[str]:
+    return [
+        _os_tr("标准", "Default"),
+        _os_tr("轻缓", "Minimal"),
+        _os_tr("强烈", "Strong"),
+        _os_tr("自定义", "Custom"),
+    ]
+
+# dex src - https://github.com/nlvxm/ios_overscroll_dex
+_OS_DEX_B64 = """ZGV4CjAzOAD6/mOBk/P85KSHBXbBQ8TWT5OEmBYGdDxwVAAAcAAAAHhWNBIAAAAAAAAAAKxTAABhAQAAcAAAAEQAAAD0BQAAQwAAAAQHAABEAAAAKAoAAMUA
+AABIDAAADQAAAHASAABgQAAAEBQAAF45AABhOQAAZTkAAGo5AACFOQAAnDkAAKw5AAC8OQAA0jkAAOI5AADyOQAA/DkAAAQ6AAAIOgAADjoAABk6AAAqOgAA
+OjoAAEU6AABIOgAAXDoAAGA6AABlOgAAcDoAAHM6AAB6OgAAfjoAAIM6AACHOgAAizoAAJk6AACnOgAAsToAALQ6AAC4OgAAvDoAAM06AADQOgAA1DoAANc6
+AADbOgAA3zoAAOg6AADsOgAA8ToAAPU6AAAQOwAAMTsAAEw7AABmOwAAhTsAAKE7AADBOwAA8jsAAAc8AAApPAAAUDwAAGo8AACFPAAAojwAAM08AADxPAAA
+Fj0AADY9AABZPQAAfz0AAJ49AADWPQAABT4AAC0+AABUPgAAaT4AAIM+AACWPgAAqT4AAMI+AADVPgAA6j4AAPw+AAAQPwAAJD8AADo/AABOPwAAbT8AAIw/
+AACnPwAAwz8AAN8/AAD2PwAADkAAACdAAAA9QAAAT0AAAGFAAAByQAAAg0AAAJxAAADHQAAA8kAAAB1BAABIQQAAc0EAAJ5BAADJQQAA8kEAACRCAABWQgAA
+k0IAAMZCAAD2QgAAAUMAABRDAAAlQwAAL0MAAD9DAABLQwAAWEMAAGZDAAB0QwAAekMAAIBDAACKQwAAmkMAAJ1DAAClQwAArkMAALJDAAC3QwAAu0MAAL9D
+AADGQwAAykMAAM1DAADRQwAA1UMAANhDAADsQwAAAUQAAAZEAAATRAAAIEQAADJEAABDRAAASEQAAFVEAAB1RAAAiEQAALNEAADCRAAAzUQAAOBEAADrRAAA
+8UQAAANFAAAXRQAAJUUAAC1FAAAxRQAANUUAAEpFAABcRQAAb0UAAIVFAACWRQAAnUUAALVFAAC/RQAAzEUAANFFAADaRQAA80UAAAdGAAARRgAAHUYAAClG
+AAAzRgAAP0YAAEVGAABbRgAAY0YAAGhGAAB6RgAAgUYAAJFGAACdRgAArEYAALVGAAC6RgAAykYAANtGAADnRgAA8kYAAP5GAAANRwAAF0cAACdHAAAzRwAA
+RUcAAFhHAABrRwAAeEcAAIZHAACQRwAAmkcAAKVHAACtRwAAvkcAANNHAADeRwAA50cAAP5HAAAJSAAAGkgAAChIAAA2SAAAREgAAE9IAABaSAAAbkgAAH1I
+AACMSAAAokgAAKpIAACySAAAw0gAANJIAADnSAAA8UgAAPdIAAD9SAAAC0kAABRJAAAlSQAALkkAADRJAAA6SQAARkkAAFNJAABnSQAAbkkAAHhJAACDSQAA
+j0kAAKBJAACoSQAAvEkAANFJAADdSQAA70kAAAFKAAANSgAAHUoAAC5KAAA9SgAAUEoAAGNKAAB5SgAAl0oAALBKAAC6SgAAxkoAANJKAADcSgAA50oAAPRK
+AAALSwAAFksAABtLAAAgSwAAM0sAADlLAABASwAARksAAE5LAABSSwAAWksAAGhLAABwSwAAi0sAAKdLAAC3SwAAv0sAAM9LAADnSwAAAUwAAB5MAABLTAAA
+VUwAAF9MAABwTAAAhkwAAIxMAACaTAAAr0wAAMJMAADHTAAA0EwAAOFMAAAFTQAADE0AABlNAAAkTQAAQE0AAElNAABUTQAAYU0AAGZNAAB1TQAAiE0AAJNN
+AACpTQAAt00AAMpNAADVTQAA4E0AAOtNAAD5TQAABE4AAA9OAAAgTgAALk4AADZOAAA7TgAAQU4AAE5OAABaTgAAYE4AAGdOAAB0TgAAkE4AAJdOAACdTgAA
+rE4AAL5OAADSTgAA404AAOtOAAD3TgAAAk8AAA5PAAAWTwAAH08AAC1PAAA7TwAARE8AAEtPAABUTwAAXE8AAG1PAABzTwAAfk8AAIJPAACRTwAAEgAAABcA
+AAAgAAAAJAAAAC0AAAAuAAAALwAAADAAAAAxAAAAMgAAADMAAAA0AAAANQAAADYAAAA3AAAAOAAAADkAAAA6AAAAOwAAADwAAAA9AAAAPgAAAD8AAABAAAAA
+QQAAAEIAAABDAAAARAAAAEUAAABGAAAARwAAAEgAAABKAAAASwAAAEwAAABNAAAATgAAAE8AAABQAAAAUQAAAFIAAABUAAAAVQAAAFYAAABXAAAAWAAAAFkA
+AABaAAAAWwAAAF0AAABfAAAAYAAAAGEAAABiAAAAYwAAAGQAAABlAAAAZgAAAGcAAABoAAAAaQAAAGoAAABrAAAAbAAAAHoAAACDAAAAhwAAAIgAAAAUAAAA
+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
+cQACAAAACwRThigAvGRxACwAAAAKBoFmMQQEBhIVOgQPAFKEQAAuBgMEPAYJAC4CAgQ8AgUAXIUxACjeVII3ABL0biAvAEIACgJUhDcAbiAvAFQACgRShjYA
+pwYABhIHOQIGAC0CBgc8AggAOQTF/y4CBgc7AsH/UoJAAC0CAwI9Arv/WYU+AFSCNwBuEDsAAgAKAlKDOgDHMlmCIwBwELkACABwIKwAmABUiTcAbhA2AAkA
+DAk4CQUAciBIAFkAWYY9AHAgugBoAAoJbiDEAJgAKJIOAAAABAACAAMAAAAAAAAANgAAAG4QsAACAAoAOQAxAHAQsQACAAoAOAADACgpcBC5AAIAVCA3AG4Q
+OwAAAAoAUiE6AMcQWSAjABUAgD5gAQ0AyAHIExQAACDLRWABDQDIAX8QcSBkABMACgNxIGMAMAAKA1IgOgBuMMIAAgMOAA0AAQACAAAAAAAAADUBAABUwC0A
+chB7AAAAVMA3AG4QNgAAAAwAIAEPADkBBAApACUBHwAPAFTBNwBuEDQAAQAMAW4QAAABAAwBbhABAAEADAFSEQAAbhAzAAAACgISAwE0NSQLAW4gMgBAAAwF
+OAUBAVTGNwAzZQQAKQD7AG4QagAFAAwGbhBWAAYADAZuEGoABQAMB24QVwAHAAwHGggOAG4gawCHAAoIOQjjABoIFgBuIGsAhwAKCDkI2wAaCBEAbiBrAIcA
+Cgg5CNMAGgh4AG4gawCHAAoIOQjLABoIbgBuIGsAhwAKCDkIwwAaCHUAbiBrAIcACgg5CLsAGggPAG4gawCHAAoIOQizABoILQFuIGsAhgAKBjgGBAApAKkA
+GgYQAG4gawBnAAoGEhg5BogAGgZ5AG4gawBnAAoGOQaAABoGHQBuIGsAZwAKBjkGeAAaBuwAbiBrAGcACgY5BnAAGgYfAG4gawBnAAoGOQZoABoG6QBuIGsA
+ZwAKBjgGBAApAF4AGgZ0AG4gawBnAAoGOQZUABoGPwFuIGsAZwAKBjgGAwAoSm4QGgAFAAwGIGYSADgGQABuEBoABQAMBh8GEgBSZgEA3QcGATOHBAABhygC
+ATduEBkABQAKCTgHEwDdCgYwEwswADO6DQA9CQsAgpoVCwxDyBsuCgoLOwoDACgeOQcHAN0HBgUSWjOnEwDdBgZQEwdQADN2DQA9CQsAgpYVB8hCyBcuBgYH
+OwYDACgEATYBaCgEAYYoAgE2OAgXACIHPQASCHAgoQCHAFt1GgBuECEABQAKBVl1GQBcdhgAVMUtAHIgegB1ANgEBAEpAPf+DgAAAAIAAQABAAAAAAAAAAoA
+AABuEMMAAQBuELwAAQASAFkQPgAOAAUAAQACAAAAAAAAADMAAAASAFlAOgBZQD0AVEA3AFJBIwBuIEYAEABUQC0AchB+AAAACgASATUBFABUQi0AciB8ABIA
+DAIfAj0AVCMaAFIiGQBuICoAIwDYAQEBKO1wEL0ABABUQC0AchB7AAAAcBCuAAQADgAAAAgAAQACAAAAAAAAAJ8AAABUcDcAbhA5AAAACgAVAYA/LQAAARIC
+OQAWAFRwNwBuEDoAAAAKAC0AAAE5AAwAVHA3AG4QOAAAAAoALQAAAjgAEQBUcDcAbiBEABAAVHA3AG4gRQAQAFRwNwBuIEMAIABUcDcAbhAzAAAACgASAwE0
+NQQuAFR1NwBuIDIARQAMBTgFIwBuEBwABQAKBi0GBgE5BgoAbhAdAAUACgYtBgYBOAYIAG4gKAAVAG4gKQAVAG4QIQAFAAoGLQYGAjgGBQBuICoAJQDYBAQB
+KNNUcC0AchB+AAAACgA1AzIAVHQtAHIgfAA0AAwEHwQ9AFREGgA4BCMAbhAcAAQACgUtBQUBOQUSAG4QHQAEAAoFLQUFATkFCgBuEBsABAAKBS0FBQI4BQsA
+biAoABQAbiApABQAbiAnACQA2AMDASjPDgAAAAMAAgABAAAAAAAAAA0AAABcEicAOAIKAFISPgASEDMCBQBuELsAAQAOAAAABQADAAIAAAAAAAAAQgAAAHEQ
+XwADAAoAFAHNzMw9LgAAATsAEABxEF8ABAAKABUBcEEuAAABOwAGAG4QuwACAA4AEhBcICEAcQACAAAACwBaICAAWSMkAGAAFABZIEMAYAAPAFkgOQBSIUMA
+yDHGFMkEWSQlAFQjNwBUJCIAbiA/AEMAVCM3AFQiIgBuID4AIwAOAAIAAQACAAAAAAAAAA8AAABVECEAOAAMABIAXBAhAFQQNwBUESIAbiA/ABAADgAAAAcA
+AgACAAAAAAAAADgAAABZVjoAVFA3AFJRIwDGYW4gRgAQAFRQLQByEH4AAAAKABIBNQEgAFRSLQByIHwAEgAMAh8CPQBUIxoAUiQZAFUiGAA4AggAEgJxIGQA
+YgAKAigCAWLGJG4gKgBDANgBAQEo4XAgqwBlAHAQrgAFAA4AAQAAAAsAAAABAAAAJgAAAAEAAAAAAAAAAgAAAAAAAAABAAAAAQAAAAIAAAABAAEAAQAAAAIA
+AAABAAAAJQAAAAEAAAA/AAAABgAAAAMAAwACAAEAAQACAAEAAAAEAAAAAgAAACoAGwABAAAAQQAAAAEAAAAnAAAAAgAAACUAJQACAAAAJQBDAAIAAAAnAEIA
+AQAAADEAAAABAAAADwAAAAUAAAAAAAAAAAAAAAAAAAAGAAAAAAAAAAAAAAAAAAAAAQAAAAkAAAABAAAADAAAAAEAAAAZAAAAAQAAAB8AAAAEAAAAHwAnAEIA
+GwABAAAAPgAAAAEAAAAeAAEoAAIpVgADKj47ABktJCROZXN0JGZnZXRhbmltU3RhcnRUaW1lABUtJCROZXN0JGZnZXRhbmltYXRpbmcADi0kJE5lc3QkZmdl
+dGMxAA4tJCROZXN0JGZnZXRjMgAULSQkTmVzdCRmZ2V0bGlzdFZpZXcADi0kJE5lc3QkZmdldG9kAA4tJCROZXN0JGZnZXR6bwAIPGNsaW5pdD4ABjxpbml0
+PgACPjsABD47PjsACUFjdGlvbkJhcgAPQm90Q29tbWFuZHNNZW51AA5DaGF0QWN0aW9uQ2VsbAAJQ2hhdElucHV0AAFEABJEOCQkU3ludGhldGljQ2xhc3MA
+AkREAANEREQACUVudGVyVmlldwABRgAFRkFMU0UAAkZGAANGRkYAAkZJAAJGTAAMRmxvYXRpbmdEYXRlAAxGbG9hdGluZ1ZpZXcACEhpbnRWaWV3AAFJAAJJ
+SQACSUwAD0l0ZW1Ub3VjaEhlbHBlcgABSgACSkwAAUwAAkxGAAJMSQAHTEpKSUZGSQACTEwAA0xMTAACTFoAGUxhbmRyb2lkL2NvbnRlbnQvQ29udGV4dDsA
+H0xhbmRyb2lkL2NvbnRlbnQvcmVzL1Jlc291cmNlczsAGUxhbmRyb2lkL2dyYXBoaWNzL0NhbnZhczsAGExhbmRyb2lkL29zL1N5c3RlbUNsb2NrOwAdTGFu
+ZHJvaWQvdXRpbC9EaXNwbGF5TWV0cmljczsAGkxhbmRyb2lkL3ZpZXcvTW90aW9uRXZlbnQ7AB5MYW5kcm9pZC92aWV3L1ZlbG9jaXR5VHJhY2tlcjsAL0xh
+bmRyb2lkL3ZpZXcvVmlldyRPbkF0dGFjaFN0YXRlQ2hhbmdlTGlzdGVuZXI7ABNMYW5kcm9pZC92aWV3L1ZpZXc7ACBMYW5kcm9pZC92aWV3L1ZpZXdDb25m
+aWd1cmF0aW9uOwAlTGFuZHJvaWQvdmlldy9WaWV3R3JvdXAkTGF5b3V0UGFyYW1zOwAYTGFuZHJvaWQvdmlldy9WaWV3R3JvdXA7ABlMYW5kcm9pZC92aWV3
+L1ZpZXdQYXJlbnQ7ABtMYW5kcm9pZC93aWRnZXQvRWRnZUVmZmVjdDsAKUxhbmRyb2lkL3dpZGdldC9GcmFtZUxheW91dCRMYXlvdXRQYXJhbXM7ACJMZGFs
+dmlrL2Fubm90YXRpb24vRW5jbG9zaW5nQ2xhc3M7ACNMZGFsdmlrL2Fubm90YXRpb24vRW5jbG9zaW5nTWV0aG9kOwAeTGRhbHZpay9hbm5vdGF0aW9uL0lu
+bmVyQ2xhc3M7ACFMZGFsdmlrL2Fubm90YXRpb24vTWVtYmVyQ2xhc3NlczsAJExkYWx2aWsvYW5ub3RhdGlvbi9NZXRob2RQYXJhbWV0ZXJzOwAdTGRhbHZp
+ay9hbm5vdGF0aW9uL1NpZ25hdHVyZTsANkxkZS9yb2J2L2FuZHJvaWQveHBvc2VkL1hDX01ldGhvZEhvb2skTWV0aG9kSG9va1BhcmFtOwAtTGRlL3JvYnYv
+YW5kcm9pZC94cG9zZWQvWENfTWV0aG9kSG9vayRVbmhvb2s7ACZMZGUvcm9idi9hbmRyb2lkL3hwb3NlZC9YQ19NZXRob2RIb29rOwAlTGRlL3JvYnYvYW5k
+cm9pZC94cG9zZWQvWHBvc2VkQnJpZGdlOwATTGphdmEvbGFuZy9Cb29sZWFuOwAYTGphdmEvbGFuZy9DaGFyU2VxdWVuY2U7ABFMamF2YS9sYW5nL0NsYXNz
+OwARTGphdmEvbGFuZy9DbGFzczwAF0xqYXZhL2xhbmcvQ2xhc3NMb2FkZXI7ABFMamF2YS9sYW5nL0Zsb2F0OwATTGphdmEvbGFuZy9JbnRlZ2VyOwAQTGph
+dmEvbGFuZy9NYXRoOwASTGphdmEvbGFuZy9OdW1iZXI7ABJMamF2YS9sYW5nL09iamVjdDsAFExqYXZhL2xhbmcvUnVubmFibGU7ABJMamF2YS9sYW5nL1N0
+cmluZzsAHUxqYXZhL2xhbmcvcmVmL1dlYWtSZWZlcmVuY2U7AB1MamF2YS9sYW5nL3JlZi9XZWFrUmVmZXJlbmNlPAAZTGphdmEvbGFuZy9yZWZsZWN0L0Zp
+ZWxkOwAaTGphdmEvbGFuZy9yZWZsZWN0L01lbWJlcjsAGkxqYXZhL2xhbmcvcmVmbGVjdC9NZXRob2Q7ABVMamF2YS91dGlsL0FycmF5TGlzdDsAFkxqYXZh
+L3V0aWwvQ29sbGVjdGlvbjsAF0xqYXZhL3V0aWwvQ29sbGVjdGlvbnM7ABRMamF2YS91dGlsL0l0ZXJhdG9yOwAQTGphdmEvdXRpbC9MaXN0OwAQTGphdmEv
+dXRpbC9MaXN0PAAPTGphdmEvdXRpbC9NYXA7AA9MamF2YS91dGlsL01hcDwAF0xqYXZhL3V0aWwvV2Vha0hhc2hNYXA7AClMb3JnL25sdnhtL2lvc292ZXJz
+Y3JvbGwvSU9TT3ZlclNjcm9sbCQxOwApTG9yZy9ubHZ4bS9pb3NvdmVyc2Nyb2xsL0lPU092ZXJTY3JvbGwkMjsAKUxvcmcvbmx2eG0vaW9zb3ZlcnNjcm9s
+bC9JT1NPdmVyU2Nyb2xsJDM7AClMb3JnL25sdnhtL2lvc292ZXJzY3JvbGwvSU9TT3ZlclNjcm9sbCQ0OwApTG9yZy9ubHZ4bS9pb3NvdmVyc2Nyb2xsL0lP
+U092ZXJTY3JvbGwkNTsAKUxvcmcvbmx2eG0vaW9zb3ZlcnNjcm9sbC9JT1NPdmVyU2Nyb2xsJDY7AClMb3JnL25sdnhtL2lvc292ZXJzY3JvbGwvSU9TT3Zl
+clNjcm9sbCQ3OwAnTG9yZy9ubHZ4bS9pb3NvdmVyc2Nyb2xsL0lPU092ZXJTY3JvbGw7ADBMb3JnL25sdnhtL2lvc292ZXJzY3JvbGwvT3ZlclNjcm9sbENv
+bnRyb2xsZXIkMTsAMExvcmcvbmx2eG0vaW9zb3ZlcnNjcm9sbC9PdmVyU2Nyb2xsQ29udHJvbGxlciQyOwA7TG9yZy9ubHZ4bS9pb3NvdmVyc2Nyb2xsL092
+ZXJTY3JvbGxDb250cm9sbGVyJEZsb2F0aW5nVmlldzsAMUxvcmcvbmx2eG0vaW9zb3ZlcnNjcm9sbC9PdmVyU2Nyb2xsQ29udHJvbGxlci1JQTsALkxvcmcv
+bmx2eG0vaW9zb3ZlcnNjcm9sbC9PdmVyU2Nyb2xsQ29udHJvbGxlcjsACU1lZGlhUGFnZQARTWVudGlvbnNDb250YWluZXIAD1Byb2ZpbGVBY3Rpdml0eQAI
+UlVCQkVSX0MADlNUQVRFX0RSQUdHSU5HAApTVEFURV9JRExFAAtTaGFyZWRNZWRpYQAMU2lkZUNvbnRyb2xzAAxTdWdnZXN0RW1vamkABFRSVUUABFRZUEUA
+CFRvcFBhbmVsAA5Ub3BpY1NlcGFyYXRvcgABVgAGVkREREREAAdWREREREREAAJWRgADVkZGAAJWSQACVkwABVZMTExMAAJWWgABWgACWkkAAlpMAAFbABJb
+TGphdmEvbGFuZy9DbGFzczsAE1tMamF2YS9sYW5nL09iamVjdDsAA2FicwALYWJzb3JiR2xvd3MAC2FjY2Vzc0ZsYWdzABBhY3Rpb25Nb2RlTWV0aG9kAA9h
+Y3RpdmVQb2ludGVySWQAA2FkZAALYWRkTW92ZW1lbnQAHmFkZE9uQXR0YWNoU3RhdGVDaGFuZ2VMaXN0ZW5lcgARYWZ0ZXJIb29rZWRNZXRob2QAKWFuZHJv
+aWR4LnJlY3ljbGVydmlldy53aWRnZXQuUmVjeWNsZXJWaWV3AA1hbmltU3RhcnRUaW1lAAlhbmltYXRpbmcAEWFuaW1hdGlvblJ1bm5hYmxlAAlhcHBseVpv
+b20ABGFyZ3MAEGJhc2VUcmFuc2xhdGlvblkAEmJlZm9yZUhvb2tlZE1ldGhvZAAMYm9vbGVhblZhbHVlAAZib3R0b20AAmMxAAJjMgATY2FuU2Nyb2xsVmVy
+dGljYWxseQAQY2FuY2VsQ2hpbGRQcmVzcwARY2FuY2VsQ2xpY2tNZXRob2QAFGNhbmNlbENsaWNrUnVubmFibGVzAA9jYW5jZWxMb25nUHJlc3MABWNsZWFy
+ABZjb21wdXRlQ3VycmVudFZlbG9jaXR5AAhjb250YWlucwALY29udHJvbGxlcnMAA2NvcwAHZGVuc2l0eQAXZGlzYWxsb3dJbnRlcmNlcHRIb29rZWQAEmRp
+c3BhdGNoVG91Y2hFdmVudAAIZG93blRpbWUACmRvd25Ub3VjaFgACmRvd25Ub3VjaFkACGRyYWdnaW5nAApkcmFnZ2luZ0lkAARkcmF3ABRlbmNsb3NpbmdB
+Y3Rpdml0eVJlZgAGZXF1YWxzAANleHAAEGZpbmRQb2ludGVySW5kZXgABWZsaW5nAA5mbGluZ0ludGVuc2l0eQAKZmxvYXRWYWx1ZQANZmxvYXRpbmdWaWV3
+cwAHZm9yTmFtZQADZ2V0AA5nZXRBY3Rpb25JbmRleAAPZ2V0QWN0aW9uTWFza2VkAApnZXRCb29sZWFuAAlnZXRCb3R0b20ACmdldENoaWxkQXQADWdldENo
+aWxkQ291bnQACGdldENsYXNzAA5nZXRDbGFzc0xvYWRlcgAKZ2V0Q29udGV4dAAQZ2V0RGVjbGFyZWRGaWVsZAARZ2V0RGVjbGFyZWRNZXRob2QAEWdldERp
+c3BsYXlNZXRyaWNzAAtnZXREb3duVGltZQAMZ2V0RXZlbnRUaW1lAAhnZXRGaWVsZAAIZ2V0RmxvYXQACWdldEhlaWdodAAGZ2V0SW50AA9nZXRMYXlvdXRQ
+YXJhbXMAE2dldExvbmdQcmVzc1RpbWVvdXQACWdldE1ldGhvZAAHZ2V0TmFtZQAVZ2V0T3JDcmVhdGVDb250cm9sbGVyAAlnZXRQYXJlbnQAD2dldFBvaW50
+ZXJDb3VudAAMZ2V0UG9pbnRlcklkAAxnZXRSZXNvdXJjZXMADGdldFJvdGF0aW9uWAAJZ2V0U2NhbGVYAAlnZXRTY2FsZVkAEmdldFNjYWxlZFRvdWNoU2xv
+cAANZ2V0U2ltcGxlTmFtZQANZ2V0U3VwZXJjbGFzcwAUZ2V0U3lzdGVtQ2xhc3NMb2FkZXIABmdldFRhZwAGZ2V0VG9wAA9nZXRUcmFuc2xhdGlvblkADWdl
+dFZpZXdPZmZzZXQAE2dldFZpZXdPZmZzZXRNZXRob2QACGdldFdpZHRoAARnZXRYAARnZXRZAAxnZXRZVmVsb2NpdHkAB2dyYXZpdHkAD2dyb3VwRmxhZ3NG
+aWVsZAAHaGFzTmV4dAAEaGludAAEaG9vawAKaG9va01ldGhvZAALaW5mb1RvcFZpZXcAEmluaXRTd2lwaW5nUmVmbGVjdAAFaW5pdFkACGludFZhbHVlAAlp
+bnRlbnNpdHkACmludmFsaWRhdGUAD2ludmFsaWRhdGVWaWV3cwAGaW52b2tlABJpc0FjdGlvbk1vZGVTaG93ZWQAE2lzRGlzYWxsb3dJbnRlcmNlcHQACmlz
+RXhjbHVkZWQAEGlzRXhjbHVkZWRTY3JlZW4AEGlzR2VzdHVyZUJsb2NrZWQACmlzSW5zdGFuY2UADmlzSXRlbURyYWdnaW5nAA9pc0xvbmdQcmVzc0RyYWcA
+DWlzTXVsdGlzZWxlY3QAEWlzU2VsZWN0aW9uQWN0aXZlABFpc1RlbGVncmFtU3dpcGluZwAUaXRlbVRvdWNoSGVscGVyRmllbGQAHGl0ZW1Ub3VjaEhlbHBl
+clNlbGVjdGVkRmllbGQAF2l0ZW1Ub3VjaExpc3RlbmVyc0ZpZWxkAAhpdGVyYXRvcgAKbGFzdFRvdWNoWAAKbGFzdFRvdWNoWQAIbGlzdFZpZXcACWxvYWRD
+bGFzcwALbUdyb3VwRmxhZ3MAFW1Pbkl0ZW1Ub3VjaExpc3RlbmVycwAJbVNlbGVjdGVkAANtYXgAA21pbgARbXVsdGlzZWxlY3RNZXRob2QABG5hbWUABW5h
+bWVzAARuZXh0AAZvYnRhaW4AAm9kAAZvZmZzZXQADG9mZnNldFRvUHVsbAAGb21lZ2FEABlvbkFmdGVyRGlzcGF0Y2hUb3VjaEV2ZW50ABpvbkJlZm9yZURp
+c3BhdGNoVG91Y2hFdmVudAAOb25GbGluZ0hpdEVkZ2UABm9uUHVsbAAOb25QdWxsRGlzdGFuY2UAFm9uVmlld0F0dGFjaGVkVG9XaW5kb3cAGG9uVmlld0Rl
+dGFjaGVkRnJvbVdpbmRvdwAbb3JnLnRlbGVncmFtLm1lc3Nlbmdlci5SJGlkACtvcmcudGVsZWdyYW0udWkuQ29tcG9uZW50cy5SZWN5Y2xlckxpc3RWaWV3
+AAhwYm9GaWVsZAAIcGRvRmllbGQAD3Bvc3RPbkFuaW1hdGlvbgAUcHJlcGFyZUZsb2F0aW5nVmlld3MABHB1bGwADHB1bGxUb09mZnNldAATcHVsbGluZ0Jv
+dHRvbU9mZnNldAARcHVsbGluZ0Rvd25PZmZzZXQAA3B1dAAHcmVjeWNsZQAPcmVtb3ZlQ2FsbGJhY2tzACJyZXF1ZXN0RGlzYWxsb3dJbnRlcmNlcHRUb3Vj
+aEV2ZW50AAVyZXNldAALcmVzZXRPZmZzZXQACXJlc2V0Wm9vbQAacm91bmRWaWRlb1JlY29yZEJhY2tncm91bmQAB3J1YmJlckMACXJ1YmJlck1heAALcnVi
+YmVyU2xvcGUAA3J1bgANc2V0QWNjZXNzaWJsZQARc2V0Q2FtZXJhRGlzdGFuY2UACXNldENvbmZpZwAUc2V0RGlzYWxsb3dJbnRlcmNlcHQADHNldEdsb3dD
+b2xvcgARc2V0T3ZlclNjcm9sbE1vZGUACXNldFBpdm90WAAJc2V0UGl2b3RZAAlzZXRSZXN1bHQADHNldFJvdGF0aW9uWAAJc2V0U2NhbGVYAAlzZXRTY2Fs
+ZVkAD3NldFRyYW5zbGF0aW9uWQAMc2lkZUNvbnRyb2xzAAZzaWdudW0AA3NpbgAEc2l6ZQALc3ByaW5nT21lZ2EACnNwcmluZ1pldGEABHNxcnQABXN0YXJ0
+AAtzdGFydFNwcmluZwAac3RhcnRlZFRyYWNraW5nU2xpZGluZ1ZpZXcABXN0YXRlAARzdG9wAA1zdG9wQW5pbWF0aW9uABBzdHJldGNoSW50ZW5zaXR5ABJz
+d2lwaW5nUmVmbGVjdEluaXQAD3N5bmNocm9uaXplZE1hcAAGdGhpcyQwAAp0aGlzT2JqZWN0AAl0b3VjaFNsb3AACnRyYWNrRmllbGQABnVuaG9vawAHdW5o
+b29rcwAMdXBkYXRlT2Zmc2V0AAx1cHRpbWVNaWxsaXMAB3ZhbCRybHYABXZhbHVlAAd2YWx1ZU9mAAZ2YWx1ZXMAD3ZlbG9jaXR5VHJhY2tlcgAEdmlldwAJ
+emV0YU9tZWdhAAJ6bwANem9vbUludGVuc2l0eQBofn5EOHsiYmFja2VuZCI6ImRleCIsImNvbXBpbGF0aW9uLW1vZGUiOiJyZWxlYXNlIiwiaGFzLWNoZWNr
+c3VtcyI6ZmFsc2UsIm1pbi1hcGkiOjI2LCJ2ZXJzaW9uIjoiOS4zLjE2In0AAhQB2AIamQIVAosBBACNAh4CGAHYAhwJFwAXSRcCF1EXhhdJFwIXRBcBAhgB
+2AIcBRdeFzgXUxdsFw0CGAHYAhwDF1wXQxcMAhcCiwEcAUQQgACOAhwBHgIUAdgCGqoCEwHYAhg/AhUCiwEECo0CFx4CGAHYAhwDF1wXahcMAhgB2AIcAxdT
+F08XDAIWAdgCHAEYPQAAAQKEAYCABJAohQEEqCgBBOQoAAEBAQmQIIcBgIAEsCmIAQTMKQABAQEKkCCJAYCABLwqigEE2CoAAQEBC5AgiwGAgASsK4wBBMgr
+AAABAY0BgIAEuCyOAQTQLAAAAQGPAYCABOwskAEEhC0AAAEBkQGAgASgLZIBBLgtCgAIAAwaAQkBCQEJAQkBCQEJARoBCQEJkwGIgATULgGBgASMLwGJgAjc
+LQEKpC8BCeQvAQmQMAGJgAj8MAGJgAj0MwABAQIWkCCbAYCABOQ1nAEBgDYBAZQ2AAEBAReQIJ4BgIAEsDafAQHMNgADAgAYAAEAAQCgAYKABMQ5AYCgBNw5
+Cx4ZChsaARkBGQEKCAoFCgQKAwoBCgEKBAofAgECAQIBEgECAQIBAgICAQIBAgECAgIBEgECAgIBAgQCAQIBEgICAQEBAgECAQIBAQECARIBAgECAQKiAcgg
+3FAByCCMOgHIINRNAcgg7E0ByCD0OQHIIIROAcggnE4BiIAE9FABgYAEjFIBAoRUAQLgWwEC4F0BAshgAQKkOgICpDwBAuw8AQKwPwECxEEBArROBAKMZQEC
+gE8DAqRrAQK4TwEC2E8BAphQsAEB8DoGAYRhAQGYQwEBkGQDAYhqAQGsagUB9G0BAaBuAQG0bwEB5G8KHnBmZqY/cM3MrD9wH4VYQTCcQXDsUTg/MIA/HnDX
+o2BBMIA/AnDNzAw/BAECAAAA+08AAAJQAAABAAAADFAAAAEAAAAlUAAAAQAAADZQAAABAAAAQ1AAAAIAAABTUAAAAlAAAAIAAABaUAAAAlAAAAIAAABaUAAA
+YVAAAAEAAABsUAAAAQAAAHlQAAABAAAAhlAAAKxSAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAEAAAAAAAAADAAAAMBSAAATAAAAyFIAAJYAAAC4UgAA2FIAAAAA
+AAABAAAAAAAAAJsAAADQUgAA5FIAAAAAAAABAAAAAAAAAJ4AAADQUgAA8FIAAAAAAAAAAAAAAAAAAAxTAAACAAAAAAAAAAAAAAAsAAAABFMAAC0AAAD8UgAA
+EAAAAAAAAAABAAAAAAAAAAEAAABhAQAAcAAAAAIAAABEAAAA9AUAAAMAAABDAAAABAcAAAQAAABEAAAAKAoAAAUAAADFAAAASAwAAAYAAAANAAAAcBIAAAEg
+AABBAAAAEBQAAAEQAAAcAAAAZDgAAAIgAABhAQAAXjkAAAQgAAAMAAAA+08AAAAgAAAMAAAAj1AAAAUgAAACAAAAf1IAAAMQAAALAAAArFIAAAYgAAAGAAAA
+FFMAAAAQAAABAAAArFMAAA=="""
+
+class OverscrollComponent(_ComponentBase):
+    def __init__(self, host):
+        super().__init__(host)
+        self.dex_class = None
+        self.dex_loader = None
+        self._last_valid = {}
+
+    def on_plugin_load(self):
+        self.dex_class = None
+        self.dex_loader = None
+        self._last_valid = {
+            "os_intensity": self._clean_number_str(self.get_setting("os_intensity", _OS_PRESETS[0]["os_intensity"]), _OS_PRESETS[0]["os_intensity"]),
+            "os_fling_intensity": self._clean_number_str(self.get_setting("os_fling_intensity", _OS_PRESETS[0]["os_fling_intensity"]), _OS_PRESETS[0]["os_fling_intensity"]),
+            "os_spring_speed": self._clean_number_str(self.get_setting("os_spring_speed", _OS_PRESETS[0]["os_spring_speed"]), _OS_PRESETS[0]["os_spring_speed"]),
+            "os_spring_bounce": self._clean_number_str(self.get_setting("os_spring_bounce", _OS_PRESETS[0]["os_spring_bounce"]), _OS_PRESETS[0]["os_spring_bounce"]),
+            "os_zoom_intensity": self._clean_number_str(self.get_setting("os_zoom_intensity", _OS_PRESETS[0]["os_zoom_intensity"]), _OS_PRESETS[0]["os_zoom_intensity"]),
+            "os_stretch_intensity": self._clean_number_str(self.get_setting("os_stretch_intensity", _OS_PRESETS[0]["os_stretch_intensity"]), _OS_PRESETS[0]["os_stretch_intensity"]),
+        }
+        try:
+            dex_bytes = base64.b64decode(_OS_DEX_B64)
+            buffer = ByteBuffer.wrap(dex_bytes)
+            parent_cl = ApplicationLoader.applicationContext.getClassLoader()
+            self.dex_loader = InMemoryDexClassLoader(buffer, parent_cl)
+            self.dex_class = self.dex_loader.loadClass("org.nlvxm.iosoverscroll.IOSOverScroll")
+
+            start_method = self.dex_class.getMethod("start")
+            start_method.invoke(None)
+
+            self._sync_to_dex()
+        except Exception as e:
+            self.log(f"Load error: {e}\n{traceback.format_exc()}")
+
+    def on_plugin_unload(self):
+        try:
+            if self.dex_class is not None:
+                stop_method = self.dex_class.getMethod("stop")
+                stop_method.invoke(None)
+        except Exception as e:
+            self.log(f"Unload error: {e}")
+        finally:
+            self.dex_class = None
+            self.dex_loader = None
+
+    def create_settings(self) -> List[Any]:
+        preset_idx = int(self.get_setting("os_preset", 0))
+        bounce_enabled = bool(self.get_setting("os_bounce_enabled", True))
+        zoom_enabled = bool(self.get_setting("os_zoom_enabled", True))
+        stretch_enabled = bool(self.get_setting("os_stretch_enabled", True))
+
+        items: List[Any] = [
+            Selector(
+                key="os_preset",
+                text=_os_tr("预设", "Preset"),
+                default=preset_idx,
+                items=_os_preset_names(),
+                icon="msg_media",
+                on_change=self._on_preset_change,
+            ),
+            Switch(
+                key="os_bounce_enabled",
+                text=_os_tr("回弹", "Bounce"),
+                default=bounce_enabled,
+                subtext=_os_tr("列表弹回原位", "List springs back"),
+                icon="msg_blur_linear",
+                on_change=self._on_bounce_toggle,
+            ),
+            Switch(
+                key="os_zoom_enabled",
+                text=_os_tr("元素缩放", "Zoom items"),
+                default=zoom_enabled,
+                subtext=_os_tr("元素向后退", "Items recede"),
+                icon="menu_intro",
+                on_change=self._on_zoom_toggle,
+            ),
+            Switch(
+                key="os_stretch_enabled",
+                text=_os_tr("元素拉伸", "Stretch items"),
+                default=stretch_enabled,
+                icon="pip_video_expand",
+                on_change=self._on_stretch_toggle,
+            ),
+            Divider(),
+            Input(
+                key="os_intensity",
+                text=_os_tr("整体拉伸", "Overscroll tension"),
+                default=str(self.get_setting("os_intensity", _OS_PRESETS[0]["os_intensity"])),
+                subtext=_os_tr("默认 1.35", "Default 1.35"),
+                icon="msg_edit",
+                on_change=self._on_intensity_change,
+            ),
+            Input(
+                key="os_fling_intensity",
+                text=_os_tr("甩动强度", "Fling strength"),
+                default=str(self.get_setting("os_fling_intensity", _OS_PRESETS[0]["os_fling_intensity"])),
+                subtext=_os_tr("默认 1.30", "Default 1.30"),
+                icon="msg_edit",
+                on_change=self._on_fling_change,
+            ),
+            Input(
+                key="os_spring_speed",
+                text=_os_tr("回弹速度", "Return speed"),
+                default=str(self.get_setting("os_spring_speed", _OS_PRESETS[0]["os_spring_speed"])),
+                subtext=_os_tr("默认 19.5", "Default 19.5"),
+                icon="msg_edit",
+                on_change=self._on_speed_change,
+            ),
+        ]
+
+        if bounce_enabled:
+            items.append(
+                Input(
+                    key="os_spring_bounce",
+                    text=_os_tr("弹性阻尼", "Spring damping"),
+                    default=str(self.get_setting("os_spring_bounce", _OS_PRESETS[0]["os_spring_bounce"])),
+                    subtext=_os_tr("越小越弹，默认 0.72", "Lower = springier, default 0.72"),
+                    icon="msg_edit",
+                    on_change=self._on_bounce_change,
+                )
+            )
+
+        if zoom_enabled:
+            items.append(
+                Input(
+                    key="os_zoom_intensity",
+                    text=_os_tr("缩放强度", "Zoom intensity"),
+                    default=str(self.get_setting("os_zoom_intensity", _OS_PRESETS[0]["os_zoom_intensity"])),
+                    subtext=_os_tr("默认 1.0", "Default 1.0"),
+                    icon="msg_edit",
+                    on_change=self._on_zoom_change,
+                )
+            )
+
+        if stretch_enabled:
+            items.append(
+                Input(
+                    key="os_stretch_intensity",
+                    text=_os_tr("元素拉伸强度", "Stretch intensity"),
+                    default=str(self.get_setting("os_stretch_intensity", _OS_PRESETS[0]["os_stretch_intensity"])),
+                    subtext=_os_tr("默认 1.0", "Default 1.0"),
+                    icon="msg_edit",
+                    on_change=self._on_stretch_change,
+                )
+            )
+
+        items.append(Divider())
+        items.append(
+            Text(
+                text=_os_tr("导出设置", "Export settings"),
+                icon="msg_unarchive",
+                on_click=self._on_export_click,
+            )
+        )
+        items.append(
+            Text(
+                text=_os_tr("导入设置", "Import settings"),
+                icon="msg_archive",
+                on_click=self._on_import_click,
+            )
+        )
+
+        return items
+
+    def _on_preset_change(self, new_index: int):
+        if 0 <= new_index < len(_OS_PRESETS):
+            p = _OS_PRESETS[new_index]
+            data = {
+                "os_preset": new_index,
+                "os_intensity": p["os_intensity"],
+                "os_fling_intensity": p["os_fling_intensity"],
+                "os_spring_speed": p["os_spring_speed"],
+                "os_spring_bounce": p["os_spring_bounce"],
+                "os_zoom_intensity": p["os_zoom_intensity"],
+                "os_stretch_intensity": p["os_stretch_intensity"],
+            }
+            self._last_valid.update({
+                "os_intensity": p["os_intensity"],
+                "os_fling_intensity": p["os_fling_intensity"],
+                "os_spring_speed": p["os_spring_speed"],
+                "os_spring_bounce": p["os_spring_bounce"],
+                "os_zoom_intensity": p["os_zoom_intensity"],
+                "os_stretch_intensity": p["os_stretch_intensity"],
+            })
+            try:
+                self.import_settings(data, reload_settings=True)
+            except Exception:
+                for k, v in data.items():
+                    self.set_setting(k, v)
+            try:
+                self.set_setting("os_preset", -1)
+                self.set_setting("os_preset", new_index, reload_settings=True)
+            except Exception:
+                self.set_setting("os_preset", new_index)
+            self._sync_to_dex()
+        elif new_index == len(_OS_PRESETS):
+            self.set_setting("os_preset", new_index)
+
+    def _on_intensity_change(self, new_val: str):
+        self._on_param_change("os_intensity", new_val)
+
+    def _on_fling_change(self, new_val: str):
+        self._on_param_change("os_fling_intensity", new_val)
+
+    def _on_speed_change(self, new_val: str):
+        self._on_param_change("os_spring_speed", new_val)
+
+    def _on_bounce_change(self, new_val: str):
+        self._on_param_change("os_spring_bounce", new_val)
+
+    def _on_zoom_change(self, new_val: str):
+        self._on_param_change("os_zoom_intensity", new_val)
+
+    def _on_stretch_change(self, new_val: str):
+        self._on_param_change("os_stretch_intensity", new_val)
+
+    def _on_param_change(self, key: str, new_val: str):
+        norm = self._normalize_number_str(new_val)
+        if norm is None:
+            fallback = self._last_valid.get(key, _OS_PRESETS[0].get(key, "1.0"))
+            self.set_setting(key, fallback, reload_settings=True)
+            try:
+                from ui.bulletin import BulletinHelper
+                BulletinHelper.show_error(_os_tr("请输入正数", "Enter a positive number"))
+            except Exception:
+                pass
+            return
+
+        self._last_valid[key] = norm
+        self.set_setting(key, norm)
+        matched_preset = self._find_matching_preset()
+        try:
+            self.set_setting("os_preset", -1)
+            self.set_setting("os_preset", matched_preset, reload_settings=True)
+        except Exception:
+            self.set_setting("os_preset", matched_preset)
+        self._sync_to_dex()
+
+    def _find_matching_preset_from_data(self, data: dict) -> int:
+        cur_intensity = self._clean_number_str(data.get("os_intensity", self.get_setting("os_intensity", "")), "")
+        cur_fling = self._clean_number_str(data.get("os_fling_intensity", self.get_setting("os_fling_intensity", "")), "")
+        cur_speed = self._clean_number_str(data.get("os_spring_speed", self.get_setting("os_spring_speed", "")), "")
+        cur_bounce = self._clean_number_str(data.get("os_spring_bounce", self.get_setting("os_spring_bounce", "")), "")
+        cur_zoom = self._clean_number_str(data.get("os_zoom_intensity", self.get_setting("os_zoom_intensity", "")), "")
+        cur_stretch = self._clean_number_str(data.get("os_stretch_intensity", self.get_setting("os_stretch_intensity", "")), "")
+
+        for idx, p in enumerate(_OS_PRESETS):
+            if (cur_intensity == p["os_intensity"] and
+                cur_fling == p["os_fling_intensity"] and
+                cur_speed == p["os_spring_speed"] and
+                cur_bounce == p["os_spring_bounce"] and
+                cur_zoom == p["os_zoom_intensity"] and
+                cur_stretch == p["os_stretch_intensity"]):
+                return idx
+        return len(_OS_PRESETS)
+
+    def _find_matching_preset(self) -> int:
+        return self._find_matching_preset_from_data({})
+
+    def _on_bounce_toggle(self, enabled: bool):
+        self.set_setting("os_bounce_enabled", enabled, reload_settings=True)
+        self._sync_to_dex()
+
+    def _on_zoom_toggle(self, enabled: bool):
+        self.set_setting("os_zoom_enabled", enabled, reload_settings=True)
+        self._sync_to_dex()
+
+    def _on_stretch_toggle(self, enabled: bool):
+        self.set_setting("os_stretch_enabled", enabled, reload_settings=True)
+        self._sync_to_dex()
+
+    def _sync_to_dex(self):
+        intensity = float(self._clean_number_str(self.get_setting("os_intensity", _OS_PRESETS[0]["os_intensity"]), _OS_PRESETS[0]["os_intensity"]))
+        fling = float(self._clean_number_str(self.get_setting("os_fling_intensity", _OS_PRESETS[0]["os_fling_intensity"]), _OS_PRESETS[0]["os_fling_intensity"]))
+        speed = float(self._clean_number_str(self.get_setting("os_spring_speed", _OS_PRESETS[0]["os_spring_speed"]), _OS_PRESETS[0]["os_spring_speed"]))
+        bounce_enabled = bool(self.get_setting("os_bounce_enabled", True))
+        if bounce_enabled:
+            bounce = float(self._clean_number_str(self.get_setting("os_spring_bounce", _OS_PRESETS[0]["os_spring_bounce"]), _OS_PRESETS[0]["os_spring_bounce"]))
+        else:
+            bounce = 1.0
+        zoom_enabled = bool(self.get_setting("os_zoom_enabled", True))
+        if zoom_enabled:
+            zoom = float(self._clean_number_str(self.get_setting("os_zoom_intensity", _OS_PRESETS[0]["os_zoom_intensity"]), _OS_PRESETS[0]["os_zoom_intensity"]))
+        else:
+            zoom = 0.0
+        stretch_enabled = bool(self.get_setting("os_stretch_enabled", True))
+        if stretch_enabled:
+            stretch = float(self._clean_number_str(self.get_setting("os_stretch_intensity", _OS_PRESETS[0]["os_stretch_intensity"]), _OS_PRESETS[0]["os_stretch_intensity"]))
+        else:
+            stretch = 0.0
+        self._apply_config(intensity, fling, speed, bounce, zoom, stretch)
+
+    def _apply_config(self, i: float, f: float, o: float, z: float, zm: float, str_val: float):
+        if self.dex_class is None:
+            return
+        try:
+            for m in self.dex_class.getMethods():
+                if m.getName() == "setConfig" and len(m.getParameterTypes()) == 6:
+                    m.invoke(None, float(i), float(f), float(o), float(z), float(zm), float(str_val))
+                    break
+        except Exception as e:
+            self.log(f"Config error: {e}")
+
+    def _normalize_number_str(self, val: Any) -> Optional[str]:
+        if val is None:
+            return None
+        s = str(val).replace(",", ".").strip()
+        if not s:
+            return None
+        if s.startswith("."):
+            s = "0" + s
+        elif s.startswith("+."):
+            s = "0" + s[1:]
+        if s.endswith("."):
+            s = s + "0"
+        try:
+            f = float(s)
+            if f <= 0.0 or f != f or f == float("inf"):
+                return None
+            clean = f"{f:.4f}".rstrip("0").rstrip(".")
+            if "." not in clean:
+                clean = clean + ".0"
+            return clean
+        except Exception:
+            return None
+
+    def _clean_number_str(self, val: Any, fallback: str) -> str:
+        norm = self._normalize_number_str(val)
+        return norm if norm is not None else fallback
+
+    def _on_export_click(self, view: Any = None):
+        data = {
+            "os_bounce_enabled": bool(self.get_setting("os_bounce_enabled", True)),
+            "os_zoom_enabled": bool(self.get_setting("os_zoom_enabled", True)),
+            "os_stretch_enabled": bool(self.get_setting("os_stretch_enabled", True)),
+            "os_intensity": self._clean_number_str(self.get_setting("os_intensity", _OS_PRESETS[0]["os_intensity"]), _OS_PRESETS[0]["os_intensity"]),
+            "os_fling_intensity": self._clean_number_str(self.get_setting("os_fling_intensity", _OS_PRESETS[0]["os_fling_intensity"]), _OS_PRESETS[0]["os_fling_intensity"]),
+            "os_spring_speed": self._clean_number_str(self.get_setting("os_spring_speed", _OS_PRESETS[0]["os_spring_speed"]), _OS_PRESETS[0]["os_spring_speed"]),
+            "os_spring_bounce": self._clean_number_str(self.get_setting("os_spring_bounce", _OS_PRESETS[0]["os_spring_bounce"]), _OS_PRESETS[0]["os_spring_bounce"]),
+            "os_zoom_intensity": self._clean_number_str(self.get_setting("os_zoom_intensity", _OS_PRESETS[0]["os_zoom_intensity"]), _OS_PRESETS[0]["os_zoom_intensity"]),
+            "os_stretch_intensity": self._clean_number_str(self.get_setting("os_stretch_intensity", _OS_PRESETS[0]["os_stretch_intensity"]), _OS_PRESETS[0]["os_stretch_intensity"]),
+        }
+        json_str = json.dumps(data, separators=(",", ":"))
+        try:
+            from android_utils import copy_to_clipboard
+            copy_to_clipboard(json_str)
+        except Exception:
+            try:
+                from org.telegram.messenger import AndroidUtilities
+                AndroidUtilities.addToClipboard(json_str)
+            except Exception:
+                pass
+        try:
+            from ui.bulletin import BulletinHelper
+            BulletinHelper.show_success(_os_tr("设置已复制到剪贴板", "Settings copied"))
+        except Exception:
+            pass
+
+    def _get_clipboard_text(self) -> str:
+        try:
+            from android.content import Context
+            cm = ApplicationLoader.applicationContext.getSystemService(Context.CLIPBOARD_SERVICE)
+            if cm and cm.hasPrimaryClip():
+                clip = cm.getPrimaryClip()
+                if clip and clip.getItemCount() > 0:
+                    item = clip.getItemAt(0)
+                    t = item.coerceToText(ApplicationLoader.applicationContext)
+                    return str(t).strip() if t else ""
+        except Exception:
+            pass
+        return ""
+
+    def _validate_import_json(self, raw_str: str) -> Optional[dict]:
+        if not raw_str or not isinstance(raw_str, str):
+            return None
+        raw_str = raw_str.strip()
+        if not (raw_str.startswith("{") and raw_str.endswith("}")):
+            return None
+        try:
+            parsed = json.loads(raw_str)
+            if not isinstance(parsed, dict):
+                return None
+        except Exception:
+            return None
+
+        result = {}
+        valid_keys = {"os_intensity", "os_fling_intensity", "os_spring_speed", "os_spring_bounce", "os_zoom_intensity", "os_stretch_intensity"}
+        bool_keys = {"os_bounce_enabled", "os_zoom_enabled", "os_stretch_enabled"}
+
+        # 兼容原版导出的无前缀键：intensity -> os_intensity 等
+        for _alias in list(parsed.keys()):
+            _prefixed = "os_" + _alias
+            if (not _alias.startswith("os_")
+                    and _prefixed in (valid_keys | bool_keys)
+                    and _prefixed not in parsed):
+                parsed[_prefixed] = parsed[_alias]
+
+        found_any = False
+        for k in valid_keys:
+            if k in parsed:
+                norm = self._normalize_number_str(parsed[k])
+                if norm is None:
+                    return None
+                result[k] = norm
+                found_any = True
+
+        for k in bool_keys:
+            if k in parsed:
+                result[k] = bool(parsed[k])
+                found_any = True
+
+        return result if found_any else None
+
+    def _on_import_click(self, view: Any = None):
+        text = self._get_clipboard_text()
+        if not text:
+            try:
+                from ui.bulletin import BulletinHelper
+                BulletinHelper.show_error(_os_tr("剪贴板为空", "Clipboard is empty"))
+            except Exception:
+                pass
+            return
+
+        validated = self._validate_import_json(text)
+        if validated is None:
+            try:
+                from ui.bulletin import BulletinHelper
+                BulletinHelper.show_error(_os_tr("错误：格式无效或包含负值", "Invalid format or negative value"))
+            except Exception:
+                pass
+            return
+
+        self._show_import_dialog(view, validated)
+
+    def _show_import_dialog(self, view: Any, data: dict):
+        context = None
+        if view:
+            try:
+                context = view.getContext()
+            except Exception:
+                pass
+        if not context:
+            try:
+                from client_utils import get_last_fragment
+                frag = get_last_fragment()
+                if frag:
+                    context = frag.getParentActivity()
+            except Exception:
+                pass
+        if not context:
+            context = ApplicationLoader.applicationContext
+
+        title = _os_tr("导入设置", "Import settings")
+        message = _os_tr("当前设置将被剪贴板中的参数覆盖。是否继续？", "Overwrite current settings with clipboard values?")
+
+        def on_confirm(dialog_or_builder):
+            try:
+                dialog_or_builder.dismiss()
+            except Exception:
+                pass
+            scheduled = False
+            try:
+                from android_utils import run_on_ui_thread
+                run_on_ui_thread(lambda: self._apply_imported_data(data), 100)
+                scheduled = True
+            except Exception:
+                pass
+            if not scheduled and view:
+                try:
+                    view.postDelayed(lambda: self._apply_imported_data(data), 100)
+                    scheduled = True
+                except Exception:
+                    pass
+            if not scheduled:
+                self._apply_imported_data(data)
+
+        try:
+            from ui.alert import AlertDialogBuilder
+            builder = AlertDialogBuilder(context)
+            builder.set_title(title)
+            builder.set_message(message)
+            builder.set_positive_button(_os_tr("导入", "Import"), lambda b, w: on_confirm(b))
+            builder.set_negative_button(_os_tr("取消", "Cancel"), lambda b, w: b.dismiss())
+            builder.show()
+            return
+        except Exception:
+            pass
+
+        try:
+            from org.telegram.ui.ActionBar import AlertDialog
+            builder = AlertDialog.Builder(context)
+            builder.setTitle(title)
+            builder.setMessage(message)
+            builder.setPositiveButton(_os_tr("导入", "Import"), lambda d, w: on_confirm(d))
+            builder.setNegativeButton(_os_tr("取消", "Cancel"), lambda d, w: d.dismiss())
+            builder.show()
+        except Exception:
+            self._apply_imported_data(data)
+
+    def _apply_imported_data(self, data: dict):
+        for k, v in data.items():
+            if k in self._last_valid:
+                self._last_valid[k] = str(v)
+
+        matched = self._find_matching_preset_from_data(data)
+        data["os_preset"] = matched
+
+        try:
+            self.import_settings(data, reload_settings=True)
+        except Exception:
+            for k, v in data.items():
+                self.set_setting(k, v)
+
+        try:
+            self.set_setting("os_preset", -1)
+            self.set_setting("os_preset", matched, reload_settings=True)
+        except Exception:
+            self.set_setting("os_preset", matched)
+
+        self._sync_to_dex()
+        try:
+            from ui.bulletin import BulletinHelper
+            BulletinHelper.show_success(_os_tr("设置导入成功", "Settings imported"))
+        except Exception:
+            pass
+
+
+# ================================================================
+# Component 5: 视频手势（小鱼 clean-room 自写，v1.1.0 新增）
+# 功能清单参考媒体大包的公开功能描述（双击暂停/快进退、长按加速、
+# 亮度/音量滑动、自动旋转），实现代码为本文件原创，未复制其源码。
+# 机制：PhotoViewer 是独立窗口，触摸不经 Activity.dispatchTouchEvent；
+# 故挂 View.dispatchTouchEvent 并只认 PhotoViewer 窗口根视图（及其子视图
+# 的首次按下用于定位根视图），提示浮层也挂同一根视图不被查看器盖住。
+# 边缘区与 Quick Back 进行中一律让路不拦截。
+# ================================================================
+_VG_SEEK_CHOICES = [5, 10, 15, 30]
+_VG_HOLD_CHOICES = [1.5, 2.0, 2.5, 3.0]
+_VG_EDGE_CHOICES = [16, 24, 32, 48]
+_VG_ACTION_DOWN = 0
+_VG_ACTION_UP = 1
+_VG_ACTION_MOVE = 2
+_VG_ACTION_CANCEL = 3
+_VG_ACTION_POINTER_DOWN = 5
+_VG_ACTION_POINTER_UP = 6
+
+
+def _vg_try_call(obj, names, *args):
+    """依次尝试候选方法名，返回 (是否成功, 结果)。"""
+    if obj is None:
+        return False, None
+    for name in names:
+        try:
+            fn = getattr(obj, name, None)
+            if callable(fn):
+                return True, fn(*args)
+        except Exception:
+            continue
+    return False, None
+
+
+def _vg_try_field(obj, names):
+    if obj is None:
+        return None
+    for name in names:
+        try:
+            value = get_private_field(obj, name)
+            if value is not None:
+                return value
+        except Exception:
+            pass
+        try:
+            value = getattr(obj, name, None)
+            if value is not None and not callable(value):
+                return value
+        except Exception:
+            pass
+    return None
+
+
+class _VgTouchHook(MethodHook):
+    """挂在 View.dispatchTouchEvent：组件内只处理 PhotoViewer 窗口根视图。"""
+    def __init__(self, comp):
+        self.comp = comp
+
+    def before_hooked_method(self, param):
+        try:
+            if param.args and self.comp.handle_view_touch(param.thisObject, param.args[0]):
+                try:
+                    param.setResult(True)
+                except Exception:
+                    pass
+        except Exception:
+            self.comp._log_once("touch", traceback.format_exc())
+
+
+class _VgViewerHook(MethodHook):
+    """PhotoViewer 打开类方法后登记其窗口根视图（触摸定位的快捷路径）。"""
+    def __init__(self, comp):
+        self.comp = comp
+
+    def after_hooked_method(self, param):
+        try:
+            self.comp._register_viewer(param.thisObject)
+        except Exception:
+            self.comp._log_once("viewer_hook", traceback.format_exc())
+
+
+class VideoGestureComponent(_ComponentBase):
+    """视频查看器手势：双击、长按加速、亮度/音量滑动、自动旋转。"""
+
+    def __init__(self, host):
+        super().__init__(host)
+        self._active = False
+        self._hooked = False
+        self._logged = set()
+        self._pv_class = None
+        self._mode = None          # None/maybe/hold/adjust/consumed/ignore
+        self._down_x = self._down_y = 0.0
+        self._down_t = 0.0
+        self._activity = None
+        self._player = None
+        self._width = self._height = 0.0
+        self._density = 2.0
+        self._last_tap = None      # (x, y, monotonic)
+        self._hold_token = 0
+        self._prev_speed = None
+        self._adjust_kind = None   # brightness/volume
+        self._adjust_start = 0.0
+        self._session = False      # 正在视频查看会话中（用于退出恢复）
+        self._orig_brightness = None
+        self._orig_volume = None
+        self._forced_orientation = False
+        self._sensor_manager = None
+        self._sensor_listener = None
+        self._last_sensor_check = 0.0
+        self._hud_view = None
+        self._hud_token = 0
+        self._hud_parent = None
+        self._viewer = None
+        self._viewer_root = None
+        self._down_event_key = None
+        self._last_tick_bucket = None
+        self._last_tick_t = 0.0
+        self._pinch_dist = 0.0
+        self._pinch_scale0 = 1.0
+        self._pinch_mid = (0.0, 0.0)
+        self._pinch_trans0 = (0.0, 0.0)
+        self._zoom_scale = 1.0
+        self._zoom_target = None
+        self._fullscreen = False
+        self._fs_triggered = False
+        self._orig_system_ui = None
+
+    # ---------------- 基础 ----------------
+    def _log_once(self, tag, msg):
+        if tag in self._logged:
+            return
+        self._logged.add(tag)
+        try:
+            self.log("[视频手势] %s: %s" % (tag, msg))
+        except Exception:
+            pass
+
+    def _bool(self, key, default=True):
+        try:
+            return bool(self.get_setting(key, default))
+        except Exception:
+            return default
+
+    def _choice(self, key, choices, default_idx):
+        try:
+            idx = int(self.get_setting(key, default_idx))
+        except Exception:
+            idx = default_idx
+        idx = max(0, min(len(choices) - 1, idx))
+        return choices[idx]
+
+    def on_plugin_load(self):
+        self._active = True
+        if not self._hooked:
+            try:
+                view_cls = find_class("android.view.View")
+                self.hook_all_methods(view_cls, "dispatchTouchEvent",
+                                      _VgTouchHook(self))
+                self._hooked = True
+            except Exception:
+                self._log_once("hook", traceback.format_exc())
+            # 查看器打开时先登记窗口根视图；方法名不存在就跳过，
+            # 首次按下时还会从查看器字段再定位一次（双保险）。
+            try:
+                pv_cls = find_class("org.telegram.ui.PhotoViewer")
+                self._pv_class = pv_cls
+                for name in ("openPhoto", "openPhotoForSelect", "showPhoto",
+                             "openPhotoWithLivePhoto", "onShow"):
+                    try:
+                        self.hook_all_methods(pv_cls, name, _VgViewerHook(self))
+                    except Exception:
+                        pass
+            except Exception:
+                self._log_once("pv_hook", traceback.format_exc())
+        self._start_sensor()
+        try:
+            self.log("[视频手势] loaded (hooked=%s)" % self._hooked)
+        except Exception:
+            pass
+
+    def on_plugin_unload(self):
+        self._active = False
+        self._restore_speed()
+        self._reset_zoom()
+        if self._fullscreen:
+            self._set_fullscreen(self._activity, False)
+        self._end_session(restore=True)
+        self._stop_sensor()
+        self._hide_hud()
+        self._mode = None
+        try:
+            self.log("[视频手势] unloaded")
+        except Exception:
+            pass
+
+    # ---------------- 查看器/播放器探测（反射候选名） ----------------
+    def _viewer_state(self):
+        """返回 (viewer, player)；不在视频查看状态时返回 (None, None)。"""
+        try:
+            if self._pv_class is None:
+                self._pv_class = find_class("org.telegram.ui.PhotoViewer")
+            if self._pv_class is None:
+                return None, None
+            ok, viewer = _vg_try_call(self._pv_class, ("getInstance",))
+            if not ok or viewer is None:
+                return None, None
+            ok, visible = _vg_try_call(viewer, ("isVisible",))
+            if ok and not bool(visible):
+                return None, None
+            if not ok:
+                flag = _vg_try_field(viewer, ("isVisible",))
+                if flag is not None and not bool(flag):
+                    return None, None
+            player = _vg_try_field(viewer, ("videoPlayer", "player"))
+            if player is None:
+                ok, player = _vg_try_call(viewer, ("getVideoPlayer",))
+                if not ok:
+                    player = None
+            if player is None:
+                return None, None
+            is_video = _vg_try_field(viewer, ("isCurrentVideo", "currentIsVideo"))
+            if is_video is not None and not bool(is_video):
+                return None, None
+            return viewer, player
+        except Exception:
+            self._log_once("viewer", traceback.format_exc())
+            return None, None
+
+    @staticmethod
+    def _same(a, b):
+        if a is None or b is None:
+            return False
+        if a is b:
+            return True
+        try:
+            return bool(a.equals(b))
+        except Exception:
+            try:
+                return bool(a == b)
+            except Exception:
+                return False
+
+    def _is_view(self, obj):
+        try:
+            return obj is not None and callable(getattr(obj, "getWidth", None)) \
+                and callable(getattr(obj, "dispatchTouchEvent", None))
+        except Exception:
+            return False
+
+    def _find_viewer_root(self, viewer):
+        """从查看器字段/方法里找其窗口根视图（面积最大的候选 ViewGroup）。"""
+        candidates = []
+        for name in ("windowView", "containerView", "parentView", "rootView",
+                     "windowLayout", "contentView", "view"):
+            value = _vg_try_field(viewer, (name,))
+            if self._is_view(value):
+                candidates.append(value)
+        for name in ("getWindowView", "getContainerView", "getRootView"):
+            ok, value = _vg_try_call(viewer, (name,))
+            if ok and self._is_view(value):
+                candidates.append(value)
+        best, best_area = None, -1
+        for view in candidates:
+            try:
+                area = int(view.getWidth()) * int(view.getHeight())
+            except Exception:
+                area = 0
+            if area > best_area:
+                best, best_area = view, area
+        return best
+
+    def _activity_for(self, viewer, root):
+        activity = _vg_try_field(viewer, ("parentActivity", "activity",
+                                          "currentActivity"))
+        if activity is not None and callable(getattr(activity, "getWindow", None)):
+            return activity
+        try:
+            context = root.getContext() if root is not None else None
+            for _ in range(6):
+                if context is None:
+                    break
+                if callable(getattr(context, "getWindow", None)):
+                    return context
+                context = context.getBaseContext()
+        except Exception:
+            pass
+        return self._activity
+
+    def _register_viewer(self, viewer):
+        root = self._find_viewer_root(viewer)
+        if root is not None:
+            self._viewer = viewer
+            self._viewer_root = root
+            activity = self._activity_for(viewer, root)
+            if activity is not None:
+                self._activity = activity
+        return root
+
+    def _is_descendant(self, view, root):
+        node = view
+        for _ in range(40):
+            if node is None:
+                return False
+            if self._same(node, root):
+                return True
+            try:
+                node = node.getParent()
+            except Exception:
+                return False
+        return False
+
+    def handle_view_touch(self, view, event):
+        """View.dispatchTouchEvent 入口：只认 PhotoViewer 窗口根视图。
+
+        根视图先收到整段手势；子视图的重复派发一律放行，避免状态机跑两遍。
+        根视图未知时，仅在首次按下时定位一次（不给普通界面加负担）。
+        """
+        if not self._active or event is None or view is None:
+            return False
+        try:
+            action = int(event.getActionMasked())
+        except Exception:
+            return False
+        root = self._viewer_root
+        if root is not None and self._same(view, root):
+            if action == _VG_ACTION_DOWN:
+                viewer, player = self._viewer_state()
+                if viewer is None or player is None:
+                    return False
+                self._register_viewer(viewer)
+                root = self._viewer_root or root
+            activity = self._activity_for(self._viewer, root)
+            return self.handle_touch(activity, event, root)
+        if action != _VG_ACTION_DOWN:
+            return False
+        # 同一次按下已在根视图处理过：子视图派发放行
+        try:
+            key = (int(event.getDownTime()), int(event.getPointerId(0)))
+        except Exception:
+            key = None
+        if key is not None and key == self._down_event_key:
+            return False
+        viewer, player = self._viewer_state()
+        if viewer is None or player is None:
+            return False
+        root = self._register_viewer(viewer)
+        if root is None or not self._is_descendant(view, root):
+            return False
+        # 按下先落在子视图（根视图钩子未命中时）：以根视图坐标系处理。
+        # 事件坐标是子视图相对坐标时与根视图有偏移，这里用原始坐标
+        # （getRawX/Y）减根视图屏幕位置换算，失败则退回事件坐标。
+        activity = self._activity_for(viewer, root)
+        return self.handle_touch(activity, event, root, from_child=True)
+
+    def _player_playing(self, player):
+        ok, value = _vg_try_call(player, ("isPlaying",))
+        return bool(value) if ok else None
+
+    def _player_position(self, player):
+        ok, value = _vg_try_call(player, ("getCurrentPosition", "getPosition"))
+        try:
+            return int(value) if ok and value is not None else None
+        except Exception:
+            return None
+
+    def _player_duration(self, player):
+        ok, value = _vg_try_call(player, ("getDuration",))
+        try:
+            return int(value) if ok and value is not None else None
+        except Exception:
+            return None
+
+    def _player_seek(self, player, position_ms):
+        for args in ((jlong(position_ms),), (position_ms,)):
+            ok, _ = _vg_try_call(player, ("seekTo",), *args)
+            if ok:
+                return True
+        return False
+
+    def _player_speed(self, player):
+        ok, value = _vg_try_call(player, ("getPlaybackSpeed", "getSpeed"))
+        if ok and value is not None:
+            try:
+                return float(value)
+            except Exception:
+                pass
+        value = _vg_try_field(player, ("playbackSpeed", "speed"))
+        try:
+            return float(value) if value is not None else 1.0
+        except Exception:
+            return 1.0
+
+    def _player_set_speed(self, player, speed):
+        for args in ((jfloat(speed),), (float(speed),)):
+            ok, _ = _vg_try_call(player, ("setPlaybackSpeed", "setSpeed"), *args)
+            if ok:
+                return True
+        return False
+
+    # ---------------- 震动刻度（clean-room 自写） ----------------
+    def _tick(self, force=False):
+        if not self._bool("vg_haptic_ticks", True):
+            return
+        now = time.monotonic()
+        if not force and now - self._last_tick_t < 0.04:
+            return
+        self._last_tick_t = now
+        try:
+            root = self._viewer_root
+            if root is not None:
+                root.performHapticFeedback(jint(4))  # CLOCK_TICK 刻度感
+                return
+        except Exception:
+            pass
+        try:
+            context = ApplicationLoader.applicationContext
+            vibrator = context.getSystemService("vibrator")
+            if vibrator is None:
+                return
+            if int(Build.VERSION.SDK_INT) >= 26:
+                vibrator.vibrate(VibrationEffect.createOneShot(jlong(12), jint(80)))
+            else:
+                vibrator.vibrate(jlong(12))
+        except Exception:
+            self._log_once("haptic", traceback.format_exc())
+
+    def _tick_bucket(self, bucket):
+        if bucket != self._last_tick_bucket:
+            self._last_tick_bucket = bucket
+            self._tick()
+
+    def _hold_speed_value(self):
+        """长按倍速：预设档或自定义（0.25–4.0，填错退回 2.0）。"""
+        try:
+            idx = int(self.get_setting("vg_hold_speed", 1))
+        except Exception:
+            idx = 1
+        if 0 <= idx < len(_VG_HOLD_CHOICES):
+            return _VG_HOLD_CHOICES[idx]
+        try:
+            value = float(str(self.get_setting("vg_hold_speed_custom", "2.0"))
+                          .strip().replace(",", ".").rstrip("xX倍"))
+        except Exception:
+            value = 2.0
+        return max(0.25, min(4.0, value))
+
+    # ---------------- 双指缩放（clean-room 自写，默认关） ----------------
+    def _find_zoom_target(self, viewer, player):
+        for obj, names in (
+                (viewer, ("videoTextureView", "textureView", "videoView",
+                          "currentVideoView", "videoPlayerView", "playerView",
+                          "surfaceView")),
+                (player, ("textureView", "videoView", "view", "surfaceView"))):
+            for name in names:
+                value = _vg_try_field(obj, (name,))
+                if self._is_view(value) and not self._same(value, self._viewer_root):
+                    return value
+            for name in ("getTextureView", "getVideoView", "getView"):
+                ok, value = _vg_try_call(obj, (name,))
+                if ok and self._is_view(value) and not self._same(value, self._viewer_root):
+                    return value
+        return None
+
+    def _apply_zoom(self, scale, tx, ty):
+        target = self._zoom_target
+        if target is None:
+            return False
+        try:
+            target.setScaleX(jfloat(scale))
+            target.setScaleY(jfloat(scale))
+            target.setTranslationX(jfloat(tx))
+            target.setTranslationY(jfloat(ty))
+            self._zoom_scale = scale
+            return True
+        except Exception:
+            self._log_once("zoom", traceback.format_exc())
+            return False
+
+    def _reset_zoom(self):
+        if self._zoom_target is not None and self._zoom_scale != 1.0:
+            self._apply_zoom(1.0, 0.0, 0.0)
+        self._zoom_scale = 1.0
+        self._zoom_target = None
+
+    # ---------------- 中央竖滑全屏（clean-room 自写，默认关） ----------------
+    def _set_fullscreen(self, activity, on):
+        flags = 0x1106  # 布局稳定|隐藏导航栏|全屏|沉浸粘性
+        try:
+            root = self._viewer_root
+            if root is not None:
+                if on and self._orig_system_ui is None:
+                    self._orig_system_ui = int(root.getSystemUiVisibility())
+                root.setSystemUiVisibility(jint(flags if on else (self._orig_system_ui or 0)))
+        except Exception:
+            pass
+        try:
+            if activity is not None:
+                decor = activity.getWindow().getDecorView()
+                decor.setSystemUiVisibility(jint(flags if on else 0))
+                if on:
+                    _, player = self._viewer_state()
+                    wanted = 6 if (player is not None and self._video_is_wide(player)) else 4
+                    activity.setRequestedOrientation(jint(wanted))
+                    self._forced_orientation = True
+                else:
+                    activity.setRequestedOrientation(jint(-1))
+                    self._forced_orientation = False
+        except Exception:
+            self._log_once("fullscreen", traceback.format_exc())
+        self._fullscreen = bool(on)
+        if not on:
+            self._orig_system_ui = None
+
+    # ---------------- HUD ----------------
+    def _show_hud(self, activity, text):
+        if not self._bool("vg_hud", True):
+            return
+        try:
+            from android.widget import TextView
+            # 挂 PhotoViewer 窗口根视图（与视频同一窗口），不挂 Activity，
+            # 否则会被查看器窗口整层盖住；每次显示都提到最前。
+            parent = self._viewer_root
+            if parent is None and activity is not None:
+                parent = activity.getWindow().getDecorView()
+            if parent is None:
+                return
+            context = activity
+            if context is None:
+                try:
+                    context = parent.getContext()
+                except Exception:
+                    context = ApplicationLoader.applicationContext
+            density = self._density or 2.0
+            if self._hud_view is None:
+                view = TextView(context)
+                view.setTextColor(jint(-1))
+                view.setTextSize(jfloat(16.0))
+                view.setPadding(int(14 * density), int(8 * density),
+                                int(14 * density), int(8 * density))
+                try:
+                    view.setBackgroundColor(jint(0xAA000000 - 0x100000000))
+                except Exception:
+                    pass
+                self._hud_view = view
+                self._hud_parent = None
+            if not self._same(self._hud_parent, parent):
+                try:
+                    old = self._hud_view.getParent()
+                    if old is not None:
+                        old.removeView(self._hud_view)
+                except Exception:
+                    pass
+                try:
+                    params_cls = jclass("android.widget.FrameLayout$LayoutParams")
+                    params = params_cls(jint(-2), jint(-2))
+                    params.gravity = jint(49)  # 上|水平居中
+                    params.topMargin = jint(int(72 * density))
+                    parent.addView(self._hud_view, params)
+                except Exception:
+                    parent.addView(self._hud_view)
+                self._hud_parent = parent
+            self._hud_view.setText(str(text))
+            self._hud_view.setVisibility(jint(0))
+            try:
+                self._hud_view.setElevation(jfloat(100.0 * density))
+            except Exception:
+                pass
+            try:
+                self._hud_view.bringToFront()
+                parent.requestLayout()
+                parent.invalidate()
+            except Exception:
+                pass
+            self._hud_token += 1
+            token = self._hud_token
+            run_on_ui_thread(lambda: self._hide_hud(token), 900)
+        except Exception:
+            self._log_once("hud", traceback.format_exc())
+
+    def _hide_hud(self, token=None):
+        if token is not None and token != self._hud_token:
+            return
+        try:
+            if self._hud_view is not None:
+                self._hud_view.setVisibility(jint(8))  # 隐藏
+        except Exception:
+            pass
+
+    # ---------------- 亮度/音量 ----------------
+    def _audio_manager(self, activity):
+        try:
+            return activity.getSystemService("audio")
+        except Exception:
+            return None
+
+    def _root_layout_params(self):
+        try:
+            root = self._viewer_root
+            return root.getLayoutParams() if root is not None else None
+        except Exception:
+            return None
+
+    def _get_brightness(self, activity):
+        try:
+            params = self._root_layout_params()
+            if params is not None:
+                value = float(params.screenBrightness)
+                if value >= 0:
+                    return value
+        except Exception:
+            pass
+        try:
+            value = float(activity.getWindow().getAttributes().screenBrightness)
+            return value if value >= 0 else 0.5
+        except Exception:
+            return 0.5
+
+    def _set_brightness(self, activity, value):
+        value = max(0.01, min(1.0, float(value)))
+        # 查看器是独立窗口：先改其窗口参数亮度并刷新布局，才真正生效
+        try:
+            root = self._viewer_root
+            params = self._root_layout_params()
+            if root is not None and params is not None:
+                params.screenBrightness = jfloat(value)
+                context = root.getContext()
+                manager = context.getSystemService("window")
+                manager.updateViewLayout(root, params)
+                return value
+        except Exception:
+            self._log_once("brightness_root", traceback.format_exc())
+        try:
+            window = activity.getWindow()
+            attrs = window.getAttributes()
+            attrs.screenBrightness = jfloat(value)
+            window.setAttributes(attrs)
+            return value
+        except Exception:
+            self._log_once("brightness", traceback.format_exc())
+            return None
+
+    def _get_volume(self, activity):
+        audio = self._audio_manager(activity)
+        if audio is None:
+            return 0, 15
+        try:
+            return int(audio.getStreamVolume(jint(3))), int(audio.getStreamMaxVolume(jint(3)))
+        except Exception:
+            return 0, 15
+
+    def _set_volume(self, activity, value):
+        audio = self._audio_manager(activity)
+        if audio is None:
+            return None
+        try:
+            _, maximum = self._get_volume(activity)
+            volume = max(0, min(maximum, int(round(value))))
+            audio.setStreamVolume(jint(3), jint(volume), jint(0))
+            return volume, maximum
+        except Exception:
+            self._log_once("volume", traceback.format_exc())
+            return None
+
+    # ---------------- 会话/退出恢复/自动旋转 ----------------
+    def _begin_session(self, activity):
+        if not self._session:
+            self._session = True
+            self._orig_brightness = None
+            self._orig_volume = None
+        self._apply_orientation(activity)
+
+    def _end_session(self, restore=True):
+        activity = self._activity
+        self._reset_zoom()
+        if self._fullscreen:
+            self._set_fullscreen(activity, False)
+        if restore and self._bool("vg_restore_adjustments", True) and activity is not None:
+            if self._orig_brightness is not None:
+                self._set_brightness(activity, self._orig_brightness)
+            if self._orig_volume is not None:
+                self._set_volume(activity, self._orig_volume)
+        if self._forced_orientation and activity is not None:
+            try:
+                activity.setRequestedOrientation(jint(-1))  # UNSPECIFIED
+            except Exception:
+                pass
+        self._forced_orientation = False
+        self._session = False
+        self._orig_brightness = None
+        self._orig_volume = None
+
+    def _video_is_wide(self, player):
+        width = height = None
+        ok, value = _vg_try_call(player, ("getVideoWidth", "getWidth"))
+        if ok:
+            width = value
+        ok, value = _vg_try_call(player, ("getVideoHeight", "getHeight"))
+        if ok:
+            height = value
+        try:
+            if width and height:
+                return int(width) > int(height)
+        except Exception:
+            pass
+        return True  # 探测不到尺寸时按宽视频处理，真机再验
+
+    def _apply_orientation(self, activity):
+        if activity is None:
+            return
+        try:
+            mode = int(self.get_setting("vg_auto_rotate", 2))
+        except Exception:
+            mode = 2
+        if mode <= 0:
+            return
+        _, player = self._viewer_state()
+        if player is None:
+            return
+        # 4=SENSOR（跟随设备）, 6=SENSOR_LANDSCAPE（宽视频横屏跟随左右）
+        wanted = 4 if mode == 1 else (6 if self._video_is_wide(player) else 4)
+        try:
+            activity.setRequestedOrientation(jint(wanted))
+            self._forced_orientation = True
+        except Exception:
+            self._log_once("orientation", traceback.format_exc())
+
+    def _start_sensor(self):
+        if self._sensor_listener is not None:
+            return
+        try:
+            context = ApplicationLoader.applicationContext
+            manager = context.getSystemService("sensor")
+            sensor = manager.getDefaultSensor(jint(1))  # ACCELEROMETER
+            if manager is None or sensor is None:
+                return
+            comp = self
+
+            class _Listener(dynamic_proxy(jclass("android.hardware.SensorEventListener"))):
+                def onSensorChanged(self, event):
+                    comp._on_sensor()
+
+                def onAccuracyChanged(self, sensor, accuracy):
+                    pass
+
+            listener = _Listener()
+            manager.registerListener(listener, sensor, jint(3))  # NORMAL
+            self._sensor_manager = manager
+            self._sensor_listener = listener
+        except Exception:
+            self._log_once("sensor", traceback.format_exc())
+
+    def _stop_sensor(self):
+        try:
+            if self._sensor_manager is not None and self._sensor_listener is not None:
+                self._sensor_manager.unregisterListener(self._sensor_listener)
+        except Exception:
+            pass
+        self._sensor_manager = None
+        self._sensor_listener = None
+
+    def _on_sensor(self):
+        if not self._active:
+            return
+        now = time.monotonic()
+        if now - self._last_sensor_check < 1.0:
+            return
+        self._last_sensor_check = now
+        try:
+            viewer, _ = self._viewer_state()
+            if viewer is None:
+                if self._session:
+                    self._end_session(restore=True)
+            elif self._activity is not None:
+                self._apply_orientation(self._activity)
+        except Exception:
+            self._log_once("sensor_check", traceback.format_exc())
+
+    # ---------------- 长按加速 ----------------
+    def _restore_speed(self):
+        if self._prev_speed is not None and self._player is not None:
+            self._player_set_speed(self._player, self._prev_speed)
+        self._prev_speed = None
+
+    def _schedule_hold(self, token):
+        def check():
+            if token != self._hold_token or self._mode != "maybe" or not self._active:
+                return
+            if not self._bool("vg_hold_enabled", True):
+                return
+            viewer, player = self._viewer_state()
+            if viewer is None or player is None:
+                return
+            speed = self._hold_speed_value()
+            self._prev_speed = self._player_speed(player)
+            self._player = player
+            if self._player_set_speed(player, speed):
+                self._mode = "hold"
+                self._tick(force=True)
+                self._show_hud(self._activity, "%g倍速" % speed)
+            else:
+                self._prev_speed = None
+                self._log_once("hold_speed", "setPlaybackSpeed/setSpeed 均不可用")
+        try:
+            run_on_ui_thread(check, 450)
+        except Exception:
+            self._log_once("hold_timer", traceback.format_exc())
+
+    # ---------------- 双击动作 ----------------
+    def _double_tap_action(self, activity, player, x):
+        width = self._width or 1.0
+        zone = x / width
+        if zone < 1.0 / 3.0 or zone > 2.0 / 3.0:
+            seconds = self._choice("vg_seek_seconds", _VG_SEEK_CHOICES, 1)
+            delta = -seconds * 1000 if zone < 1.0 / 3.0 else seconds * 1000
+            position = self._player_position(player)
+            if position is None:
+                self._log_once("seek", "getCurrentPosition 不可用")
+                return
+            target = max(0, position + delta)
+            duration = self._player_duration(player)
+            if duration and duration > 0:
+                target = min(target, duration)
+            if self._player_seek(player, target):
+                self._tick(force=True)
+                self._show_hud(activity, ("快进" if delta > 0 else "快退")
+                               + "%d秒" % seconds)
+            else:
+                self._log_once("seek", "seekTo 不可用")
+            return
+        if not self._bool("vg_center_pause", True):
+            return
+        playing = self._player_playing(player)
+        if playing is None:
+            self._log_once("pause", "isPlaying 不可用")
+            return
+        ok, _ = _vg_try_call(player, ("pause",) if playing else ("play", "start"))
+        if ok:
+            self._tick(force=True)
+            self._show_hud(activity, "暂停" if playing else "播放")
+        else:
+            self._log_once("pause", "play/pause 不可用")
+
+    # ---------------- 触摸状态机 ----------------
+    def _quick_back_busy(self):
+        try:
+            return (globals().get("_QB_BACK_START_TS") is not None
+                    or globals().get("_QB_SWIPE_START_TS") is not None)
+        except Exception:
+            return False
+
+    def handle_touch(self, activity, event, root=None, from_child=False):
+        """返回 True 表示拦截该事件（不交给原生处理）。坐标以查看器根视图为准。"""
+        if not self._active or event is None:
+            return False
+        try:
+            action = int(event.getActionMasked())
+            pointers = int(event.getPointerCount())
+        except Exception:
+            return False
+
+        if action == _VG_ACTION_DOWN:
+            try:
+                self._down_event_key = (int(event.getDownTime()),
+                                        int(event.getPointerId(0)))
+            except Exception:
+                self._down_event_key = None
+            self._hold_token += 1
+            self._mode = None
+            self._last_tick_bucket = None
+            self._fs_triggered = False
+            viewer, player = self._viewer_state()
+            if viewer is None or player is None:
+                if self._session:
+                    self._end_session(restore=True)
+                return False
+            try:
+                x, y = float(event.getX()), float(event.getY())
+                if from_child and root is not None:
+                    # 子视图坐标换算到根视图：原始坐标减根视图屏幕位置
+                    try:
+                        from java import jarray as _ja
+                        loc = _ja(jint)([0, 0])
+                        root.getLocationOnScreen(loc)
+                        x = float(event.getRawX()) - float(loc[0])
+                        y = float(event.getRawY()) - float(loc[1])
+                    except Exception:
+                        pass
+                surface = root if root is not None else activity.getWindow().getDecorView()
+                self._width = float(surface.getWidth())
+                self._height = float(surface.getHeight())
+                res = activity.getResources() if activity is not None else surface.getResources()
+                self._density = float(res.getDisplayMetrics().density)
+            except Exception:
+                return False
+            if root is not None:
+                self._viewer_root = root
+                self._viewer = viewer
+            self._activity = activity
+            self._player = player
+            self._begin_session(activity)
+            # 边缘让路：Quick Back / 系统返回手势优先，整段手势不拦截
+            edge = self._choice("vg_edge_dp", _VG_EDGE_CHOICES, 1) * self._density
+            if x <= edge or x >= self._width - edge or self._quick_back_busy():
+                self._mode = "ignore"
+                self._last_tap = None
+                return False
+            # 底部控件区不抢（进度条/按钮）
+            if y >= self._height * 0.88:
+                self._mode = "ignore"
+                return False
+            now = time.monotonic()
+            if (self._bool("vg_double_tap", True) and self._last_tap is not None
+                    and now - self._last_tap[2] <= 0.32
+                    and abs(x - self._last_tap[0]) <= 80 * self._density
+                    and abs(y - self._last_tap[1]) <= 80 * self._density):
+                self._last_tap = None
+                self._mode = "consumed"
+                self._down_x, self._down_y, self._down_t = x, y, now
+                self._double_tap_action(activity, player, x)
+                return True
+            self._mode = "maybe"
+            self._down_x, self._down_y, self._down_t = x, y, now
+            self._schedule_hold(self._hold_token)
+            return False
+
+        if self._mode == "pinch":
+            if action == _VG_ACTION_MOVE and pointers >= 2:
+                try:
+                    x0, y0 = float(event.getX(0)), float(event.getY(0))
+                    x1, y1 = float(event.getX(1)), float(event.getY(1))
+                except Exception:
+                    return True
+                dist = ((x1 - x0) ** 2 + (y1 - y0) ** 2) ** 0.5
+                mid = ((x0 + x1) / 2.0, (y0 + y1) / 2.0)
+                if self._pinch_dist > 0:
+                    scale = max(1.0, min(4.0, self._pinch_scale0 * dist / self._pinch_dist))
+                    if scale <= 1.01:
+                        tx = ty = 0.0
+                    else:
+                        lim_x = self._width * (scale - 1.0) / 2.0
+                        lim_y = self._height * (scale - 1.0) / 2.0
+                        tx = max(-lim_x, min(lim_x, self._pinch_trans0[0] + mid[0] - self._pinch_mid[0]))
+                        ty = max(-lim_y, min(lim_y, self._pinch_trans0[1] + mid[1] - self._pinch_mid[1]))
+                    if self._apply_zoom(scale, tx, ty):
+                        self._tick_bucket(int(scale))
+                        self._show_hud(activity, "缩放 %.1f倍" % scale)
+                return True
+            if action in (_VG_ACTION_POINTER_UP, _VG_ACTION_UP, _VG_ACTION_CANCEL):
+                self._mode = None if action != _VG_ACTION_POINTER_UP else "ignore"
+                self._hide_hud()
+                return True
+            return True
+        if pointers > 1 or action == _VG_ACTION_POINTER_DOWN:
+            if self._mode == "hold":
+                self._restore_speed()
+            self._hold_token += 1
+            if (self._bool("vg_pinch_zoom", False) and pointers >= 2
+                    and not self._quick_back_busy()):
+                viewer, player = self._viewer_state()
+                target = self._find_zoom_target(viewer, player) if viewer else None
+                if target is not None:
+                    try:
+                        x0, y0 = float(event.getX(0)), float(event.getY(0))
+                        x1, y1 = float(event.getX(1)), float(event.getY(1))
+                        self._zoom_target = target
+                        self._pinch_dist = max(1.0, ((x1 - x0) ** 2 + (y1 - y0) ** 2) ** 0.5)
+                        self._pinch_scale0 = self._zoom_scale or 1.0
+                        self._pinch_mid = ((x0 + x1) / 2.0, (y0 + y1) / 2.0)
+                        self._pinch_trans0 = (float(target.getTranslationX()),
+                                              float(target.getTranslationY()))
+                        self._mode = "pinch"
+                        self._last_tick_bucket = int(self._pinch_scale0)
+                        return True
+                    except Exception:
+                        self._log_once("pinch", traceback.format_exc())
+            # 未开启/无目标：双指交给原生；已进入加速先收尾（上方已恢复）
+            self._mode = "ignore"
+            return False
+        if self._mode in (None, "ignore"):
+            return False
+        if self._mode == "fullscreen":
+            if action == _VG_ACTION_MOVE:
+                dy = float(event.getY()) - self._down_y
+                threshold = 56 * self._density
+                if not self._fs_triggered and not self._quick_back_busy():
+                    if dy <= -threshold and not self._fullscreen:
+                        self._fs_triggered = True
+                        self._set_fullscreen(activity, True)
+                        self._tick(force=True)
+                        self._show_hud(activity, "全屏")
+                    elif dy >= threshold and self._fullscreen:
+                        self._fs_triggered = True
+                        self._set_fullscreen(activity, False)
+                        self._tick(force=True)
+                        self._show_hud(activity, "退出全屏")
+                return True
+            if action in (_VG_ACTION_UP, _VG_ACTION_CANCEL):
+                self._mode = None
+                self._hide_hud()
+                return True
+            return True
+        if self._mode == "consumed":
+            if action in (_VG_ACTION_UP, _VG_ACTION_CANCEL):
+                self._mode = None
+            return True
+        if self._mode == "hold":
+            if action in (_VG_ACTION_UP, _VG_ACTION_CANCEL):
+                self._restore_speed()
+                self._mode = None
+                self._hide_hud()
+            return True
+        if self._mode == "adjust":
+            if action == _VG_ACTION_MOVE:
+                self._apply_adjust(activity, float(event.getY()))
+                return True
+            if action in (_VG_ACTION_UP, _VG_ACTION_CANCEL):
+                self._mode = None
+                self._hide_hud()
+                return True
+            return True
+        if self._mode == "maybe":
+            if action == _VG_ACTION_MOVE:
+                x, y = float(event.getX()), float(event.getY())
+                dx, dy = x - self._down_x, y - self._down_y
+                slop = 18 * self._density
+                if abs(dy) >= slop and abs(dy) >= abs(dx) * 1.5:
+                    center = self._width / 3.0 <= self._down_x <= self._width * 2.0 / 3.0
+                    if (center and self._bool("vg_center_fullscreen", False)
+                            and not self._quick_back_busy()):
+                        self._hold_token += 1
+                        self._mode = "fullscreen"
+                        self._fs_triggered = False
+                        return True
+                    kind = "brightness" if self._down_x < self._width / 2.0 else "volume"
+                    enabled = self._bool("vg_brightness_swipe" if kind == "brightness"
+                                         else "vg_volume_swipe", True)
+                    if not enabled:
+                        self._mode = "ignore"
+                        return False
+                    self._hold_token += 1
+                    self._mode = "adjust"
+                    self._adjust_kind = kind
+                    if kind == "brightness":
+                        if self._orig_brightness is None:
+                            self._orig_brightness = self._get_brightness(activity)
+                        self._adjust_start = self._get_brightness(activity)
+                    else:
+                        volume, _ = self._get_volume(activity)
+                        if self._orig_volume is None:
+                            self._orig_volume = volume
+                        self._adjust_start = float(volume)
+                    self._apply_adjust(activity, y)
+                    return True
+                if abs(dx) >= slop or abs(dy) >= slop:
+                    # 横滑翻页/下拉关闭等原生手势：取消长按判定并放行
+                    self._hold_token += 1
+                    self._mode = "ignore"
+                return False
+            if action in (_VG_ACTION_UP, _VG_ACTION_CANCEL):
+                self._hold_token += 1
+                now = time.monotonic()
+                if (action == _VG_ACTION_UP and now - self._down_t <= 0.25):
+                    try:
+                        x, y = float(event.getX()), float(event.getY())
+                        if (abs(x - self._down_x) <= 24 * self._density
+                                and abs(y - self._down_y) <= 24 * self._density):
+                            self._last_tap = (x, y, now)
+                    except Exception:
+                        pass
+                self._mode = None
+                return False
+        return False
+
+    def _apply_adjust(self, activity, y):
+        fraction = (self._down_y - y) / max(1.0, self._height)
+        if self._adjust_kind == "brightness":
+            value = self._set_brightness(activity, self._adjust_start + fraction)
+            if value is not None:
+                self._tick_bucket(int(round(value * 100)) // 10)
+                self._show_hud(activity, "亮度 %d%%" % int(round(value * 100)))
+        else:
+            _, maximum = self._get_volume(activity)
+            result = self._set_volume(activity, self._adjust_start + fraction * maximum)
+            if result is not None:
+                volume, maximum = result
+                self._tick_bucket(int(volume))
+                percent = int(round(volume * 100.0 / maximum)) if maximum else 0
+                self._show_hud(activity, "音量 %d%%" % percent)
+
+    # ---------------- 设置页 ----------------
+    def create_settings(self):
+        def switch(key, text, default=True, subtext=None):
+            return Switch(key=key, text=text, subtext=subtext,
+                          default=self._bool(key, default))
+
+        def selector(key, text, items, default_idx):
+            try:
+                current = int(self.get_setting(key, default_idx))
+            except Exception:
+                current = default_idx
+            current = max(0, min(len(items) - 1, current))
+            return Selector(key=key, text=text, default=current, items=items)
+
+        return [
+            switch("vg_double_tap", _tr("双击快进退", "Double-tap seek"), subtext=_tr("双击左右区域", "Tap left or right side")),
+            selector("vg_seek_seconds", _tr("双击秒数", "Seek seconds"),
+                     [("%d 秒" if _UI_LANG[0] != "en" else "%d s") % s for s in _VG_SEEK_CHOICES], 1),
+            switch("vg_center_pause", _tr("双击中央暂停", "Double-tap center to pause")),
+            switch("vg_hold_enabled", _tr("长按加速", "Hold to speed up"), subtext=_tr("松手恢复", "Restores on release")),
+            selector("vg_hold_speed", _tr("长按倍速", "Hold speed"),
+                     [("%g倍" if _UI_LANG[0] != "en" else "%gx") % s for s in _VG_HOLD_CHOICES] + [_tr("自定义", "Custom")], 1),
+            Input(key="vg_hold_speed_custom", text=_tr("自定义倍速", "Custom speed"),
+                  default=str(self.get_setting("vg_hold_speed_custom", "2.0")),
+                  subtext=_tr("选自定义时生效，0.25–4倍", "Used when Custom is selected, 0.25-4x")),
+            switch("vg_brightness_swipe", _tr("左侧竖滑亮度", "Left swipe: brightness")),
+            switch("vg_volume_swipe", _tr("右侧竖滑音量", "Right swipe: volume")),
+            switch("vg_restore_adjustments", _tr("恢复亮度音量", "Restore brightness/volume"), subtext=_tr("退出视频后", "After leaving video")),
+            selector("vg_auto_rotate", _tr("自动旋转", "Auto-rotate"),
+                     [_tr("关闭", "Off"), _tr("跟随设备", "Follow device"), _tr("宽视频横屏", "Landscape for wide video")], 2),
+            selector("vg_edge_dp", _tr("边缘让路", "Edge margin"), [_tr("窄", "Narrow"), _tr("标准", "Standard"), _tr("宽", "Wide"), _tr("特宽", "Extra wide")], 1),
+            switch("vg_hud", _tr("提示浮层", "Gesture hint")),
+            switch("vg_haptic_ticks", _tr("震动刻度", "Haptic ticks"),
+                   subtext=_tr("调节时轻震", "Tick while adjusting")),
+            switch("vg_pinch_zoom", _tr("双指缩放", "Pinch to zoom"), default=False,
+                   subtext=_tr("退出自动复位", "Resets on exit")),
+            switch("vg_center_fullscreen", _tr("中央竖滑全屏", "Center swipe for fullscreen"), default=False,
+                   subtext=_tr("上滑进、下滑退", "Swipe up/down")),
+        ]
+
+
+# ================================================================
+# 自动更新（小鱼自写）：后台拉 versions.json 比版本，有新版提示；
+# 一键下载到下载文件夹并校验 sha256，提示手动导入覆盖。
+# 安全门禁：sha256 必填且为 64 位十六进制，下载/清单地址只许
+# https://raw.githubusercontent.com；不合规不下载、不落盘、不报通过。
+# 框架不支持插件自覆盖，默认不自动覆盖插件文件（避免写坏/权限问题）。
+# 仓库/文件/manifest 地址见文件头常量 UPDATE_REPO / UPDATE_FILE /
+# UPDATE_MANIFEST_URL，改常量即可换源；不使用任何令牌。
+# ================================================================
+_UPDATE_LAST_CHECK = [0.0]
+_UPDATE_BUSY = [False]
+
+
+def _upd_version_tuple(text):
+    parts = []
+    for piece in str(text or "0").strip().lstrip("vV").split("."):
+        digits = "".join(ch for ch in piece if ch.isdigit())
+        parts.append(int(digits) if digits else 0)
+    return tuple(parts or [0])
+
+
+def _upd_url_ok(url):
+    """只许 https 且域名恰为 raw.githubusercontent.com（无账号/端口）。"""
+    try:
+        from urllib.parse import urlparse
+        parts = urlparse(str(url or "").strip())
+        return (parts.scheme == "https"
+                and parts.hostname == "raw.githubusercontent.com"
+                and not parts.username and not parts.password
+                and parts.port in (None, 443))
+    except Exception:
+        return False
+
+
+def _upd_sha_ok(sha):
+    return bool(re.fullmatch(r"[0-9a-f]{64}", str(sha or "").strip().lower()))
+
+
+def _upd_fetch(url, timeout=15):
+    import urllib.request
+    if not _upd_url_ok(url):
+        raise ValueError("更新地址不合规（只许 https://raw.githubusercontent.com）")
+    request = urllib.request.Request(
+        url, headers={"User-Agent": "xiaoyu-gesture-pack/" + __version__})
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        if not _upd_url_ok(response.geturl()):
+            raise ValueError("更新被重定向到不合规地址")
+        return response.read()
+
+
+def _upd_fetch_manifest_all():
+    data = json.loads(_upd_fetch(UPDATE_MANIFEST_URL).decode("utf-8"))
+    return data if isinstance(data, dict) else {}
+
+
+def _upd_fetch_manifest():
+    entry = _upd_fetch_manifest_all().get(UPDATE_FILE)
+    return entry if isinstance(entry, dict) else None
+
+
+def _upd_save_to_downloads(payload, filename=UPDATE_FILE):
+    directory = _upd_downloads_dir()
+    try:
+        os.makedirs(directory, exist_ok=True)
+    except Exception:
+        pass
+    target = os.path.join(directory, filename)
+    tmp_target = target + ".part"
+    with open(tmp_target, "wb") as handle:
+        handle.write(payload)
+    os.replace(tmp_target, target)
+    return "下载文件夹/" + filename
+
+
+def _upd_downloads_dir():
+    try:
+        environment = jclass("android.os.Environment")
+        directory = environment.getExternalStoragePublicDirectory(
+            environment.DIRECTORY_DOWNLOADS)
+        path = str(directory.getAbsolutePath())
+        if path:
+            return path
+    except Exception:
+        pass
+    return "/storage/emulated/0/Download"
+
+
+class _UpdateChecker:
+    """宿主插件的更新检查器：自动检查只提示，手动按钮才下载。"""
+
+    def __init__(self, host):
+        self._host = host
+
+    def _enabled(self):
+        try:
+            return bool(self._host.get_setting("upd_enabled", True))
+        except Exception:
+            return True
+
+    def _notify(self, text, error=False):
+        def show():
+            try:
+                if error:
+                    BulletinHelper.show_error(text)
+                else:
+                    BulletinHelper.show_info(text)
+            except Exception:
+                try:
+                    self._host.log("[自动更新] " + text)
+                except Exception:
+                    pass
+        try:
+            run_on_ui_thread(show)
+        except Exception:
+            show()
+
+    def maybe_check(self, force=False):
+        if not force and not self._enabled():
+            return
+        now = time.monotonic()
+        if not force and now - _UPDATE_LAST_CHECK[0] < 600:
+            return
+        if _UPDATE_BUSY[0]:
+            return
+        _UPDATE_LAST_CHECK[0] = now
+        self._run_async(lambda: self._check(download=False, manual=force))
+
+    def check_and_download(self, view=None):
+        if _UPDATE_BUSY[0]:
+            self._notify("更新检查进行中，请稍等")
+            return
+        _UPDATE_LAST_CHECK[0] = time.monotonic()
+        self._run_async(lambda: self._check(download=True, manual=True))
+
+    def _run_async(self, fn):
+        def worker():
+            _UPDATE_BUSY[0] = True
+            try:
+                fn()
+            except Exception:
+                try:
+                    self._host.log("[自动更新] 失败: " + traceback.format_exc())
+                except Exception:
+                    pass
+                self._notify("更新检查失败，请看插件日志", error=True)
+            finally:
+                _UPDATE_BUSY[0] = False
+        try:
+            threading.Thread(target=worker, daemon=True).start()
+        except Exception:
+            worker()
+
+    def check_and_update_all(self, view=None):
+        """设置页「一键更新全部」：查四包，有新版全部下载校验。"""
+        if _UPDATE_BUSY[0]:
+            self._notify("更新检查进行中，请稍等")
+            return
+        _UPDATE_LAST_CHECK[0] = time.monotonic()
+        self._run_async(lambda: self._check_all(manual=True))
+
+    def _updates_from_manifest(self, data):
+        """四包与本包同版发布，以本包版本为基准挑出有新版的包。"""
+        updates = []
+        if not isinstance(data, dict):
+            return updates
+        for filename in UPDATE_ALL_FILES:
+            entry = data.get(filename)
+            if not isinstance(entry, dict):
+                continue
+            latest = str(entry.get("version") or "")
+            if _upd_version_tuple(latest) > _upd_version_tuple(__version__):
+                updates.append((filename, entry, latest))
+        return updates
+
+    def _check_all(self, manual):
+        updates = self._updates_from_manifest(_upd_fetch_manifest_all())
+        if not updates:
+            if manual:
+                self._notify("四个包都已是最新版 v%s" % __version__)
+            return
+        self._download_all(updates)
+
+    def _download_all(self, updates):
+        done = []
+        failed = []
+        for filename, entry, latest in updates:
+            name = UPDATE_ALL_NAMES.get(filename, filename)
+            try:
+                ok = self._download(entry, latest, filename=filename)
+            except Exception:
+                ok = False
+                try:
+                    self._host.log("[一键更新全部] %s 失败: %s"
+                                   % (name, traceback.format_exc()))
+                except Exception:
+                    pass
+            (done if ok else failed).append(name)
+        if done:
+            self._notify("一键更新完成：%s 已下载并校验通过，"
+                         "请在插件管理里逐个导入覆盖" % "、".join(done))
+        if failed:
+            self._notify("以下包更新失败：%s，请看插件日志"
+                         % "、".join(failed), error=True)
+
+    def _prompt_all(self, updates):
+        """启动检查发现任一新版：弹窗提供一键更新全部。"""
+        listing = "、".join(
+            "%s v%s" % (UPDATE_ALL_NAMES.get(fn, fn), latest)
+            for fn, _entry, latest in updates)
+
+        def show():
+            try:
+                from ui.alert import AlertDialogBuilder
+                activity = None
+                try:
+                    fragment = get_last_fragment()
+                    if fragment is not None:
+                        activity = fragment.getParentActivity()
+                except Exception:
+                    pass
+                if activity is None:
+                    activity = jclass(
+                        "org.telegram.ui.LaunchActivity").instance
+                if activity is None:
+                    raise RuntimeError("no activity")
+                builder = AlertDialogBuilder(activity)
+                builder.set_title("小鱼插件有新版")
+                builder.set_message(
+                    "%s（当前 v%s）。点「一键更新全部」把新版全部"
+                    "下到下载目录并逐个校验，再到插件管理里逐个"
+                    "导入覆盖（不会自动覆盖正在运行的插件）。"
+                    % (listing, __version__))
+
+                def _on_all(_bld, _w):
+                    try:
+                        _bld.dismiss()
+                    except Exception:
+                        pass
+                    self._run_async(
+                        lambda: self._download_all(updates))
+
+                builder.set_positive_button("一键更新全部", _on_all)
+                builder.set_negative_button(
+                    "稍后", lambda bld, _w: bld.dismiss())
+                builder.show()
+            except Exception:
+                self._notify("%s 有新版，到任一包设置里点"
+                             "「一键更新全部」" % listing)
+        try:
+            run_on_ui_thread(show)
+        except Exception:
+            show()
+
+    def _download(self, entry, latest, filename=None):
+        filename = filename or UPDATE_FILE
+        url = str(entry.get("url") or "").strip()
+        expected = str(entry.get("sha256") or "").strip().lower()
+        if not _upd_url_ok(url):
+            self._notify("新版 %s 下载地址不合规，已放弃" % latest,
+                         error=True)
+            return False
+        if not _upd_sha_ok(expected):
+            self._notify("新版 %s 缺少有效校验值，已放弃下载" % latest,
+                         error=True)
+            try:
+                self._host.log("[自动更新] sha256 缺失或格式无效，拒绝下载 v%s" % latest)
+            except Exception:
+                pass
+            return False
+        try:
+            payload = _upd_fetch(url, timeout=60)
+        except ValueError:
+            self._notify("下载被重定向到不合规地址，已放弃保存", error=True)
+            return False
+        digest = hashlib.sha256(payload).hexdigest()
+        if digest != expected:
+            self._notify("下载文件校验失败，已放弃保存", error=True)
+            try:
+                self._host.log("[自动更新] sha256 不一致: got=%s want=%s"
+                               % (digest, expected))
+            except Exception:
+                pass
+            return False
+        where = _upd_save_to_downloads(payload, filename)
+        try:
+            self._host.log("[自动更新] v%s 已下载到 %s sha256=%s"
+                           % (latest, where, digest))
+        except Exception:
+            pass
+        self._notify("%s 新版 %s 已下载到下载文件夹，校验通过，"
+                     "请在插件管理里导入覆盖"
+                     % (UPDATE_ALL_NAMES.get(filename, filename), latest))
+        return True
+
+    def _check(self, download, manual):
+        if not download:
+            # 启动检查：四包任一有新版就弹窗一键更新全部
+            updates = self._updates_from_manifest(
+                _upd_fetch_manifest_all())
+            if updates:
+                self._prompt_all(updates)
+            elif manual:
+                self._notify("四个包都已是最新版 v%s" % __version__)
+            return
+        entry = _upd_fetch_manifest()
+        if not entry:
+            if manual:
+                self._notify("更新清单里没有本插件", error=True)
+            return
+        latest = str(entry.get("version") or "")
+        if _upd_version_tuple(latest) <= _upd_version_tuple(__version__):
+            if manual:
+                self._notify("已是最新版 %s" % __version__)
+            return
+        self._download(entry, latest, filename=UPDATE_FILE)
+
+
+# ================================================================
+# 合并入口：本文件唯一的 BasePlugin 子类（五组件）
+# ================================================================
+class XiaoyuGesturePack(BasePlugin):
+    """手感包合并版入口：按各自总开关统一装卸五个组件、合并设置页。"""
+
+    _MASTER_KEYS = {"as": "enabled", "fs": "fs_enabled", "qb": "qb_enabled",
+                    "os": "os_enabled", "vg": "vg_enabled"}
+
+    def __init__(self):
+        super().__init__()
+        self._as = AnimationSpeed(self)
+        self._fs = FastSelectPlugin(self)
+        self._qb = QuickBackComponent(self)
+        self._os = OverscrollComponent(self)
+        self._vg = VideoGestureComponent(self)
+        self._updater = _UpdateChecker(self)
+        self._installed = {"as": False, "fs": False, "qb": False,
+                           "os": False, "vg": False}
+
+    # ---------------- 组件装卸 ----------------
+    def _component(self, which):
+        return {"as": self._as, "fs": self._fs, "qb": self._qb,
+                "os": self._os, "vg": self._vg}[which]
+
+    _MASTER_DEFAULTS = {"as": True, "fs": True, "qb": True,
+                        "os": False, "vg": False}
+
+    def _wanted(self, which):
+        default = self._MASTER_DEFAULTS.get(which, False)
+        try:
+            return bool(self.get_setting(self._MASTER_KEYS[which], default))
+        except Exception:
+            return default
+
+    def _install(self, which):
+        if self._installed[which] or not self._wanted(which):
+            return
+        self._installed[which] = True
+        try:
+            self._component(which).on_plugin_load()
+        except Exception:
+            self._installed[which] = False
+            try:
+                self.log("[手感包] %s 组件加载失败: %s"
+                         % (which, traceback.format_exc()))
+            except Exception:
+                pass
+
+    def _uninstall(self, which):
+        if not self._installed[which]:
+            return
+        self._installed[which] = False
+        try:
+            self._component(which).on_plugin_unload()
+        except Exception:
+            try:
+                self.log("[手感包] %s 组件卸载失败: %s"
+                         % (which, traceback.format_exc()))
+            except Exception:
+                pass
+
+    def _master_toggled(self, which):
+        def handler(*args):
+            if self._wanted(which):
+                self._install(which)
+            else:
+                self._uninstall(which)
+        return handler
+
+    def on_plugin_load(self):
+        self._install("as")
+        self._install("fs")
+        self._install("qb")
+        self._install("os")
+        self._install("vg")
+        self._updater.maybe_check()
+
+    def on_plugin_unload(self):
+        self._uninstall("vg")
+        self._uninstall("os")
+        self._uninstall("qb")
+        self._uninstall("fs")
+        self._uninstall("as")
+
+    # ---------------- 合并设置页 ----------------
+    def _lang_changed(self, value=None):
+        try:
+            idx = int(value)
+        except Exception:
+            try:
+                idx = int(self.get_setting("ui_lang", 0))
+            except Exception:
+                idx = 0
+        _set_ui_lang(idx)
+        try:
+            self.set_setting("ui_lang", idx, reload_settings=True)
+        except Exception:
+            pass
+
+    def create_settings(self):
+        self._updater.maybe_check()
+        try:
+            _set_ui_lang(self.get_setting("ui_lang", 0))
+        except Exception:
+            _set_ui_lang(0)
+        try:
+            lang_idx = int(self.get_setting("ui_lang", 0))
+        except Exception:
+            lang_idx = 0
+        items = [
+            Selector(key="ui_lang", text=_tr("语言", "Language"),
+                     default=1 if lang_idx == 1 else 0,
+                     items=["中文", "English"], on_change=self._lang_changed),
+            Divider(),
+        ]
+        items += [
+            Switch(key="enabled", text=_tr("动画变速", "Animation speed"), default=True,
+                   on_change=self._master_toggled("as")),
+        ]
+        items += self._as.create_settings()
+        items += [
+            Divider(),
+            Switch(key="fs_enabled", text=_tr("多选加速", "Fast select"), default=True,
+                   on_change=self._master_toggled("fs")),
+        ]
+        items += self._fs.create_settings()
+        items += [
+            Divider(),
+            Switch(key="qb_enabled", text=_tr("返回手势", "Quick back"), default=True,
+                   on_change=self._master_toggled("qb")),
+        ]
+        items += self._qb.create_settings()
+        items += [
+            Divider(),
+            Switch(key="os_enabled", text=_tr("橡皮筋滚动", "Overscroll"), default=False,
+                   on_change=self._master_toggled("os")),
+        ]
+        items += self._os.create_settings()
+        items += [
+            Divider(),
+            Switch(key="vg_enabled", text=_tr("视频手势", "Video gestures"), default=False,
+                   on_change=self._master_toggled("vg")),
+        ]
+        items += self._vg.create_settings()
+        items += [
+            Divider(),
+            Switch(key="upd_enabled", text=_tr("自动检查更新", "Auto-check updates"), default=True,
+                   subtext=_tr("有新版时提示", "Notify when available")),
+            Text(text=_tr("检查更新", "Check for updates"),
+                 on_click=self._updater.check_and_download),
+            Text(text=_tr("一键更新全部", "Update all"),
+                 subtext=_tr("四包有新版全部下载校验",
+                             "Download all four packs if newer"),
+                 on_click=self._updater.check_and_update_all),
+            Text(text=_tr("当前版本 ", "Version ") + __version__),
+        ]
+        return items
