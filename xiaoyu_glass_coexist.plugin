@@ -104,7 +104,36 @@ __id__ = "xiaoyu_glass_coexist"
 __name__ = "玻璃界面美化·小鱼版"
 __description__ = '界面变玻璃、更好看。\n气泡玻璃、玻璃底栏、页头玻璃、资料页玻璃、折叠介绍、迷你应用域名、未回复提醒、无限置顶、@我的文件夹、本地改名、诈骗标记、截图遮隐私、每账号主题、隐藏空动态、底栏入口、未读徽标、搜索开资料、隐藏话题钮、帖子加宽、侧边菜单、页签排序、在线绿点、一行式列表、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.6"
+__version__ = "1.3.7"
+
+
+def _xy_ensure_master_switch(rows, cls, label):
+    """保证每个功能在设置里有可见总开关（默认关）。
+
+    组件 settings_rows 漏了总开关、或生成失败时，在该组最前面补一个
+    开关行，键与组件总开关一致（prefix + enabled）。关着时菜单不挂载
+    （各组底座 _menu/menu 已先查总开关），改完重载插件生效。
+    """
+    try:
+        rows = list(rows or [])
+    except Exception:
+        rows = []
+    try:
+        prefix = getattr(cls, "PREFIX", None) or getattr(cls, "prefix", None) or ""
+        key = (prefix + "enabled") if prefix else ""
+        if key:
+            for row in rows:
+                row_key = (row.get("key") if isinstance(row, dict)
+                           else getattr(row, "key", None))
+                if row_key == key:
+                    return rows
+            from ui.settings import Switch
+            rows.insert(0, Switch(
+                key=key, text=label, default=False,
+                subtext="开了才生效，关着菜单不显示；改完重载插件生效"))
+    except Exception:
+        pass
+    return rows
 __app_version__ = ">=13.2.0"
 __sdk_version__ = ">=1.4.8.0"
 __category__ = ["appearance"]
@@ -6086,6 +6115,8 @@ class _ga__Base(object):
 
     def _menu(self, menu_type_name, text, on_click):
         """注册菜单项；宿主菜单枚举缺失时安静跳过。"""
+        if not self._on():
+            return False
         try:
             from base_plugin import MenuItemData, MenuItemType
             mt = getattr(MenuItemType, menu_type_name)
@@ -8032,6 +8063,8 @@ class _gb__Base:
         return False
 
     def _menu(self, item_id, text, on_click, menu_type="chat"):
+        if not self.enabled:
+            return None
         item = {"item_id": item_id, "text": text, "on_click": on_click,
                 "menu_type": menu_type}
         try:
@@ -9769,6 +9802,8 @@ class _gc__Base(object):
             return False
 
     def _menu(self, title, callback):
+        if not self._enabled():
+            return False
         def _wrapped(*args, **kwargs):
             try:
                 if not self._enabled():
@@ -12140,6 +12175,8 @@ class _gd__Base(object):
         return count
 
     def menu(self, menu_type, item_id, text, on_click, icon="msg_settings"):
+        if not self.enabled():
+            return None
         try:
             return self.host.add_menu_item({
                 "menu_type": _gd__menu_type(menu_type),
@@ -14009,8 +14046,9 @@ def _xy_new_settings(self):
         for _cls, _label in _XY_NEW_COMPONENTS:
             try:
                 rows.append(Header(text=_label))
-                rows.extend(_cls(self).settings_rows())
+                rows.extend(_xy_ensure_master_switch(_cls(self).settings_rows(), _cls, _label))
             except Exception:
+                rows.extend(_xy_ensure_master_switch([], _cls, _label))
                 try: self.log("[小鱼版] 新组件 %s 设置页失败" % _label)
                 except Exception: pass
     except Exception:
@@ -14153,6 +14191,8 @@ class _gf__Base:
         return False
 
     def _menu(self, item_id, text, on_click, menu_type="chat"):
+        if not self.enabled:
+            return None
         def guarded(*args, **kw):
             try:
                 return on_click(*args, **kw)
@@ -15355,6 +15395,8 @@ class _gg__Base:
         return False
 
     def _menu(self, item_id, text, on_click, menu_type="chat"):
+        if not self.enabled:
+            return None
         def safe_click(*args, **kw):
             try:
                 return on_click(*args, **kw)
@@ -16425,8 +16467,9 @@ def _xy2_settings(self):
         for _cls, _label in _XY2_COMPONENTS:
             try:
                 rows.append(Header(text=_label))
-                rows.extend(_cls(self).settings_rows())
+                rows.extend(_xy_ensure_master_switch(_cls(self).settings_rows(), _cls, _label))
             except Exception:
+                rows.extend(_xy_ensure_master_switch([], _cls, _label))
                 try: self.log("[小鱼版] 新组件 %s 设置页失败" % _label)
                 except Exception: pass
     except Exception:
@@ -17254,8 +17297,9 @@ def _xy3_settings(self):
         for _cls, _label in _XY3_COMPONENTS:
             try:
                 rows.append(Header(text=_label))
-                rows.extend(_cls(self).settings_rows())
+                rows.extend(_xy_ensure_master_switch(_cls(self).settings_rows(), _cls, _label))
             except Exception:
+                rows.extend(_xy_ensure_master_switch([], _cls, _label))
                 try: self.log("[小鱼版] 新组件 %s 设置页失败" % _label)
                 except Exception: pass
     except Exception:

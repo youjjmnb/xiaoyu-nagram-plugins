@@ -242,7 +242,36 @@ __id__ = "xiaoyu_toolbox_pack"
 __name__ = "实用工具合集·小鱼版"
 __description__ = '日常小工具合集。\n侧边栏入口、定位头像、保存文件、内存小组件、媒体工具、迷你悬浮窗、拖放发送、防剧透、话题播放、保存贴纸、图片识字、下载速度、文档查看、刷屏折叠、批量下音乐、时长排序、定时动态、屏幕取色、贴纸克隆、语录图、搜歌下载、礼物搜索、字幕条、快捷入口、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.6"
+__version__ = "1.3.7"
+
+
+def _xy_ensure_master_switch(rows, cls, label):
+    """保证每个功能在设置里有可见总开关（默认关）。
+
+    组件 settings_rows 漏了总开关、或生成失败时，在该组最前面补一个
+    开关行，键与组件总开关一致（prefix + enabled）。关着时菜单不挂载
+    （各组底座 _menu/menu 已先查总开关），改完重载插件生效。
+    """
+    try:
+        rows = list(rows or [])
+    except Exception:
+        rows = []
+    try:
+        prefix = getattr(cls, "PREFIX", None) or getattr(cls, "prefix", None) or ""
+        key = (prefix + "enabled") if prefix else ""
+        if key:
+            for row in rows:
+                row_key = (row.get("key") if isinstance(row, dict)
+                           else getattr(row, "key", None))
+                if row_key == key:
+                    return rows
+            from ui.settings import Switch
+            rows.insert(0, Switch(
+                key=key, text=label, default=False,
+                subtext="开了才生效，关着菜单不显示；改完重载插件生效"))
+    except Exception:
+        pass
+    return rows
 __min_version__ = "12.9.0"
 __app_version__ = ">=13.1.1"
 __category__ = ["tools", "chats", "media"]
@@ -12165,6 +12194,8 @@ class _gb__Base:
         return False
 
     def _menu(self, item_id, text, on_click, menu_type="chat"):
+        if not self.enabled:
+            return None
         item = {"item_id": item_id, "text": text, "on_click": on_click,
                 "menu_type": menu_type}
         try:
@@ -13902,6 +13933,8 @@ class _gc__Base(object):
             return False
 
     def _menu(self, title, callback):
+        if not self._enabled():
+            return False
         def _wrapped(*args, **kwargs):
             try:
                 if not self._enabled():
@@ -16133,8 +16166,9 @@ def _xy_new_settings(self):
         for _cls, _label in _XY_NEW_COMPONENTS:
             try:
                 rows.append(Header(text=_label))
-                rows.extend(_cls(self).settings_rows())
+                rows.extend(_xy_ensure_master_switch(_cls(self).settings_rows(), _cls, _label))
             except Exception:
+                rows.extend(_xy_ensure_master_switch([], _cls, _label))
                 try: self.log("[小鱼版] 新组件 %s 设置页失败" % _label)
                 except Exception: pass
     except Exception:
@@ -16290,6 +16324,8 @@ class _gg__Base:
         return False
 
     def _menu(self, item_id, text, on_click, menu_type="chat"):
+        if not self.enabled:
+            return None
         def safe_click(*args, **kw):
             try:
                 return on_click(*args, **kw)
@@ -17462,6 +17498,8 @@ class _gh__Base:
         return False
 
     def _menu(self, item_id, text, on_click, menu_type="chat"):
+        if not self.enabled:
+            return None
         def safe_click(*args, **kw):
             try:
                 return on_click(*args, **kw)
@@ -18663,8 +18701,9 @@ def _xy2_settings(self):
         for _cls, _label in _XY2_COMPONENTS:
             try:
                 rows.append(Header(text=_label))
-                rows.extend(_cls(self).settings_rows())
+                rows.extend(_xy_ensure_master_switch(_cls(self).settings_rows(), _cls, _label))
             except Exception:
+                rows.extend(_xy_ensure_master_switch([], _cls, _label))
                 try: self.log("[小鱼版] 新组件 %s 设置页失败" % _label)
                 except Exception: pass
     except Exception:
@@ -19761,8 +19800,9 @@ def _xy3_settings(self):
         for _cls, _label in _XY3_COMPONENTS:
             try:
                 rows.append(Header(text=_label))
-                rows.extend(_cls(self).settings_rows())
+                rows.extend(_xy_ensure_master_switch(_cls(self).settings_rows(), _cls, _label))
             except Exception:
+                rows.extend(_xy_ensure_master_switch([], _cls, _label))
                 try: self.log("[小鱼版] 新组件 %s 设置页失败" % _label)
                 except Exception: pass
     except Exception:
