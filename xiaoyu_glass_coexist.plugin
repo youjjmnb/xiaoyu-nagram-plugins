@@ -105,7 +105,7 @@ __name__ = "玻璃界面美化·小鱼版"
 __description__ = ('玻璃界面美化·小鱼版\n' '• 聊天气泡玻璃：气泡变半透明、能透出壁纸；液态、水晶、气泡三种风格可选\n' '• 气泡半透明：让气泡更透一点，壁纸看得更清楚\n' '• 聊天列表玻璃底栏：底栏变紧凑的玻璃条，搜索按钮变正圆，高度能调\n' '• 页头玻璃（第二组，默认开）：聊天顶部变 iOS 的样子，胶囊和搜索栏可选；点名字照样进群主页\n' '• 资料页玻璃（第三组，比较重、默认关）：个人资料页变仿苹果的样子，背景色跟着头像走，按钮变圆玻璃钮\n' '• 默认怎么开：气泡和页头默认开；资料页比较重、默认关，想用再开\n'
 '• 折叠插件介绍：v1.3.1 新增，设置页底部可开，默认关\n' '• 迷你应用域名：v1.3.1 新增，设置页底部可开，默认关\n' '• 未回复提醒：v1.3.1 新增，设置页底部可开，默认关\n' '• 本地无限置顶：v1.3.1 新增，设置页底部可开，默认关\n' '• @我的文件夹：v1.3.1 新增，设置页底部可开，默认关\n' '• 本地改名：v1.3.1 新增，设置页底部可开，默认关\n' '• 诈骗标记：v1.3.1 新增，设置页底部可开，默认关\n' '• 截图遮隐私：v1.3.1 新增，设置页底部可开，默认关\n' '• 每账号主题：v1.3.2 新增，设置页底部可开，默认关\n' '• 隐藏空动态：v1.3.2 新增，设置页底部可开，默认关\n' '• 底栏插件入口：v1.3.2 新增，设置页底部可开，默认关\n' '• 账号未读徽标：v1.3.2 新增，设置页底部可开，默认关\n' '• 搜索开资料页：v1.3.2 新增，设置页底部可开，默认关\n' '• 隐藏话题恢复钮：v1.3.2 新增，设置页底部可开，默认关\n' '• 频道帖子加宽：v1.3.3 新增，设置页底部可开，默认关\n• 侧边聊天菜单：v1.3.3 新增，设置页底部可开，默认关\n• 资料页签排序：v1.3.3 新增，设置页底部可开，默认关\n• 在线绿点：v1.3.3 新增，设置页底部可开，默认关\n• 聊天列表一行式：v1.3.3 新增，设置页底部可开，默认关\n• 自动更新：有新版会提醒，点「一键更新全部」五个包一起下载校验并直接覆盖，重启应用生效，不用逐个手动导入')
 __author__ = "@moyan_qiu"
-__version__ = "1.3.3"
+__version__ = "1.3.4"
 __app_version__ = ">=13.2.0"
 __sdk_version__ = ">=1.4.8.0"
 __category__ = ["appearance"]
@@ -13983,7 +13983,11 @@ def _xy_new_load(self):
     self._xy_new = []
     for _cls, _label in _XY_NEW_COMPONENTS:
         try:
-            _c = _cls(self); _c.on_load(); self._xy_new.append(_c)
+            _c = _cls(self)
+            _en = getattr(_c, "enabled", True)
+            if callable(_en): _en = _en()
+            if _en: _c.on_load()
+            self._xy_new.append(_c)
         except Exception:
             try: self.log("[小鱼版] 新组件 %s 加载失败" % _label)
             except Exception: pass
@@ -16395,7 +16399,11 @@ def _xy2_load(self):
     self._xy2 = []
     for _cls, _label in _XY2_COMPONENTS:
         try:
-            _c = _cls(self); _c.on_load(); self._xy2.append(_c)
+            _c = _cls(self)
+            _en = getattr(_c, "enabled", True)
+            if callable(_en): _en = _en()
+            if _en: _c.on_load()
+            self._xy2.append(_c)
         except Exception:
             try: self.log("[小鱼版] 新组件 %s 加载失败" % _label)
             except Exception: pass
@@ -16601,7 +16609,7 @@ class _gi_Comp_wide_posts(_gg__Base):
     def on_load(self):
         self._loaded = True
         cell = "org.telegram.ui.Cells.ChatMessageCell"
-        for method in ("onMeasure", "setMessageObject", "updateMessageObject"):
+        for method in ("setMessageObject", "updateMessageObject"):
             self._hook(cell, method,
                        after=lambda p, *a: self._on_cell(p, a))
 
@@ -16928,8 +16936,7 @@ class _gi_Comp_tab_order(_gg__Base):
     def on_load(self):
         self._loaded = True
         layout = "org.telegram.ui.Components.SharedMediaLayout"
-        for method in ("updateTabs", "finishAddingTabs", "onMeasure",
-                       "setTabs"):
+        for method in ("updateTabs", "finishAddingTabs", "setTabs"):
             self._hook(layout, method,
                        after=lambda p, *a: self._on_layout(p, a))
         self._hook("org.telegram.ui.ProfileActivity", "onResume",
@@ -17221,7 +17228,11 @@ def _xy3_load(self):
     self._xy3 = []
     for _cls, _label in _XY3_COMPONENTS:
         try:
-            _c = _cls(self); _c.on_load(); self._xy3.append(_c)
+            _c = _cls(self)
+            _en = getattr(_c, "enabled", True)
+            if callable(_en): _en = _en()
+            if _en: _c.on_load()
+            self._xy3.append(_c)
         except Exception:
             try: self.log("[小鱼版] 新组件 %s 加载失败" % _label)
             except Exception: pass
