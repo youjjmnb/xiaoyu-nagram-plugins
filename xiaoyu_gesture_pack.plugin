@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-滑动手感优化·小鱼版 v1.2.2（小鱼合并版）
+滑动手感优化·小鱼版 v1.2.3（小鱼合并版）
+v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 ================================
 本文件把下面五个组件合并为一个 NagramXF 插件（唯一入口
 XiaoyuGesturePack，各组件经 _ComponentBase 转发框架 API，
@@ -74,7 +75,7 @@ __name__ = "滑动手感优化·小鱼版"
 __description__ = ('滑动手感优化·小鱼版\n' '• 动画变速：整个应用的动画想快想慢自己定，0.5 倍到 2 倍\n' '• 多选加速：多选消息时拖到边缘滚得更快，长按多久触发也能调\n' '• 返回手势：返回时按住不松手，直接跳回主页，不用一页页往回退\n' '• 橡皮筋滚动：列表拉到头还能再拉一点、松手弹回去，像 iPhone 的手感\n' '• 视频手势：双击快进快退、长按加速、左右滑调亮度和音量、双指缩放、中央竖滑全屏\n'
 '• 自动更新：有新版会提醒，点「一键更新全部」四个包一起下载校验并直接覆盖，重启应用生效，不用逐个手动导入')
 __author__ = "小鱼"
-__version__ = "1.2.2"
+__version__ = "1.2.3"
 __category__ = ["appearance", "tools"]
 __app_version__ = ">=12.10.6"
 
@@ -133,6 +134,38 @@ from org.telegram.messenger import ApplicationLoader, LocaleController
 from org.telegram.ui.Components import RecyclerListView
 from ui.bulletin import BulletinHelper
 from ui.settings import Divider, Header, Input, Selector, Switch, Text
+
+
+def _expand_text_rows(rows):
+    """Text 行的 subtext 宿主不渲染（只显示标题），介绍会丢。
+    把连续的纯介绍 Text 行合并成一块 Divider 说明（会换行显示全），
+    带点击/子页的 Text 行保留，说明跟在下面一行 Divider。"""
+    out = []
+    buf = []
+
+    def flush():
+        if buf:
+            lines = []
+            for title, sub in buf:
+                sep = ": " if all(ord(c) < 128 for c in str(sub)) else "："
+                lines.append("• %s%s%s" % (title, sep, sub))
+            out.append(Divider(text="\n".join(lines)))
+            del buf[:]
+
+    for item in rows or []:
+        sub = getattr(item, "subtext", None)
+        if (getattr(item, "type", None) == "text" and sub
+                and not getattr(item, "on_click", None)
+                and not getattr(item, "create_sub_fragment", None)):
+            buf.append((getattr(item, "text", ""), sub))
+            continue
+        flush()
+        out.append(item)
+        if getattr(item, "type", None) == "text" and sub:
+            out.append(Divider(text=sub))
+    flush()
+    return out
+
 
 try:
     from java import jarray
@@ -236,6 +269,12 @@ def _create_slider_row(context, list_view, account, class_guid, resources_provid
     dp = AndroidUtilities.dp
     root = LinearLayout(context)
     root.setOrientation(LinearLayout.VERTICAL)
+    # 必须满宽：不设 LayoutParams 时自定义行按内容测宽（滑块很窄），
+    # 整组卡片背景被带窄，右侧露出灰底（真机图一）
+    try:
+        root.setLayoutParams(ViewGroup.LayoutParams(-1, -2))
+    except Exception:
+        pass
     root.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite))
     root.setPadding(dp(21), dp(14), dp(21), dp(6))
 
@@ -2357,7 +2396,7 @@ class OverscrollComponent(_ComponentBase):
                 icon="pip_video_expand",
                 on_change=self._on_stretch_toggle,
             ),
-            Header(text=_os_tr("手感参数（不懂就别动，用预设就行）", "Feel parameters")),
+            Header(text=_os_tr("手感参数（不懂别动）", "Feel parameters")),
             Input(
                 key="os_intensity",
                 text=_os_tr("整体拉伸", "Overscroll tension"),
@@ -4493,8 +4532,8 @@ class XiaoyuGesturePack(BasePlugin):
         except Exception:
             lang_idx = 0
         items = [
-            Text(text=_tr("滑动手感优化·小鱼版（让动画和手势更跟手）", "Gesture Feel · Xiaoyu"),
-                 subtext=_tr("五组功能各有总开关，关掉就等于没装，互不影响。注意：别和原版的动画变速/多选加速/返回手势/橡皮筋插件同时开，会打架。",
+            Text(text=_tr("滑动手感优化·小鱼版", "Gesture Feel · Xiaoyu"),
+                 subtext=_tr("让动画和手势更跟手。五组功能各有总开关，关掉就等于没装，互不影响。注意：别和原版的动画变速/多选加速/返回手势/橡皮筋插件同时开，会打架。",
                              "Five feature groups, each with its own master switch; off = not installed. Do not enable together with the original plugins.")),
             Text(text=_tr('动画变速', 'Animation speed'), subtext=_tr('整个应用的动画想快想慢自己定，0.5 倍到 2 倍', 'Make all app animations faster or slower, from 0.5x to 2x')),
             Text(text=_tr('多选加速', 'Fast select'), subtext=_tr('多选消息时拖到边缘滚得更快，长按多久触发也能调', 'Drag-select scrolls faster at the edge; long-press delay is adjustable')),
@@ -4557,4 +4596,4 @@ class XiaoyuGesturePack(BasePlugin):
                  on_click=self._updater.check_and_update_all),
             Text(text=_tr("当前版本 ", "Version ") + __version__),
         ]
-        return items
+        return _expand_text_rows(items)

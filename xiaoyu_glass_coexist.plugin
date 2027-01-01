@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-玻璃界面美化·小鱼版 v1.2.2（共存合并包）
+玻璃界面美化·小鱼版 v1.2.3（共存合并包）
+v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 
 合并清单：
   1) 基包 融合玻璃 · 共存版 v1.0.0（小鱼）：聊天气泡透明 + 玻璃开关强制开启，原样保留。
@@ -67,12 +68,44 @@ from hook_utils import find_class
 from java import dynamic_proxy, jarray, jclass, jfloat, jint, jlong
 from ui.settings import Header, Divider, Text, Switch, Selector
 
+
+def _expand_text_rows(rows):
+    """Text 行的 subtext 宿主不渲染（只显示标题），介绍会丢。
+    把连续的纯介绍 Text 行合并成一块 Divider 说明（会换行显示全），
+    带点击/子页的 Text 行保留，说明跟在下面一行 Divider。"""
+    out = []
+    buf = []
+
+    def flush():
+        if buf:
+            lines = []
+            for title, sub in buf:
+                sep = ": " if all(ord(c) < 128 for c in str(sub)) else "："
+                lines.append("• %s%s%s" % (title, sep, sub))
+            out.append(Divider(text="\n".join(lines)))
+            del buf[:]
+
+    for item in rows or []:
+        sub = getattr(item, "subtext", None)
+        if (getattr(item, "type", None) == "text" and sub
+                and not getattr(item, "on_click", None)
+                and not getattr(item, "create_sub_fragment", None)):
+            buf.append((getattr(item, "text", ""), sub))
+            continue
+        flush()
+        out.append(item)
+        if getattr(item, "type", None) == "text" and sub:
+            out.append(Divider(text=sub))
+    flush()
+    return out
+
+
 __id__ = "xiaoyu_glass_coexist"
 __name__ = "玻璃界面美化·小鱼版"
 __description__ = ('玻璃界面美化·小鱼版\n' '• 聊天气泡玻璃：气泡变半透明、能透出壁纸；液态、水晶、气泡三种风格可选\n' '• 气泡半透明：让气泡更透一点，壁纸看得更清楚\n' '• 聊天列表玻璃底栏：底栏变紧凑的玻璃条，搜索按钮变正圆，高度能调\n' '• 页头玻璃（第二组，默认开）：聊天顶部变 iOS 的样子，胶囊和搜索栏可选；点名字照样进群主页\n' '• 资料页玻璃（第三组，比较重、默认关）：个人资料页变仿苹果的样子，背景色跟着头像走，按钮变圆玻璃钮\n' '• 默认怎么开：气泡和页头默认开；资料页比较重、默认关，想用再开\n'
 '• 自动更新：有新版会提醒，点「一键更新全部」四个包一起下载校验并直接覆盖，重启应用生效，不用逐个手动导入')
 __author__ = "小鱼"
-__version__ = "1.2.2"
+__version__ = "1.2.3"
 __app_version__ = ">=13.2.0"
 __sdk_version__ = ">=1.4.8.0"
 __category__ = ["appearance"]
@@ -1386,7 +1419,7 @@ class _UpdateChecker:
 
         rows = [
             Divider(),
-            Header(text=t("插件更新（有新版会提醒你）", "Plugin update (we will remind you)")),
+            Header(text=t("插件更新（有新版会提醒你）", "Plugin updates")),
             Switch(key="upd_enabled",
                    text=t("自动检查更新", "Check updates automatically"),
                    default=True,
@@ -2402,8 +2435,8 @@ class XiaoyuGlassFusion(BasePlugin):
             Text(text=self._t('聊天气泡玻璃', 'Bubble glass'), subtext=self._t('气泡变半透明、能透出壁纸；液态、水晶、气泡三种风格可选', 'Bubbles turn translucent so your wallpaper shows through; three styles to pick')),
             Text(text=self._t('气泡半透明', 'Clearer bubbles'), subtext=self._t('让气泡更透一点，壁纸看得更清楚', 'Makes bubbles clearer so the wallpaper is easier to see')),
             Text(text=self._t('聊天列表玻璃底栏', 'Glass bottom bar'), subtext=self._t('底栏变紧凑的玻璃条，搜索按钮变正圆，高度能调', 'The chat-list bottom bar becomes a compact glass bar with a round search button')),
-            Text(text=self._t('页头玻璃（第二组，默认开）', 'Header glass (on by default)'), subtext=self._t('聊天顶部变 iOS 的样子，胶囊和搜索栏可选；点名字照样进群主页', 'The chat top bar gets an iOS look; tapping the name still opens the group page')),
-            Text(text=self._t('资料页玻璃（第三组，比较重、默认关）', 'Profile glass (heavier, off by default)'), subtext=self._t('个人资料页变仿苹果的样子，背景色跟着头像走，按钮变圆玻璃钮', 'Profile pages get an Apple-like look; background follows the avatar, buttons turn round glass')),
+            Text(text=self._t('页头玻璃（第二组）', 'Header glass (group 2)'), subtext=self._t('聊天顶部变 iOS 的样子，胶囊和搜索栏可选；点名字照样进群主页', 'The chat top bar gets an iOS look; tapping the name still opens the group page')),
+            Text(text=self._t('资料页玻璃（第三组）', 'Profile glass (group 3)'), subtext=self._t('比较重、默认关。个人资料页变仿苹果的样子，背景色跟着头像走，按钮变圆玻璃钮', 'Profile pages get an Apple-like look; background follows the avatar, buttons turn round glass')),
             Text(text=self._t('默认怎么开', 'Defaults'), subtext=self._t('气泡和页头默认开；资料页比较重、默认关，想用再开', 'Bubbles and header are on by default; the heavier profile layer is off until you enable it')),
             Text(text=self._t("注意", "Note"), subtext=self._t("先关掉单独装的页头插件，别同时开", "Disable the standalone header plugin first")),
             self._switch_row("exp_enabled",
@@ -2548,13 +2581,13 @@ class XiaoyuGlassFusion(BasePlugin):
                               "Hits glass %s blur %s force %s")
                  % (saved.get("glass", 0), saved.get("blur", 0),
                     saved.get("force", 0))),
-            Text(text=self._t("触发 气泡%d 压泡%d 底栏%d 标题%d",
-                              "Hits bubble %d capped %d bar %d title %d")
+            Text(text=self._t("触发气泡%d 压泡%d 底栏%d 标题%d",
+                              "Hits b%d cap%d bar%d title%d")
                  % (saved.get("bubble", 0), saved.get("bubble_capped", 0),
                     saved.get("bottom_applied", 0),
                     saved.get("header_profile", 0))),
-            Text(text=self._t("标题守卫 触摸%s 布局%s 绘制%s",
-                              "Title guard touch %s layout %s draw %s")
+            Text(text=self._t("标题守卫触摸%s 布局%s 绘制%s",
+                              "Guard touch%s layout%s draw%s")
                  % (self._installed.get("标题触摸", "?"),
                     self._installed.get("标题布局", "?"),
                     self._installed.get("标题绘制", "?"))),
@@ -2565,7 +2598,7 @@ class XiaoyuGlassFusion(BasePlugin):
         rows.append(Divider())
         rows.extend(self._prof_settings_rows())
         rows.extend(self._updater.settings_rows())
-        return rows
+        return _expand_text_rows(rows)
 
 
     # ---------------- 第三层设置（@nufxa 原设置页，键加 prof_ 前缀） ----------------
@@ -2623,7 +2656,7 @@ class XiaoyuGlassFusion(BasePlugin):
         t = _prof_texts(self)
         sw = lambda key, default=True: self._prof_make_switch(t, key, default)
         sel = lambda key, items_key, default=0: self._prof_make_selector(t, key, items_key, default)
-        return [
+        return _expand_text_rows([
             Header(text=t["sub_music"]),
             sel("beat_jump_strength", "beat_jumps", 2),
             sel("beat_sensitivity", "beat_sens_items", 1),
@@ -2652,7 +2685,7 @@ class XiaoyuGlassFusion(BasePlugin):
             sw("liquid_press_swell", True),
             sw("seamless_expanded_fade", True),
             sw("center_expanded_title", True),
-        ]
+        ])
 
     def _prof_settings_rows(self):
         _prof_engine.push_settings(self)

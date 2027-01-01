@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-实用工具合集·小鱼版 v1.2.2（小鱼合并版，基包 v1.0.0 升小版）
+实用工具合集·小鱼版 v1.2.3（小鱼合并版，基包 v1.0.0 升小版）
+v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 ================================================
 
 一个插件文件合并下列组件，设置页按组件分组、每组一个总开关
@@ -196,6 +197,38 @@ from ui.settings import Input
 from ui.settings import Selector
 from ui.settings import Switch
 from ui.settings import Text
+
+
+def _expand_text_rows(rows):
+    """Text 行的 subtext 宿主不渲染（只显示标题），介绍会丢。
+    把连续的纯介绍 Text 行合并成一块 Divider 说明（会换行显示全），
+    带点击/子页的 Text 行保留，说明跟在下面一行 Divider。"""
+    out = []
+    buf = []
+
+    def flush():
+        if buf:
+            lines = []
+            for title, sub in buf:
+                sep = ": " if all(ord(c) < 128 for c in str(sub)) else "："
+                lines.append("• %s%s%s" % (title, sep, sub))
+            out.append(Divider(text="\n".join(lines)))
+            del buf[:]
+
+    for item in rows or []:
+        sub = getattr(item, "subtext", None)
+        if (getattr(item, "type", None) == "text" and sub
+                and not getattr(item, "on_click", None)
+                and not getattr(item, "create_sub_fragment", None)):
+            buf.append((getattr(item, "text", ""), sub))
+            continue
+        flush()
+        out.append(item)
+        if getattr(item, "type", None) == "text" and sub:
+            out.append(Divider(text=sub))
+    flush()
+    return out
+
 import math
 import os
 import re
@@ -211,7 +244,7 @@ __description__ = ('实用工具合集·小鱼版\n' '• 侧边栏插件入口�
 '• 话题播放列表：在话题里播音乐会按话题排成列表，接着播下一首\n'
 '• 自动更新：有新版会提醒，点「一键更新全部」四个包一起下载校验并直接覆盖，重启应用生效，不用逐个手动导入')
 __author__ = "小鱼"
-__version__ = "1.2.2"
+__version__ = "1.2.3"
 __min_version__ = "12.9.0"
 __app_version__ = ">=13.1.1"
 __category__ = ["tools", "chats", "media"]
@@ -288,6 +321,8 @@ _UI_TEXT_EN = {
     '链接在应用内打开': 'Open links inside the app',
     '适用于迷你应用和内置浏览器网站': 'For mini apps and in-app sites',
     '与返回手势类插件同开可能冲突，二选一': 'May conflict with back-gesture plugins; pick one',
+    '与返回手势插件二选一': 'Pick one: this or back-gesture',
+    '同开可能冲突，两个都开折叠手势可能被抢，留一个就行': 'Running both may clash over the fold gesture; keep one',
     '拖放发送': 'Drag & drop send',
     '发送前预览': 'Preview before sending',
     '开了拖放发送前先打开预览，确认了再发': 'Preview first, send after confirming',
@@ -5860,6 +5895,11 @@ class MiniAppFloatPlugin(_HostComponent):
             ctx = self._ui_context()
             layout = LinearLayout(ctx)
             layout.setOrientation(1)
+            try:
+                from android.view import ViewGroup as _VG
+                layout.setLayoutParams(_VG.LayoutParams(-1, -2))
+            except Exception:
+                pass
             layout.setGravity(Gravity.CENTER)
             layout.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(24),
                               AndroidUtilities.dp(16), AndroidUtilities.dp(16))
@@ -6203,8 +6243,8 @@ class MiniAppFloatPlugin(_HostComponent):
                 on_click=self._open_browser_settings,
             ),
             Divider(text=_t("适用于迷你应用和内置浏览器网站")),
-            Text(text=_t("与返回手势类插件同开可能冲突，二选一"),
-                 subtext=_t("两个都开折叠手势可能被抢，留一个就行")),
+            Text(text=_t("与返回手势插件二选一"),
+                 subtext=_t("同开可能冲突，两个都开折叠手势可能被抢，留一个就行")),
         ]
 # ================= DirectDrop Send Fork（原 @koshbko / @qe4ank，三处修复见文件头） =================
 
@@ -11829,7 +11869,7 @@ class XiaoyuToolboxPack(BasePlugin):
                 self.log("[工具包] 设置页生成出错: %s" % e)
             rows.append(Divider())
         rows.extend(self._updater.settings_rows())
-        return rows
+        return _expand_text_rows(rows)
 
     def _settings_head(self, lang_index):
         from ui.settings import Header, Selector, Text

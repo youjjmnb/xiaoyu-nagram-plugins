@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-聊天输入增强·小鱼版 v1.2.2（小鱼合并版）
+聊天输入增强·小鱼版 v1.2.3（小鱼合并版）
+v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 
 把输入相关的 NagramXF 插件合并为一个文件，组件与原作者如下：
 
@@ -99,7 +100,7 @@ __id__ = "xiaoyu_input_pack"
 __name__ = "聊天输入增强·小鱼版"
 __description__ = ('聊天输入增强·小鱼版\n' '• 快速贴纸：长按贴纸按钮，滑到哪张松手就发哪张，不用打开面板慢慢找\n' '• 第二草稿：输入框上方多存一份没写完的话，能和正在打的一键互换\n' '• 长文自动引用：发出的长日志自动折起来，群里不刷屏，别人点开能看全文\n' '• 转发增强：转发时能改转发文字、顺带回复，不用分两次发\n' '• 贴纸五列 / 表情八列：贴纸和表情面板每行固定个数，图更大更整齐、更好点\n' '• 论坛标签常显：群里的话题标签一直露着，换话题不用先点开\n' '• 悬浮附件按钮：字打满时附件按钮飘到侧边，不会被挤没，随时能发图发文件\n' '• 自动更新：有新版会提醒，点「一键更新全部」四个包一起下载校验并直接覆盖，重启应用生效，不用逐个手动导入')
 __author__ = "小鱼"
-__version__ = "1.2.2"
+__version__ = "1.2.3"
 __min_version__ = "13.2.2"
 __app_version__ = ">=13.2.2"
 __sdk_version__ = ">=1.4.4.3"
@@ -141,6 +142,38 @@ from hook_utils import find_class, get_private_field
 from ui.alert import AlertDialogBuilder
 from ui.bulletin import BulletinHelper
 from ui.settings import Divider, Header, Selector, Switch, Text
+
+
+def _expand_text_rows(rows):
+    """Text 行的 subtext 宿主不渲染（只显示标题），介绍会丢。
+    把连续的纯介绍 Text 行合并成一块 Divider 说明（会换行显示全），
+    带点击/子页的 Text 行保留，说明跟在下面一行 Divider。"""
+    out = []
+    buf = []
+
+    def flush():
+        if buf:
+            lines = []
+            for title, sub in buf:
+                sep = ": " if all(ord(c) < 128 for c in str(sub)) else "："
+                lines.append("• %s%s%s" % (title, sep, sub))
+            out.append(Divider(text="\n".join(lines)))
+            del buf[:]
+
+    for item in rows or []:
+        sub = getattr(item, "subtext", None)
+        if (getattr(item, "type", None) == "text" and sub
+                and not getattr(item, "on_click", None)
+                and not getattr(item, "create_sub_fragment", None)):
+            buf.append((getattr(item, "text", ""), sub))
+            continue
+        flush()
+        out.append(item)
+        if getattr(item, "type", None) == "text" and sub:
+            out.append(Divider(text=sub))
+    flush()
+    return out
+
 from java import dynamic_proxy, jarray, jboolean, jbyte, jclass, jfloat, jint, jlong
 from java.lang import Integer as JInteger
 from java.lang import Long as JLong
@@ -14195,8 +14228,8 @@ class XiaoyuInputPack(BasePlugin):
         except Exception:
             _UI_LANG[0] = 0
         items = [
-            Header(text=_ui("聊天输入增强·小鱼版（打字发送增强）",
-                            "Input Pack · Typing & Sending")),
+            Header(text=_ui("聊天输入增强·小鱼版",
+                            "Input Pack · Xiaoyu")),
             Text(text=_ui("这包是干嘛的", "What this pack does"),
                  subtext=_ui("把打字发消息相关的功能合在一个插件里："
                              "快速发贴纸、第二草稿、长日志自动折叠、"
@@ -14254,7 +14287,7 @@ class XiaoyuInputPack(BasePlugin):
                             if _UI_LANG[0] == 1
                             else ["慢", "中", "快", "极快"])),
             Divider(),
-            Header(text=_ui("第二草稿 · 多存一份草稿", "Second Draft · One Extra Draft")),
+            Header(text=_ui("第二草稿 · 多存一份草稿", "Second Draft")),
             Switch(key="ds_enabled",
                    text=_ui("第二草稿", "Second Draft"), default=True,
                    subtext=_ui("开了：每个聊天输入框上方多一行第二草稿，"
@@ -14343,4 +14376,4 @@ class XiaoyuInputPack(BasePlugin):
                                "restart to apply")),
         ])
         items.extend(self._updater.settings_rows())
-        return items
+        return _expand_text_rows(items)
