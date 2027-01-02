@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-聊天输入增强·小鱼版 v1.3.45（小鱼合并版）
+聊天输入增强·小鱼版 v1.3.46（小鱼合并版）
 v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 
 把输入相关的 NagramXF 插件合并为一个文件，组件与原作者如下：
@@ -98,7 +98,7 @@ __id__ = "xiaoyu_input_pack"
 __name__ = "聊天输入增强·小鱼版"
 __description__ = '打字发送更顺手，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.45"
+__version__ = "1.3.46"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -19102,3 +19102,114 @@ if _xy_perf_orig_get is not None:
 if _xy_perf_orig_set is not None:
     XiaoyuInputPack.set_setting = _xy_perf_set
 XiaoyuInputPack.create_settings = _xy_perf_settings
+
+
+# ===== v1.3.46 一键推荐防闪退 =====
+# 真机: 手感包点一键推荐闪退。旧路径叠了遍历整页View、
+# setChecked/toggle/performClick拨开关、reload_settings重建、
+# 后台守卫线程巡检和延时弹框, 任一宿主回调重入都可能崩。
+# 新路径只同步写存档: 不碰View、不拨开关、不重建、不起线程、
+# 不弹框; 每项独立兜底, 重入直接返回。可见开关退出重进刷新,
+# 功能重启生效。流畅优先同路。
+def _xy_apply_values_safe46(self, values, label):
+    if getattr(self, "_xy_apply46_busy", False):
+        return 0
+    self._xy_apply46_busy = True
+    done = 0
+    try:
+        try:
+            globals()["_xy_rec_suppress_until"] = _xy_rec_now() + 20
+        except Exception:
+            pass
+        for _k, _v in list((values or {}).items()):
+            try:
+                if not isinstance(_v, (bool, int, float, str)):
+                    continue
+                try:
+                    _cur = self.get_setting(_k, None)
+                except Exception:
+                    _cur = None
+                if _cur == _v and type(_cur) is type(_v):
+                    done += 1
+                    continue
+                try:
+                    self.set_setting(_k, _v, reload_settings=False)
+                except TypeError:
+                    self.set_setting(_k, _v)
+                done += 1
+            except Exception:
+                continue
+        try:
+            import time as _t46
+            self.set_setting("_xy_rec_pending_until", int(_t46.time()) + 600, reload_settings=False)
+        except Exception:
+            pass
+        for _cn in ("_setting_cache", "_settings_cache", "_cache"):
+            try:
+                getattr(self, _cn).clear()
+            except Exception:
+                pass
+        try:
+            self._notify(label + "(已调好 %d 项, 退出重进看开关, 重启生效)" % done)
+        except Exception:
+            pass
+    except Exception:
+        pass
+    finally:
+        try:
+            self._xy_apply46_busy = False
+        except Exception:
+            pass
+    return done
+
+def _xy_apply_recommended_safe46(self, view=None, *a, **k):
+    try:
+        return _xy_apply_values_safe46(self, dict(_XY_RECOMMENDED), "一键推荐设置")
+    except Exception:
+        return 0
+
+def _xy_apply_fluid_safe46(self, view=None, *a, **k):
+    try:
+        return _xy_apply_values_safe46(self, dict(globals().get("_XY_FLUID") or {}), "流畅优先组合")
+    except Exception:
+        return 0
+
+_xy_apply_recommended = _xy_apply_recommended_safe46
+_xy_apply_fluid = _xy_apply_fluid_safe46
+try:
+    XiaoyuInputPack.apply_recommended = _xy_apply_recommended_safe46
+    XiaoyuInputPack.apply_fluid = _xy_apply_fluid_safe46
+except Exception:
+    pass
+
+_xy46_orig_settings = XiaoyuInputPack.create_settings
+def _xy46_settings(self, *a, **k):
+    rows = list(_xy46_orig_settings(self, *a, **k))
+    try:
+        for row in rows:
+            try:
+                _text = row.get("text") if isinstance(row, dict) else getattr(row, "text", None)
+                _text = str(_text or "")
+                if "一键推荐设置" in _text:
+                    _h = (lambda view=None, *aa, **kk: _xy_apply_recommended_safe46(self, view))
+                elif "流畅优先组合" in _text:
+                    _h = (lambda view=None, *aa, **kk: _xy_apply_fluid_safe46(self, view))
+                else:
+                    continue
+                if isinstance(row, dict):
+                    row["on_click"] = _h
+                else:
+                    for _attr in ("on_click", "_on_click", "callback", "onClick", "click_handler"):
+                        try:
+                            setattr(row, _attr, _h)
+                        except Exception:
+                            pass
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return rows
+try:
+    XiaoyuInputPack.create_settings = _xy46_settings
+except Exception:
+    pass
