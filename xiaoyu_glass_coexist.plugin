@@ -110,7 +110,7 @@ __id__ = "xiaoyu_glass_coexist"
 __name__ = "玻璃界面美化·小鱼版"
 __description__ = '界面变玻璃、更好看。\n气泡玻璃、玻璃底栏、页头玻璃、资料页玻璃、折叠介绍、迷你应用域名、未回复提醒、无限置顶、@我的文件夹、本地改名、诈骗标记、截图遮隐私、每账号主题、隐藏空动态、底栏入口、未读徽标、搜索开资料、隐藏话题钮、帖子加宽、侧边菜单、页签排序、在线绿点、一行式列表、底栏自定义、屏幕时间统计、精简界面、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.18"
+__version__ = "1.3.19"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -2649,6 +2649,81 @@ class XiaoyuGlassFusion(BasePlugin):
                                  after=self._after_main_resume_drawer,
                                  stat_key="侧边栏恢复", priority=100)
 
+
+    # ---------------- 花屏守卫（v1.3.19） ----------------
+    def _dialogs_repair_view(self, view, depth=0, budget=None):
+        if view is None or depth > 8:
+            return 0
+        if budget is None:
+            budget = [300]
+        if budget[0] <= 0:
+            return 0
+        budget[0] -= 1
+        fixed = 0
+        try:
+            cls_name = str(view.getClass().getName())
+        except Exception:
+            cls_name = ""
+        if "Recycler" in cls_name or "ListView" in cls_name:
+            for getter, setter, want in (
+                    ("getScaleX", "setScaleX", 1.0),
+                    ("getScaleY", "setScaleY", 1.0),
+                    ("getTranslationX", "setTranslationX", 0.0),
+                    ("getTranslationY", "setTranslationY", 0.0),
+                    ("getAlpha", "setAlpha", 1.0)):
+                try:
+                    if abs(float(getattr(view, getter)()) - want) > 0.01:
+                        getattr(view, setter)(jfloat(want))
+                        fixed += 1
+                except Exception:
+                    pass
+        try:
+            count = int(view.getChildCount())
+        except Exception:
+            return fixed
+        for i in range(min(count, 40)):
+            try:
+                fixed += self._dialogs_repair_view(
+                    view.getChildAt(i), depth + 1, budget)
+            except Exception:
+                continue
+        return fixed
+
+    def _after_dialogs_resume(self, param):
+        try:
+            frag = param.thisObject
+            root = None
+            for getter in ("getFragmentView", "getView"):
+                fn = getattr(frag, getter, None)
+                if callable(fn):
+                    try:
+                        root = fn()
+                    except Exception:
+                        root = None
+                    if root is not None:
+                        break
+            if root is not None and self._dialogs_repair_view(root):
+                self._hit("dialogs_fixed")
+                try:
+                    root.requestLayout()
+                    root.invalidate()
+                except Exception:
+                    pass
+        except Exception:
+            pass
+
+    def _install_dialogs_guard(self):
+        if getattr(self, "_dialogs_guard_installed", False):
+            return
+        self._dialogs_guard_installed = True
+        for cls_name in ("org.telegram.ui.DialogsActivity",
+                         "org.telegram.ui.MainTabsActivity"):
+            cls = _class_object(cls_name)
+            if cls is not None:
+                self._hook_arity(cls, "onResume", 0,
+                                 after=self._after_dialogs_resume,
+                                 stat_key="花屏守卫", priority=100)
+
     # ---------------- 生命周期 ----------------
 
     def on_plugin_load(self):
@@ -2690,6 +2765,30 @@ class XiaoyuGlassFusion(BasePlugin):
                 self.set_setting("exp_enabled", False)
                 self.set_setting("exp_title_click_profile", False)
                 self.set_setting("diag_mig_1317", 1)
+        except Exception:
+            pass
+        # v1.3.19 一次性迁移：聊天列表花屏重影（整页横向平铺
+        # 重复），先关掉所有改布局/绘制列表的层与组件恢复列表
+        # （页头/资料/玻璃底栏/底栏入口/一行式/帖子加宽/等回复
+        # 圈/侧边面板/页签排序/底栏自定义）；气泡层不动。之后
+        # 可手动逐个再开定位，或点设置页「一键推荐设置」。
+        try:
+            if not self.get_setting("diag_mig_1319"):
+                for _k in ("exp_enabled", "exp_title_click_profile",
+                           "exp_bubble_enabled", "prof_enabled",
+                           "prof_beta_glass_header", "glass_bottom_bar",
+                           "ptn_enabled", "olc_enabled", "wdp_enabled",
+                           "owed_enabled", "sdp_enabled", "tbo_enabled",
+                           "bbc_enabled"):
+                    self.set_setting(_k, False)
+                self.set_setting("diag_mig_1319", 1)
+        except Exception:
+            pass
+        # 花屏守卫：主页恢复时把聊天列表的缩放/位移/透明度
+        # 恢复原样（变换残留会让整页平铺重影）。只在恢复时跑
+        # 一次，不进绘制热路径。
+        try:
+            self._install_dialogs_guard()
         except Exception:
             pass
         # 关着零挂载：只在对应总开关开着时才装钩子/起引擎。
@@ -15156,3 +15255,61 @@ def _xy_restart_settings(self):
 
 
 XiaoyuGlassFusion.create_settings = _xy_restart_settings
+
+
+# ===== v1.3.19 一键推荐设置（自动按最优方案） =====
+# 点一下把本包调到推荐组合：轻量好用的开，重/改布局/要自备
+# 密钥/联网/危险自动操作的关。只写设置存档，不删用户数据
+# （密码、名单、关键词等输入项不动）。改完弹重启提示，
+# 重启 Nagram 后全部生效；之后想改哪项随时手动改。
+_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'enabled': True, 'theme': 0, 'clear_bubbles': False, 'glass_bottom_bar': False, 'exp_enabled': False, 'exp_title_click_profile': False, 'exp_bubble_enabled': False, 'prof_enabled': False, 'prof_beta_glass_header': False, 'cmp_enabled': True, 'cmp_default_expanded': False, 'mad_enabled': True, 'mad_show_full': False, 'owed_enabled': False, 'xpin_enabled': False, 'men_enabled': False, 'lco_enabled': True, 'lco_show_in_menu': True, 'scam_enabled': True, 'scam_online_update': False, 'scp_enabled': False, 'tpa_enabled': False, 'hes_enabled': True, 'ptn_enabled': False, 'sau_enabled': True, 'sop_enabled': False, 'trm_enabled': False, 'wdp_enabled': False, 'sdp_enabled': False, 'tbo_enabled': False, 'ond_enabled': False, 'olc_enabled': False, 'bbc_enabled': False, 'stp_enabled': False, 'ltg_enabled': True, 'ltg_hide_stars': True, 'ltg_hide_gifts': True, 'ltg_hide_ai': True, 'ltg_hide_premium': True}
+
+
+def _xy_apply_recommended(self, *args, **kw):
+    done = 0
+    for _k, _v in _XY_RECOMMENDED.items():
+        try:
+            self.set_setting(_k, _v)
+            done += 1
+        except Exception:
+            pass
+    try:
+        self._setting_cache.clear()
+    except Exception:
+        pass
+    _xy_restart_dialog("一键推荐设置（已调好 %d 项）" % done)
+    return done
+
+
+def _xy_recommended_row(self):
+    try:
+        from ui.settings import Text as _Text
+    except Exception:
+        return None
+    try:
+        return _Text(
+            text="★ 一键推荐设置（点这里）",
+            subtext="自动按最优方案调好本包：好用的开、重的关，重启后生效",
+            on_click=lambda *a, **k: _xy_apply_recommended(self))
+    except Exception:
+        try:
+            return _Text(text="★ 一键推荐设置（点这里）",
+                         on_click=lambda *a, **k: _xy_apply_recommended(self))
+        except Exception:
+            return None
+
+
+_xy_rec_orig_settings = XiaoyuGlassFusion.create_settings
+
+
+def _xy_rec_settings(self):
+    rows = list(_xy_rec_orig_settings(self))
+    row = _xy_recommended_row(self)
+    if row is not None:
+        # 放在「一键更新全部」正下方，找得到。
+        rows.insert(1 if rows else 0, row)
+    return rows
+
+
+XiaoyuGlassFusion.create_settings = _xy_rec_settings
+XiaoyuGlassFusion.apply_recommended = _xy_apply_recommended

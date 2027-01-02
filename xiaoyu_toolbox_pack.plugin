@@ -242,7 +242,7 @@ __id__ = "xiaoyu_toolbox_pack"
 __name__ = "实用工具合集·小鱼版"
 __description__ = '日常小工具合集。\n侧边栏入口、定位头像、保存文件、内存小组件、媒体工具、迷你悬浮窗、拖放发送、防剧透、话题播放、保存贴纸、图片识字、下载速度、文档查看、刷屏折叠、批量下音乐、时长排序、定时动态、屏幕取色、贴纸克隆、语录图、搜歌下载、礼物搜索、字幕条、快捷入口、音乐快捷控制、曲目信息编辑、音乐均衡器、音频频谱分析、桌面播放组件、按ID搜插件、音量均衡、切歌淡入淡出、一起听歌、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.18"
+__version__ = "1.3.19"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -18563,3 +18563,61 @@ def _xy_restart_settings(self):
 
 
 XiaoyuToolboxPack.create_settings = _xy_restart_settings
+
+
+# ===== v1.3.19 一键推荐设置（自动按最优方案） =====
+# 点一下把本包调到推荐组合：轻量好用的开，重/改布局/要自备
+# 密钥/联网/危险自动操作的关。只写设置存档，不删用户数据
+# （密码、名单、关键词等输入项不动）。改完弹重启提示，
+# 重启 Nagram 后全部生效；之后想改哪项随时手动改。
+_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'pack_shortcut_enabled': True, 'pack_avatar_enabled': True, 'pack_ssf_enabled': True, 'pack_ram_enabled': False, 'pack_okgram_enabled': True, 'pack_mini_enabled': False, 'pack_direct_drop_enabled': False, 'pack_spoiler_enabled': True, 'pack_media_enabled': True, 'spoiler_text': True, 'spoiler_media': True, 'ok_images': True, 'ok_status': True, 'ok_join_request_direct_profile': True, 'ok_split_media': True, 'ok_split_voice': True, 'ok_reset_progress': True, 'ms_folder_return': True, 'ms_cache_limit': False, 'ms_counts_wan': True, 'ms_fast_viewer': True, 'ms_thumbnails': True, 'ms_viewer_toolbar': True, 'ms_library_prefetch': True, 'ms_auto_rotate': False, 'ms_background_audio': False, 'ms_system_pip': True, 'ms_media_controls': True, 'ms_bookmarks': True, 'ms_sleep_timer': False, 'sem_enabled': True, 'ocr_enabled': False, 'eta_enabled': True, 'doc_enabled': True, 'spam_enabled': False, 'adl_enabled': False, 'mdu_enabled': False, 'sts_enabled': False, 'cpk_enabled': False, 'usa_enabled': False, 'quo_enabled': True, 'mdl_enabled': False, 'gft_enabled': False, 'sub_enabled': False, 'sct_enabled': False, 'mua_enabled': True, 'mue_enabled': False, 'eqz_enabled': False, 'spk_enabled': False, 'pwi_enabled': False, 'sid_enabled': True, 'vno_enabled': False, 'crf_enabled': False, 'jam_enabled': False}
+
+
+def _xy_apply_recommended(self, *args, **kw):
+    done = 0
+    for _k, _v in _XY_RECOMMENDED.items():
+        try:
+            self.set_setting(_k, _v)
+            done += 1
+        except Exception:
+            pass
+    try:
+        self._setting_cache.clear()
+    except Exception:
+        pass
+    _xy_restart_dialog("一键推荐设置（已调好 %d 项）" % done)
+    return done
+
+
+def _xy_recommended_row(self):
+    try:
+        from ui.settings import Text as _Text
+    except Exception:
+        return None
+    try:
+        return _Text(
+            text="★ 一键推荐设置（点这里）",
+            subtext="自动按最优方案调好本包：好用的开、重的关，重启后生效",
+            on_click=lambda *a, **k: _xy_apply_recommended(self))
+    except Exception:
+        try:
+            return _Text(text="★ 一键推荐设置（点这里）",
+                         on_click=lambda *a, **k: _xy_apply_recommended(self))
+        except Exception:
+            return None
+
+
+_xy_rec_orig_settings = XiaoyuToolboxPack.create_settings
+
+
+def _xy_rec_settings(self):
+    rows = list(_xy_rec_orig_settings(self))
+    row = _xy_recommended_row(self)
+    if row is not None:
+        # 放在「一键更新全部」正下方，找得到。
+        rows.insert(1 if rows else 0, row)
+    return rows
+
+
+XiaoyuToolboxPack.create_settings = _xy_rec_settings
+XiaoyuToolboxPack.apply_recommended = _xy_apply_recommended

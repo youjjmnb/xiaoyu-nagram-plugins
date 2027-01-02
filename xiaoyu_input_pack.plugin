@@ -100,7 +100,7 @@ __id__ = "xiaoyu_input_pack"
 __name__ = "聊天输入增强·小鱼版"
 __description__ = '打字发送更顺手。\n快速贴纸、第二草稿、长文折叠、转发改字、贴纸表情列数、话题标签、悬浮附件、快捷词、格式化复制、语音转文字、群组@、误发拦截、文本作文件、转发拆帖、贴纸提示、圆形视频、智能书签、剧透发送GIF、JPEG发送质量、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.18"
+__version__ = "1.3.19"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -12919,8 +12919,23 @@ class _OkSpanCountHook(_OkGuardedHook):
 
     def before(self, param):
         p = self.plugin
+        # v1.3.19 收紧：只认调用栈里真有 EmojiGridView.onMeasure
+        # 才改列数。原来深度计数残留（after 没跑到）会让之后任何
+        # 列表的 setSpanCount 都被改成 8 列，聊天列表整页平铺
+        # 花屏。深度计数只作辅助，不单独放行。
         if p.opt_emoji and self._inside_emoji_measure(p):
-            param.args[0] = jint(OK_EMOJI_COLUMNS)
+            try:
+                for frame in JThread.currentThread().getStackTrace():
+                    if (str(frame.getMethodName()) == "onMeasure"
+                            and str(frame.getClassName()).endswith(
+                                "$EmojiGridView")):
+                        param.args[0] = jint(OK_EMOJI_COLUMNS)
+                        return
+            except Exception:
+                pass
+            # 栈里没有表情网格测量：深度计数是残留，清掉不放行。
+            p.emoji_measure_depth = 0
+            p.emoji_measure_thread = 0
 
 
 class _OkStickersUpdateHook(_OkGuardedHook):
@@ -12940,7 +12955,10 @@ class _OkStickersUpdateHook(_OkGuardedHook):
             if width <= 0:
                 return
             p.saved_density = float(AndroidUtilities.density)
-            AndroidUtilities.density = width / (72.0 * (OK_STICKER_COLUMNS + 0.5))
+            _new_density = width / (72.0 * (OK_STICKER_COLUMNS + 0.5))
+            # v1.3.19：密度只许小幅缩放，离谱值不写（防整页花屏）。
+            if 0.5 * p.saved_density <= _new_density <= 2.0 * p.saved_density:
+                AndroidUtilities.density = _new_density
         p.density_depth += 1
 
     def after(self, param):
@@ -19679,3 +19697,61 @@ def _xy_restart_settings(self):
 
 
 XiaoyuInputPack.create_settings = _xy_restart_settings
+
+
+# ===== v1.3.19 一键推荐设置（自动按最优方案） =====
+# 点一下把本包调到推荐组合：轻量好用的开，重/改布局/要自备
+# 密钥/联网/危险自动操作的关。只写设置存档，不删用户数据
+# （密码、名单、关键词等输入项不动）。改完弹重启提示，
+# 重启 Nagram 后全部生效；之后想改哪项随时手动改。
+_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'qs_enabled': True, 'ds_enabled': True, 'lqa_enabled': True, 'skip_commands': True, 'fp_enabled': True, 'fp_enable_forward_reply': True, 'fp_enable_forward_edit': True, 'fp_auto_open_on_hide': False, 'fp_keep_attach_in_input': False, 'ok_stickers': False, 'ok_emoji': False, 'ok_always_tabs_forums': True, 'fab_enabled': False, 'ezs_enabled': False, 'fmt_enabled': True, 'fmt_timestamp': True, 'fmt_show_forward': True, 'fmt_respect_protected': True, 'grq_enabled': False, 'gm_enabled': False, 'par_enabled': True, 'par_also_slash': False, 'sft_enabled': True, 'sfw_enabled': False, 'sth_enabled': False, 'ulr_enabled': False, 'smb_enabled': True, 'spg_enabled': True, 'jpg_enabled': True, 'jpg_quality': 3}
+
+
+def _xy_apply_recommended(self, *args, **kw):
+    done = 0
+    for _k, _v in _XY_RECOMMENDED.items():
+        try:
+            self.set_setting(_k, _v)
+            done += 1
+        except Exception:
+            pass
+    try:
+        self._setting_cache.clear()
+    except Exception:
+        pass
+    _xy_restart_dialog("一键推荐设置（已调好 %d 项）" % done)
+    return done
+
+
+def _xy_recommended_row(self):
+    try:
+        from ui.settings import Text as _Text
+    except Exception:
+        return None
+    try:
+        return _Text(
+            text="★ 一键推荐设置（点这里）",
+            subtext="自动按最优方案调好本包：好用的开、重的关，重启后生效",
+            on_click=lambda *a, **k: _xy_apply_recommended(self))
+    except Exception:
+        try:
+            return _Text(text="★ 一键推荐设置（点这里）",
+                         on_click=lambda *a, **k: _xy_apply_recommended(self))
+        except Exception:
+            return None
+
+
+_xy_rec_orig_settings = XiaoyuInputPack.create_settings
+
+
+def _xy_rec_settings(self):
+    rows = list(_xy_rec_orig_settings(self))
+    row = _xy_recommended_row(self)
+    if row is not None:
+        # 放在「一键更新全部」正下方，找得到。
+        rows.insert(1 if rows else 0, row)
+    return rows
+
+
+XiaoyuInputPack.create_settings = _xy_rec_settings
+XiaoyuInputPack.apply_recommended = _xy_apply_recommended

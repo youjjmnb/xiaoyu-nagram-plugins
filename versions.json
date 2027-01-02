@@ -1,27 +1,27 @@
 {
   "xiaoyu_input_pack.plugin": {
-    "version": "1.3.18",
+    "version": "1.3.19",
     "url": "https://raw.githubusercontent.com/youjjmnb/xiaoyu-nagram-plugins/main/xiaoyu_input_pack.plugin",
-    "sha256": "97a11e6cbee74a4792da1f5a5bb6e57ec945750c00731c11830fc55895e2a343"
+    "sha256": "c87b9c9f053a536edf61b247b0a59970dac51d43d17a423330464bd0943d26f8"
   },
   "xiaoyu_glass_coexist.plugin": {
-    "version": "1.3.18",
+    "version": "1.3.19",
     "url": "https://raw.githubusercontent.com/youjjmnb/xiaoyu-nagram-plugins/main/xiaoyu_glass_coexist.plugin",
-    "sha256": "ef8ec8e015df9cde8a258566e5991859f5f07a93dfd3d63b7231bc2d30b9e72a"
+    "sha256": "6422fb892e7e7a26e79de320c951546c65b98450819b72124973c80e58b0b670"
   },
   "xiaoyu_gesture_pack.plugin": {
-    "version": "1.3.18",
+    "version": "1.3.19",
     "url": "https://raw.githubusercontent.com/youjjmnb/xiaoyu-nagram-plugins/main/xiaoyu_gesture_pack.plugin",
-    "sha256": "f5dbb1c48334fa1585f89c68fc37c65ec099cc61c8fee7719e91e5e0b91a1ad9"
+    "sha256": "4e033001222236e0fc7df6e33f6353f7f444dae042ad745a43beef39dadc7410"
   },
   "xiaoyu_toolbox_pack.plugin": {
-    "version": "1.3.18",
+    "version": "1.3.19",
     "url": "https://raw.githubusercontent.com/youjjmnb/xiaoyu-nagram-plugins/main/xiaoyu_toolbox_pack.plugin",
-    "sha256": "7ec3a306fd44354617d24568aebdb8dc4ee163993b440353fc5e775ce538204e"
+    "sha256": "5ddd68851983c957bf9727fc8e1559cf10f18e76e3349c22ca062b8f216bd98d"
   },
   "xiaoyu_safety_pack.plugin": {
-    "version": "1.3.18",
+    "version": "1.3.19",
     "url": "https://raw.githubusercontent.com/youjjmnb/xiaoyu-nagram-plugins/main/xiaoyu_safety_pack.plugin",
-    "sha256": "b50420362c2e693b52ecd8e6f89cd592f884e44c0fa6978a1dc6926bf4f20cdf"
+    "sha256": "7f184770f07631cb9c7fbbccf61c0026d7a5a93cf9d5b42ed0fc3b71b43d371a"
   }
 }

@@ -10,7 +10,7 @@ __id__ = "xiaoyu_safety_pack"
 __name__ = "安全工具合集·小鱼版"
 __description__ = '隐私安全和清理。\n自动归档、清服务消息、独立文件夹、隐藏锁、批量删消息、前台保活、链接下载、隐藏文件夹、网络工具、自动退频道、链接防护、机房测速、聊天存档、详情查看、安静反应、相册防窥、专注模式、实时变声预设、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.18"
+__version__ = "1.3.19"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -9907,3 +9907,61 @@ def _xy_restart_settings(self):
 
 
 XiaoyuSafetyPack.create_settings = _xy_restart_settings
+
+
+# ===== v1.3.19 一键推荐设置（自动按最优方案） =====
+# 点一下把本包调到推荐组合：轻量好用的开，重/改布局/要自备
+# 密钥/联网/危险自动操作的关。只写设置存档，不删用户数据
+# （密码、名单、关键词等输入项不动）。改完弹重启提示，
+# 重启 Nagram 后全部生效；之后想改哪项随时手动改。
+_XY_RECOMMENDED = {'upd_enabled': True, 'saa_enabled': False, 'svc_enabled': True, 'svc_delete_joins': True, 'svc_delete_poll': True, 'svc_delete_other': False, 'cst_enabled': False, 'pwd_enabled': False, 'pwd_hidden_enabled': False, 'msgc_enabled': True, 'msgc_include_service': False, 'msgc_extra_actions': False, 'fg_enabled': False, 'dl_enabled': True, 'dl_use_parser': False, 'hid_enabled': False, 'net_enabled': True, 'net_external_enabled': False, 'alc_enabled': False, 'lg_enabled': True, 'lg_aggressive': False, 'lg_intercept_open': False, 'lg_clean_outgoing': True, 'lg_expand_short': False, 'lg_use_database': False, 'srv_enabled': True, 'srv_check_web': True, 'srv_download_test': False, 'lca_enabled': False, 'cin_enabled': True, 'cin_online': False, 'qr_enabled': True, 'qr_big_groups': False, 'qr_big_pms': False, 'qr_effects_groups': False, 'qr_effects_pms': False, 'hgl_enabled': False, 'fcm_enabled': False, 'fcm_blur': False, 'fcm_hidden_theme': False, 'vcr_enabled': False, 'vcr_preset': 0}
+
+
+def _xy_apply_recommended(self, *args, **kw):
+    done = 0
+    for _k, _v in _XY_RECOMMENDED.items():
+        try:
+            self.set_setting(_k, _v)
+            done += 1
+        except Exception:
+            pass
+    try:
+        self._setting_cache.clear()
+    except Exception:
+        pass
+    _xy_restart_dialog("一键推荐设置（已调好 %d 项）" % done)
+    return done
+
+
+def _xy_recommended_row(self):
+    try:
+        from ui.settings import Text as _Text
+    except Exception:
+        return None
+    try:
+        return _Text(
+            text="★ 一键推荐设置（点这里）",
+            subtext="自动按最优方案调好本包：好用的开、重的关，重启后生效",
+            on_click=lambda *a, **k: _xy_apply_recommended(self))
+    except Exception:
+        try:
+            return _Text(text="★ 一键推荐设置（点这里）",
+                         on_click=lambda *a, **k: _xy_apply_recommended(self))
+        except Exception:
+            return None
+
+
+_xy_rec_orig_settings = XiaoyuSafetyPack.create_settings
+
+
+def _xy_rec_settings(self):
+    rows = list(_xy_rec_orig_settings(self))
+    row = _xy_recommended_row(self)
+    if row is not None:
+        # 放在「一键更新全部」正下方，找得到。
+        rows.insert(1 if rows else 0, row)
+    return rows
+
+
+XiaoyuSafetyPack.create_settings = _xy_rec_settings
+XiaoyuSafetyPack.apply_recommended = _xy_apply_recommended
