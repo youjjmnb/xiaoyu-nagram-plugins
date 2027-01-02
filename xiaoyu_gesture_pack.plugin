@@ -74,7 +74,7 @@ __id__ = "xiaoyu_gesture_pack"
 __name__ = "滑动手感优化·小鱼版"
 __description__ = '滑动手势更跟手。\n动画变速、多选加速、返回手势、橡皮筋滚动、视频手势、不限多选、一键全选、播放续播、选图增强、附件网格、语音书签、快速裁剪、备用麦克风、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.21"
+__version__ = "1.3.22"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -10469,3 +10469,404 @@ def _xy_apply_recommended_fast(self, *args, **kw):
 
 _xy_apply_recommended = _xy_apply_recommended_fast
 XiaoyuGesturePack.apply_recommended = _xy_apply_recommended_fast
+
+
+# ===== v1.3.22 一键推荐彻底防回写 =====
+# 真机实证 (1.3.20/1.3.21 截图): 点一键推荐后自动归档先关、
+# 随即又自己开回来。根因: 宿主设置页的可见开关还停在旧状态,
+# reload_settings 重建页面 / 离开页面时宿主把旧开关状态整页
+# 回写存档, 盖掉推荐值; 0.7 秒复写只改存档不改可见开关,
+# 页面上仍显示开, 之后离开页面又被回写成开。
+# 彻底修法四层:
+# 1. 永不 reload_settings (重建正是回写触发点), 同步写存档,
+#    只写真变了的项, 不再后台线程和宿主 UI 抢写。
+# 2. 先原地同步可见开关 (setChecked) 和行对象, 再写存档:
+#    宿主之后无论何时回写, 回写的都是新值。
+# 3. 15 秒守卫期: 拦截 set_setting 里与推荐值相冲突的回写
+#    (直接改成推荐值), 后台线程再巡检复写被盖掉的项;
+#    程序化拨开关触发的重启弹框一并抑制, 只弹最后一次。
+# 4. 落一个待生效标记: 若离开页面时仍被回写、随后按提示
+#    重启 Nagram, 插件加载时自动把推荐值再写一遍并清标记
+#    (标记 10 分钟过期, 不长期覆盖主人手动改动)。
+
+_XY_REC_GUARD_SECONDS = 15
+_XY_REC_PENDING_KEY = "_xy_rec_pending_until"
+_XY_REC_PENDING_SECONDS = 600
+
+_xy_rec_orig_dialog = _xy_restart_dialog
+
+
+def _xy_restart_dialog(label):
+    # 守卫/应用期间抑制程序化拨开关触发的逐项重启弹框。
+    try:
+        import time as _t
+        if _t.time() < globals().get("_xy_rec_suppress_until", 0):
+            return
+    except Exception:
+        pass
+    return _xy_rec_orig_dialog(label)
+
+
+def _xy_rec_now():
+    import time as _t
+    return _t.time()
+
+
+def _xy_rec_write(self, key, value):
+    """我们自己的写入: 绕过守卫拦截, 永不 reload。"""
+    self._xy_rec_own_write = True
+    try:
+        try:
+            self.set_setting(key, value, reload_settings=False)
+        except TypeError:
+            self.set_setting(key, value)
+    finally:
+        self._xy_rec_own_write = False
+
+
+def _xy_rec_install_guard(self):
+    """给实例 set_setting 装守卫: 守卫期内冲突回写改成推荐值。"""
+    if getattr(self, "_xy_rec_guard_installed", False):
+        return
+    orig = self.set_setting
+
+    def _guarded(key, value=None, *a, **k):
+        try:
+            guard = getattr(self, "_xy_rec_guard", None)
+            if (guard and not getattr(self, "_xy_rec_own_write", False)
+                    and _xy_rec_now() < guard.get("until", 0)
+                    and key in guard.get("values", {})
+                    and not _xy_rec_equal(value, guard["values"][key])):
+                # 宿主旧开关回写: 不让它盖掉推荐值。
+                value = guard["values"][key]
+                k.pop("reload_settings", None)
+                return orig(key, value, *a, **k)
+        except Exception:
+            pass
+        return orig(key, value, *a, **k)
+
+    try:
+        self.set_setting = _guarded
+        self._xy_rec_guard_installed = True
+    except Exception:
+        pass
+
+
+def _xy_rec_label_map(self):
+    """从最近一次生成的设置行建 标题 -> 推荐值 (只留无歧义的)。"""
+    labels = {}
+    ambiguous = set()
+    for row in getattr(self, "_xy_last_rows", None) or []:
+        try:
+            if isinstance(row, dict):
+                key, text = row.get("key"), row.get("text")
+            else:
+                key = getattr(row, "key", None)
+                text = getattr(row, "text", None)
+            if key not in _XY_RECOMMENDED or not text:
+                continue
+            val = _XY_RECOMMENDED[key]
+            if not isinstance(val, bool):
+                continue
+            text = str(text).strip()
+            if text in labels and labels[text] != val:
+                ambiguous.add(text)
+            labels[text] = val
+        except Exception:
+            continue
+    for text in ambiguous:
+        labels.pop(text, None)
+    return labels
+
+
+def _xy_rec_sync_rows(self):
+    """原地改行对象: 滚动重绑/宿主回读行状态时都是新值。"""
+    for row in getattr(self, "_xy_last_rows", None) or []:
+        try:
+            if isinstance(row, dict):
+                key = row.get("key")
+                if key in _XY_RECOMMENDED:
+                    row["default"] = _XY_RECOMMENDED[key]
+                    if "value" in row:
+                        row["value"] = _XY_RECOMMENDED[key]
+                    if "checked" in row:
+                        row["checked"] = _XY_RECOMMENDED[key]
+                continue
+            key = getattr(row, "key", None)
+            if key not in _XY_RECOMMENDED:
+                continue
+            val = _XY_RECOMMENDED[key]
+            for attr in ("default", "value", "checked"):
+                if hasattr(row, attr):
+                    try:
+                        setattr(row, attr, val)
+                    except Exception:
+                        pass
+        except Exception:
+            continue
+
+
+def _xy_rec_sync_views(self, view):
+    """原地拨可见开关到推荐值, 不重建页面、不跳顶。
+
+    从被点行往上找根, 递归收集节点; 对每个可勾选节点,
+    在其近祖先子树里找唯一命中的标题文字, 按标题对应
+    推荐值 setChecked。找不到就静默 (行对象+守卫兜底)。
+    """
+    if view is None:
+        return 0
+    labels = _xy_rec_label_map(self)
+    if not labels:
+        return 0
+    synced = 0
+    try:
+        root = view
+        for _ in range(12):
+            parent = root.getParent()
+            if parent is None:
+                break
+            root = parent
+        # 收集 (节点, 父节点) 并建父链
+        nodes = []
+        parent_of = {}
+        stack = [root]
+        while stack and len(nodes) < 1500:
+            node = stack.pop()
+            nodes.append(node)
+            try:
+                count = node.getChildCount() or 0
+            except Exception:
+                count = 0
+            for i in range(count):
+                try:
+                    child = node.getChildAt(i)
+                except Exception:
+                    continue
+                parent_of[id(child)] = node
+                stack.append(child)
+
+        def _texts_in(subtree_root):
+            found = []
+            st = [subtree_root]
+            seen = 0
+            while st and seen < 80:
+                n = st.pop()
+                seen += 1
+                try:
+                    c = n.getChildCount() or 0
+                except Exception:
+                    c = 0
+                for i in range(c):
+                    try:
+                        st.append(n.getChildAt(i))
+                    except Exception:
+                        pass
+                try:
+                    t = n.getText()
+                except Exception:
+                    continue
+                if t is not None and str(t).strip() in labels:
+                    found.append(str(t).strip())
+            return found
+
+        for node in nodes:
+            try:
+                cur = node.isChecked()
+            except Exception:
+                continue
+            # 近祖先子树里找唯一标题 (从小到大)
+            want = None
+            anc = parent_of.get(id(node))
+            for _depth in range(4):
+                if anc is None:
+                    break
+                hits = set(_texts_in(anc))
+                if len(hits) == 1:
+                    want = labels[hits.pop()]
+                    break
+                if len(hits) > 1:
+                    break
+                anc = parent_of.get(id(anc))
+            if want is None or bool(cur) == want:
+                continue
+            try:
+                node.setChecked(want)
+                synced += 1
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return synced
+
+
+def _xy_rec_reassert(self):
+    """把被回写盖掉的推荐项复写回去, 返回复写数。"""
+    fixed = 0
+    for key, val in list(_XY_RECOMMENDED.items()):
+        try:
+            if not _xy_rec_equal(self.get_setting(key, None), val):
+                _xy_rec_write(self, key, val)
+                fixed += 1
+        except Exception:
+            pass
+    return fixed
+
+
+def _xy_rec_guard_thread(self):
+    import threading as _th
+    import time as _t
+
+    def _loop():
+        while True:
+            guard = getattr(self, "_xy_rec_guard", None)
+            if not guard or _t.time() >= guard.get("until", 0):
+                return
+            try:
+                if _xy_rec_reassert(self):
+                    # 发现回写: 守卫顺延, 上限 60 秒。
+                    guard["until"] = min(
+                        guard.get("cap", guard["until"]),
+                        max(guard["until"], _t.time() + 5))
+            except Exception:
+                pass
+            _t.sleep(0.4)
+
+    try:
+        t = _th.Thread(target=_loop)
+        t.daemon = True
+        t.start()
+        self._xy_rec_guard_thread = t
+    except Exception:
+        pass
+
+
+def _xy_apply_recommended_v22(self, view=None, *args, **kw):
+    # 同步执行 (UI 线程): 先拨可见开关, 再写存档, 不重建页面。
+    globals()["_xy_rec_suppress_until"] = (
+        _xy_rec_now() + _XY_REC_GUARD_SECONDS + 5)
+    _xy_rec_install_guard(self)
+    # 先同步显示层, 宿主回写也只能回写新值。
+    _xy_rec_sync_rows(self)
+    _xy_rec_sync_views(self, view)
+    done = 0
+    failed = []
+    for key, val in list(_XY_RECOMMENDED.items()):
+        try:
+            cur = self.get_setting(key, None)
+        except Exception:
+            cur = None
+        if _xy_rec_equal(cur, val):
+            done += 1
+            continue
+        try:
+            _xy_rec_write(self, key, val)
+        except Exception:
+            failed.append(key)
+            continue
+        try:
+            got = self.get_setting(key, None)
+        except Exception:
+            got = None
+        if _xy_rec_equal(got, val):
+            done += 1
+        else:
+            # 回读不对再补写一次 (宿主可能刚回写)。
+            try:
+                _xy_rec_write(self, key, val)
+                got = self.get_setting(key, None)
+            except Exception:
+                got = None
+            if _xy_rec_equal(got, val):
+                done += 1
+            else:
+                failed.append(key)
+    for cache_name in ("_setting_cache", "_settings_cache", "_cache"):
+        try:
+            getattr(self, cache_name).clear()
+        except Exception:
+            pass
+    # 守卫期 + 待生效标记 (重启后加载时复写)。
+    now = _xy_rec_now()
+    self._xy_rec_guard = {
+        "until": now + _XY_REC_GUARD_SECONDS,
+        "cap": now + 60,
+        "values": dict(_XY_RECOMMENDED),
+    }
+    try:
+        _xy_rec_write(self, _XY_REC_PENDING_KEY,
+                      int(now) + _XY_REC_PENDING_SECONDS)
+    except Exception:
+        pass
+    _xy_rec_guard_thread(self)
+    # 拨完开关再同步一次显示 (写入期间宿主可能重绑过)。
+    _xy_rec_sync_views(self, view)
+    globals()["_xy_rec_suppress_until"] = now + 2
+    if failed:
+        _xy_rec_orig_dialog(
+            "一键推荐设置（已调好 %d 项，%d 项没写进去）"
+            % (done, len(failed)))
+    else:
+        _xy_rec_orig_dialog("一键推荐设置（已调好 %d 项）" % done)
+    return done
+
+
+_xy_apply_recommended = _xy_apply_recommended_v22
+XiaoyuGesturePack.apply_recommended = _xy_apply_recommended_v22
+
+# 设置页包装: 记下行对象供标题映射/原地同步; 推荐行点击带 view;
+# 守卫期内重新打开设置页先复写, 页面按推荐值生成。
+_xy_rec22_orig_settings = XiaoyuGesturePack.create_settings
+
+
+def _xy_rec22_settings(self):
+    try:
+        guard = getattr(self, "_xy_rec_guard", None)
+        if guard and _xy_rec_now() < guard.get("until", 0):
+            _xy_rec_reassert(self)
+    except Exception:
+        pass
+    rows = list(_xy_rec22_orig_settings(self))
+    try:
+        self._xy_last_rows = rows
+        for row in rows:
+            try:
+                text = (row.get("text") if isinstance(row, dict)
+                        else getattr(row, "text", None))
+                if text and str(text).startswith("★ 一键推荐设置"):
+                    handler = (lambda view=None, *a, **k:
+                               _xy_apply_recommended_v22(self, view))
+                    if isinstance(row, dict):
+                        row["on_click"] = handler
+                    else:
+                        row.on_click = handler
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return rows
+
+
+XiaoyuGesturePack.create_settings = _xy_rec22_settings
+
+# 加载包装: 待生效标记未过期就复写推荐值 (治离开页面回写后
+# 按提示重启的情形), 写完清标记, 不长期覆盖手动改动。
+_xy_rec22_orig_load = getattr(XiaoyuGesturePack, "on_plugin_load", None)
+
+
+def _xy_rec22_load(self, *a, **k):
+    try:
+        pending = self.get_setting(_XY_REC_PENDING_KEY, None)
+        if pending:
+            if _xy_rec_now() < float(pending):
+                _xy_rec_install_guard(self)
+                globals()["_xy_rec_suppress_until"] = _xy_rec_now() + 20
+                _xy_rec_reassert(self)
+            _xy_rec_write(self, _XY_REC_PENDING_KEY, 0)
+    except Exception:
+        pass
+    if _xy_rec22_orig_load is not None:
+        return _xy_rec22_orig_load(self, *a, **k)
+    return None
+
+
+XiaoyuGesturePack.on_plugin_load = _xy_rec22_load
