@@ -120,7 +120,7 @@ __id__ = "xiaoyu_glass_coexist"
 __name__ = "玻璃界面美化·小鱼版"
 __description__ = '界面变玻璃、更好看，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.40"
+__version__ = "1.3.41"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -6730,7 +6730,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.40 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.41 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -7232,7 +7232,7 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.40 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.41 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -7541,7 +7541,7 @@ class _gb_Comp_local_contact_override(_gb__Base):
                                    ("putChats", "chat", True)):
             self._hook(mc, method,
                        before=lambda p, *a, k=kind, m=many: self._on_put(k, m, p, a))
-        if self._get("lco_show_in_menu", True):
+        if self._get("lco_show_in_menu", False):
             self._menu("lco_edit", "本地改名", self._on_menu_click)
 
     def _on_put(self, kind, many, param, args):
@@ -7949,7 +7949,7 @@ class _gb_Comp_mini_app_domain(_gb__Base):
 
     def _make_tappable(self, view, url):
         """点域名复制完整网址（mad_copy_on_tap 生效）。"""
-        if not self._get("mad_copy_on_tap", True):
+        if not self._get("mad_copy_on_tap", False):
             return
         try:
             from android_utils import OnClickListener
@@ -8095,7 +8095,7 @@ class _gc__Base(object):
             pass
 
     def _enabled(self):
-        # v1.3.40: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
+        # v1.3.41: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
         _now = time.monotonic()
         _c = self.__dict__.get("_enabled_cache")
         if _c is not None and _now - _c[0] < 2.0:
@@ -8113,7 +8113,7 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
-        if self.PREFIX and not self._enabled():  # v1.3.40 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._enabled():  # v1.3.41 关着零挂载, 改开关重载生效
             return False
         def _wrapped(*args, **kwargs):
             try:
@@ -8516,7 +8516,7 @@ class _gc_Comp_screenshot_privacy(_gc__Base):
         return None
 
     def _mask_time(self, param):
-        if self._active() and self._get("scp_hide_time", True)\
+        if self._active() and self._get("scp_hide_time", False)\
                 and not self._is_exception(param):
             _gc__param_set_result(param, "")
         return None
@@ -8699,7 +8699,7 @@ class _gd__Base(object):
 
     def hook(self, class_name, method_name, before=None, after=None):
         """按类名+方法名反射挂钩；类/方法不存在记日志跳过。返回挂上个数。"""
-        if self.PREFIX and not self.enabled():  # v1.3.40 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self.enabled():  # v1.3.41 关着零挂载, 改开关重载生效
             return 0
         cls = _gd__find_class(class_name)
         if cls is None:
@@ -9807,7 +9807,7 @@ class _gf__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.40 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.41 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -10469,9 +10469,9 @@ class _gf_Comp_hide_empty_stories(_gf__Base):
         if count is None or int(count) > 0:
             return False
         if int(tab_id) == self._TAB_POSTS:
-            return bool(self._get("hes_hide_posts", True))
+            return bool(self._get("hes_hide_posts", False))
         if int(tab_id) == self._TAB_ARCHIVE:
-            return bool(self._get("hes_hide_archive", True))
+            return bool(self._get("hes_hide_archive", False))
         return False
 
     def _on_add_tab(self, param, args):
@@ -10769,7 +10769,7 @@ class _gf_Comp_search_open_profile(_gf__Base):
             return
         self._hook("org.telegram.ui.DialogsActivity", "onItemClick",
                    before=lambda p, *a: self._on_search_click(p, a))
-        if self._get("sop_top_peers", True):
+        if self._get("sop_top_peers", False):
             # 顶部常用联系人走搜索适配器的回调；宿主按类名挂不到匿名实现时
             # 安静失败，搜索列表那条路照常工作。
             self._hook(
@@ -10873,7 +10873,7 @@ class _gf_Comp_search_open_profile(_gf__Base):
             return False
 
     def _remember_recent(self, frag, user):
-        if not self._get("sop_add_recent", True):
+        if not self._get("sop_add_recent", False):
             return
         try:
             adapter = self._search_adapter(frag)
@@ -10898,7 +10898,7 @@ class _gf_Comp_search_open_profile(_gf__Base):
             _gf__block(param)
 
     def _on_sub_dialog(self, param, args):
-        if not self.enabled or not self._get("sop_top_peers", True):
+        if not self.enabled or not self._get("sop_top_peers", False):
             return
         argv = _gf__args_of(param, args)
         if not argv:
@@ -11052,7 +11052,7 @@ class _gg__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.40 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.41 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -11319,7 +11319,7 @@ class _gg_Comp_topic_reopen_menu(_gg__Base):
         hidden = 0
         if root is None or not self.enabled:
             return 0
-        if not bool(self._get("trm_hide_button", True)):
+        if not bool(self._get("trm_hide_button", False)):
             return 0
         words_lower = self._keywords_lower()
         for view in _gg__walk_views(root):
@@ -11368,7 +11368,7 @@ class _gg_Comp_topic_reopen_menu(_gg__Base):
                        "onFragmentCreate"):
             self._hook(chat, method,
                        after=lambda p, *a: self._on_chat_shown(p, a))
-        if bool(self._get("trm_show_in_menu", True)):
+        if bool(self._get("trm_show_in_menu", False)):
             self._menu("trm_reopen", "重新打开话题", self._on_menu_click)
 
     def _on_chat_shown(self, param, args):
@@ -11393,7 +11393,7 @@ class _gg_Comp_topic_reopen_menu(_gg__Base):
             now = time.monotonic()
             last = self.__dict__.get("_trm_scan_cache")
             key = (id(root), str(self._get("trm_keywords", "") or ""),
-                   bool(self._get("trm_hide_button", True)))
+                   bool(self._get("trm_hide_button", False)))
             if last is not None and last[0] == key and now - last[1] < 1.2:
                 return
             self.__dict__["_trm_scan_cache"] = (key, now)
@@ -12803,7 +12803,7 @@ XiaoyuGlassFusion.create_settings = _xy_restart_settings
 # 密钥/联网/危险自动操作的关。只写设置存档，不删用户数据
 # （密码、名单、关键词等输入项不动）。改完弹重启提示，
 # 重启 Nagram 后全部生效；之后想改哪项随时手动改。
-_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'enabled': False, 'theme': 0, 'clear_bubbles': False, 'glass_bottom_bar': False, 'exp_enabled': False, 'exp_title_click_profile': False, 'exp_bubble_enabled': False, 'prof_enabled': False, 'prof_beta_glass_header': False, 'cmp_enabled': True, 'cmp_default_expanded': False, 'mad_enabled': True, 'mad_show_full': False, 'owed_enabled': False, 'xpin_enabled': True, 'men_enabled': True, 'lco_enabled': True, 'lco_show_in_menu': True, 'scam_enabled': True, 'scam_online_update': False, 'scp_enabled': True, 'tpa_enabled': False, 'hes_enabled': True, 'ptn_enabled': False, 'sau_enabled': True, 'sop_enabled': True, 'trm_enabled': True, 'wdp_enabled': False, 'sdp_enabled': False, 'tbo_enabled': False, 'ond_enabled': True, 'olc_enabled': False, 'bbc_enabled': False, 'stp_enabled': False, 'ltg_enabled': False, 'ltg_hide_stars': False, 'ltg_hide_gifts': False, 'ltg_hide_ai': False, 'ltg_hide_premium': False, 'scp_work_mode': 0, 'scp_hide_names': True, 'scp_hide_time': True, 'scp_hide_header': True, 'scp_hide_reply_names': True, 'sop_top_peers': False, 'sop_add_recent': True, 'sop_include_bots': False, 'trm_hide_button': True, 'trm_show_in_menu': True, 'ond_size': 1, 'ond_show_label': False, 'ond_show_offline': False, 'hes_hide_posts': True, 'hes_hide_archive': True, 'sau_show_zero': False, 'mad_copy_on_tap': True}
+_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'enabled': False, 'theme': 0, 'clear_bubbles': False, 'glass_bottom_bar': False, 'exp_enabled': False, 'exp_title_click_profile': False, 'exp_bubble_enabled': False, 'prof_enabled': False, 'prof_beta_glass_header': False, 'cmp_enabled': False, 'cmp_default_expanded': False, 'mad_enabled': False, 'mad_show_full': False, 'owed_enabled': False, 'xpin_enabled': False, 'men_enabled': False, 'lco_enabled': False, 'lco_show_in_menu': False, 'scam_enabled': True, 'scam_online_update': False, 'scp_enabled': False, 'tpa_enabled': False, 'hes_enabled': False, 'ptn_enabled': False, 'sau_enabled': False, 'sop_enabled': False, 'trm_enabled': False, 'wdp_enabled': False, 'sdp_enabled': False, 'tbo_enabled': False, 'ond_enabled': False, 'olc_enabled': False, 'bbc_enabled': False, 'stp_enabled': False, 'ltg_enabled': False, 'ltg_hide_stars': False, 'ltg_hide_gifts': False, 'ltg_hide_ai': False, 'ltg_hide_premium': False, 'scp_work_mode': 0, 'scp_hide_names': False, 'scp_hide_time': False, 'scp_hide_header': False, 'scp_hide_reply_names': False, 'sop_top_peers': False, 'sop_add_recent': False, 'sop_include_bots': False, 'trm_hide_button': False, 'trm_show_in_menu': False, 'ond_size': 1, 'ond_show_label': False, 'ond_show_offline': False, 'hes_hide_posts': False, 'hes_hide_archive': False, 'sau_show_zero': False, 'mad_copy_on_tap': False}
 
 
 def _xy_apply_recommended(self, *args, **kw):
@@ -13987,7 +13987,7 @@ if _xy_perf_orig_set is not None:
     XiaoyuGlassFusion.set_setting = _xy_perf_set
 XiaoyuGlassFusion.create_settings = _xy_perf_settings
 
-# ===== v1.3.40 流畅优先组合 =====
+# ===== v1.3.41 流畅优先组合 =====
 # 点一下关掉本包真模糊/重绘制项换流畅 (其余设置不动), 重启生效。
 # 必须关全三层真模糊的总开关: 只关 clear_bubbles/glass_bottom_bar
 # 时气泡层 (enabled)、页头层 (exp_enabled)、资料层 (prof_enabled)

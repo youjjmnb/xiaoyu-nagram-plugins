@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-聊天输入增强·小鱼版 v1.3.40（小鱼合并版）
+聊天输入增强·小鱼版 v1.3.41（小鱼合并版）
 v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 
 把输入相关的 NagramXF 插件合并为一个文件，组件与原作者如下：
@@ -66,7 +66,7 @@ long_quote_auto / forward_plus / okgram / floating_attach_button）不能
 在同 id 下可继承），请在本插件设置页重新选一次。
 总开关 qs_enabled / ds_enabled / fp_enabled / fab_enabled 在插件加载时
 读取，切换后重启应用生效；其余开关即时或按原版方式读取。
-输入各项功能默认关（快速贴纸/第二草稿/转发增强/长文引用/OkGram列数/悬浮附件/格式化复制，v1.3.40 起一键推荐同步不打开）；已有已存值不受影响。
+输入各项功能默认关（快速贴纸/第二草稿/转发增强/长文引用/OkGram列数/悬浮附件/格式化复制，v1.3.41 起一键推荐同步不打开）；已有已存值不受影响。
 fp_keep_attach_in_input 保持默认关（与悬浮附件二选一，见下）。
 
 【钩子冲突处理】
@@ -98,7 +98,7 @@ __id__ = "xiaoyu_input_pack"
 __name__ = "聊天输入增强·小鱼版"
 __description__ = '打字发送更顺手，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.40"
+__version__ = "1.3.41"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -2437,11 +2437,11 @@ class LongQuoteAutoComponent(_Component):
         # 发送钩子注册在宿主身上，宿主转发前先查本组件是否在已装载
         # 名单里；这里再把开关压死，卸载/回滚后绝不再处理消息。
         self._enabled = False
-        self._skip_commands = True
+        self._skip_commands = False
 
     def _refresh(self):
         self._enabled = bool(self.get_setting("lqa_enabled", False))
-        self._skip_commands = bool(self.get_setting("skip_commands", True))
+        self._skip_commands = bool(self.get_setting("skip_commands", False))
 
     def on_settings_changed(self, key=None, value=None):
         self._enabled = None
@@ -12708,7 +12708,7 @@ class ForwardPlusComponent(_Component):
                             "Off by default. On: the attach (paperclip) "
                             "button stays in the input box while typing "
                             "and is never squeezed out; pick this or the "
-                            "floating attach (on by default), not both"),
+                            "floating attach (off by default), not both"),
                 default=False,
                 icon="msg_input_attach2",
             ),
@@ -13253,7 +13253,7 @@ class OkGramInputComponent(_Component):
             log("okgram_input hook %s.%s: %s" % (class_name, method_name, ex))
 
     def on_plugin_load(self):
-        # v1.3.40 子开关关着零挂载, 改开关重载生效
+        # v1.3.41 子开关关着零挂载, 改开关重载生效
         self._sync_settings()
         if self.opt_emoji:
             self._install(
@@ -14360,7 +14360,7 @@ class XiaoyuInputPack(BasePlugin):
         self._ensure_components()
         if getattr(self, "_loaded", None):
             return
-        # (设置键, 无已存值时的默认, 组件)；v1.3.40 起默认关、一键推荐不打开，
+        # (设置键, 无已存值时的默认, 组件)；v1.3.41 起默认关、一键推荐不打开，
         # 已有已存值不受默认影响。
         plan = (
             ("qs_enabled", False, self._qs),
@@ -14536,7 +14536,7 @@ class XiaoyuInputPack(BasePlugin):
                                "tap to read the full text")),
             Switch(key="skip_commands",
                    text=_ui("忽略命令", "Ignore Commands"),
-                   default=True,
+                   default=False,
                    subtext=_ui("开了：以 . 开头的命令消息不折叠、原样发出，"
                                "给机器人的命令不会被折坏",
                                "On: messages starting with a dot are "
@@ -14551,7 +14551,7 @@ class XiaoyuInputPack(BasePlugin):
                                "重启应用生效",
                                "On: edit text and reply while "
                                "forwarding (enables the options below); "
-                               "on by default, restart to apply")),
+                               "off by default, restart to apply")),
         ]
         try:
             items.extend(self._fp.create_settings())
@@ -14599,7 +14599,7 @@ class XiaoyuInputPack(BasePlugin):
                                "On: when typed text fills the box, the "
                                "attach button floats at the side instead "
                                "of being squeezed out, so you can always "
-                               "send photos/files; on by default, "
+                               "send photos/files; off by default, "
                                "restart to apply")),
         ])
         items.extend(self._updater.settings_rows())
@@ -14698,7 +14698,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.40 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.41 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -15140,7 +15140,7 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.40 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.41 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -15156,7 +15156,7 @@ class _gb__Base:
                     return None
             return cb
 
-        # v1.3.40 统一 _gd 反射实现: 字符串签名宿主不认且假报成功
+        # v1.3.41 统一 _gd 反射实现: 字符串签名宿主不认且假报成功
         try:
             cls = _gd__find_class(class_name)
         except Exception:
@@ -15635,7 +15635,7 @@ class _gd__Base(object):
 
     def hook(self, class_name, method_name, before=None, after=None):
         """按类名+方法名反射挂钩；类/方法不存在记日志跳过。返回挂上个数。"""
-        if self.PREFIX and not self.enabled():  # v1.3.40 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self.enabled():  # v1.3.41 关着零挂载, 改开关重载生效
             return 0
         cls = _gd__find_class(class_name)
         if cls is None:
@@ -16259,7 +16259,7 @@ class _ge__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.40 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.41 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -16275,7 +16275,7 @@ class _ge__Base:
                     return None
             return cb
 
-        # v1.3.40 统一 _gd 反射实现: 字符串签名宿主不认且假报成功
+        # v1.3.41 统一 _gd 反射实现: 字符串签名宿主不认且假报成功
         try:
             cls = _gd__find_class(class_name)
         except Exception:

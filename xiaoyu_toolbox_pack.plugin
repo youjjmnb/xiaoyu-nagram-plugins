@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-实用工具合集·小鱼版 v1.3.40（小鱼合并版）
+实用工具合集·小鱼版 v1.3.41（小鱼合并版）
 v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 ================================================
 
@@ -42,7 +42,7 @@ v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副
        isMediaSpoilersRevealed / isMediaSpoilersRevealedInSharedMedia
        =True、revealingMediaSpoilers=False（另清 messageOwner.media
        .spoiler）。总开关 pack_spoiler_enabled + 分开关
-       spoiler_text/spoiler_media（v1.3.40 起默认关）。
+       spoiler_text/spoiler_media（v1.3.41 起默认关）。
     9) 媒体大包重写         原 id: nagramxf_media_suite      v1.8.19 作者 ztszts777（GPL-3.0-only）
        只作功能参考 clean-room 重写，禁止/未粘贴 GPL 代码段。
        小件已重写：返回原文件夹、缓存上限检查、万/亿计数、三行文件名、
@@ -61,7 +61,7 @@ v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副
        快进退、长按倍速、双指缩放、亮度/音量竖滑、全屏竖滑、方向锁定）、
        聊天列表玻璃底栏、缩略图大小/位置/记忆
        范围设置、振动刻度设置、插件语言切换。
-  v1.3.40 起工具各项默认关：清晰图片/状态动画/拆分标签/切歌从头/
+  v1.3.41 起工具各项默认关：清晰图片/状态动画/拆分标签/切歌从头/
   浮动模式/拖放发送/剧透揭示等，要开去设置页逐个开；缓存自动删（ms_cache_limit）、后台听
   （ms_background_audio）与新件仍默认关；已存设置值不受影响。
 
@@ -524,7 +524,7 @@ __id__ = "xiaoyu_toolbox_pack"
 __name__ = "实用工具合集·小鱼版"
 __description__ = '日常小工具合集，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.40"
+__version__ = "1.3.41"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -3408,7 +3408,7 @@ class OkGramPlugin(_HostComponent):
     def _on_join_request_direct_profile_change(self, value: bool):
         # 总开关关着/组件没装载时只存档不挂钩 (零挂载), 重载生效。
         if value and getattr(self, "_ok_loaded", False) \
-                and self.get_setting("pack_okgram_enabled", True):
+                and self.get_setting("pack_okgram_enabled", False):
             self._hook_join_request_direct_profile()
         elif not value:
             self._unhook_join_request_direct_profile()
@@ -10254,11 +10254,11 @@ class AntiSpoilerComponent(_HostComponent):
     def on_plugin_load(self):
         self._refs = []
         self._span_cls = None
-        if self.get_setting("spoiler_text", True):
+        if self.get_setting("spoiler_text", False):
             self._refs += _hook_all(
                 self, "org.telegram.messenger.MessageObject",
                 "addEntitiesToText", after=self._strip_spoiler_spans)
-        if self.get_setting("spoiler_media", True):
+        if self.get_setting("spoiler_media", False):
             self._refs += _hook_all(
                 self, "org.telegram.messenger.MessageObject",
                 "hasMediaSpoilers", before=self._reveal_media)
@@ -10622,7 +10622,7 @@ class MediaSuiteComponent(_HostComponent):
         self.set_setting("ms_cache_limit", value)
         # 总开关关着/没装载只存档, 不排队删缓存。
         if not getattr(self, "_alive", False) \
-                or not self.get_setting("pack_media_enabled", True):
+                or not self.get_setting("pack_media_enabled", False):
             return
         if value:
             self._schedule_cache_check(60)
@@ -10785,9 +10785,9 @@ class MediaSuiteComponent(_HostComponent):
             return
         if self.get_setting("ms_fast_viewer", False):
             self._preload_neighbors(messages, index)
-        if self.get_setting("ms_thumbnails", True):
+        if self.get_setting("ms_thumbnails", False):
             self._show_thumb_bar(viewer, messages, index)
-        if (self.get_setting("ms_viewer_toolbar", True)
+        if (self.get_setting("ms_viewer_toolbar", False)
                 or self.get_setting("ms_bookmark_button", False)):
             self._show_tool_bar(viewer, messages, index)
         if self.get_setting("ms_sleep_clock", False):
@@ -10917,7 +10917,7 @@ class MediaSuiteComponent(_HostComponent):
             bg.setCornerRadius(float(AndroidUtilities.dp(18)))
             bar.setBackground(bg)
             message = messages[index] if 0 <= index < len(messages) else None
-            if self.get_setting("ms_viewer_toolbar", True):
+            if self.get_setting("ms_viewer_toolbar", False):
                 bar.addView(self._overlay_button(
                     context, "保存", lambda: self._save_message(viewer, message)))
                 bar.addView(self._overlay_button(
@@ -11439,7 +11439,7 @@ class MediaSuiteComponent(_HostComponent):
         # 开关拨关：取消已启动的定时；拨开：按当前分钟数启动。
         self.set_setting("ms_sleep_timer", value)
         if value and getattr(self, "_alive", False) \
-                and self.get_setting("pack_media_enabled", True):
+                and self.get_setting("pack_media_enabled", False):
             self._arm_sleep_timer()
         else:
             self._cancel_sleep_timer(notify=False)
@@ -11449,7 +11449,7 @@ class MediaSuiteComponent(_HostComponent):
         self.set_setting("ms_sleep_minutes", value)
         if (self.get_setting("ms_sleep_timer", False)
                 and getattr(self, "_alive", False)
-                and self.get_setting("pack_media_enabled", True)):
+                and self.get_setting("pack_media_enabled", False)):
             self._arm_sleep_timer()
 
     # 音乐双行布局（简化版）：当前界面底部悬浮双行条，第一行歌名、
@@ -12625,7 +12625,7 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.40 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.41 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -13001,8 +13001,8 @@ class _gb_Comp_doc_viewer(_gb__Base):
         if not path or not self.should_open(path):
             return None
         text = _gb_extract_document_text(
-            path, pretty_json=bool(self._get("doc_prettyjson", True)),
-            csv_table=bool(self._get("doc_csv_table", True)))
+            path, pretty_json=bool(self._get("doc_prettyjson", False)),
+            csv_table=bool(self._get("doc_csv_table", False)))
         if not text:
             # PDF/图片：试着应用内渲染，失败放行原打开方式
             if self._show_media(path):
@@ -13012,7 +13012,7 @@ class _gb_Comp_doc_viewer(_gb__Base):
                     pass
                 return True
             return None
-        if self._get("doc_remember", True):
+        if self._get("doc_remember", False):
             self._set("doc_last_path", path)
             self._set("doc_last_len", len(text))
         self._show_text(os.path.basename(path), text)
@@ -13137,7 +13137,7 @@ class _gb_Comp_doc_viewer(_gb__Base):
         except Exception:
             pass
         try:
-            tv.setHorizontallyScrolling(not bool(self._get("doc_wrap", True)))
+            tv.setHorizontallyScrolling(not bool(self._get("doc_wrap", False)))
         except Exception:
             pass
         if self._get("doc_invert", False):
@@ -13235,9 +13235,9 @@ class _gb_Comp_download_eta(_gb__Base):
         parts = []
         if total:
             parts.append("%d%%" % max(0, min(100, done * 100 // total)))
-        if self._get("eta_show_speed", True) and bps:
+        if self._get("eta_show_speed", False) and bps:
             parts.append(_gb_format_speed(bps))
-        if self._get("eta_show_eta", True) and bps and total and done < total:
+        if self._get("eta_show_eta", False) and bps and total and done < total:
             parts.append(_gb_format_eta((total - done) / bps))
         return " · ".join(p for p in parts if p)
 
@@ -13445,7 +13445,7 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
-        if self.PREFIX and not self._enabled():  # v1.3.40 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._enabled():  # v1.3.41 关着零挂载, 改开关重载生效
             return False
         def _wrapped(*args, **kwargs):
             try:
@@ -14470,7 +14470,7 @@ class _gg__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.40 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.41 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -14780,7 +14780,7 @@ class _gg_Comp_color_picker_plugin(_gg__Base):
                                             bmp.getWidth(), bmp.getHeight())
                     color = bmp.getPixel(x, y)
                     state["color"] = color
-                    if bool(comp._get("cpk_show_label", True)):
+                    if bool(comp._get("cpk_show_label", False)):
                         label.setText("%s\n%s" % (comp.hex_of(color),
                                                   comp.rgb_of(color)))
                     action = int(event.getAction())
@@ -14952,7 +14952,7 @@ class _gh__Base:
         return _v
 
     def _hook(self, class_name, method_name, before=None, after=None):
-        if self.prefix and not self.enabled:  # v1.3.40 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.41 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -15487,7 +15487,7 @@ class _gh_Comp_media_duration(_gh__Base):
             return []
         ordered = _gh_sort_by_duration(
             items, long_first=long_first,
-            only_video=bool(self._get("mdu_only_video", True)))
+            only_video=bool(self._get("mdu_only_video", False)))
         self._write_back(items, ordered)
         _gh__toast("已按时长排序（%s），共 %d 项" %
                ("先长后短" if long_first else "先短后长", len(ordered)))
@@ -16221,7 +16221,7 @@ class _gi_Comp_quotify_plus(_gh__Base):
             canvas.drawRect(pad // 2, pad, pad // 2 + 6 * scale,
                             height - pad, paint)
             paint.setAlpha(255)
-            if bool(self._get("quo_show_initial", True)):
+            if bool(self._get("quo_show_initial", False)):
                 paint.setTextSize(30 * scale)
                 canvas.drawCircle(width - pad - 24 * scale,
                                   pad + 24 * scale, 24 * scale, paint)
@@ -17673,7 +17673,7 @@ XiaoyuToolboxPack.create_settings = _xy_restart_settings
 # 密钥/联网/危险自动操作的关。只写设置存档，不删用户数据
 # （密码、名单、关键词等输入项不动）。改完弹重启提示，
 # 重启 Nagram 后全部生效；之后想改哪项随时手动改。
-_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'pack_shortcut_enabled': True, 'pack_avatar_enabled': True, 'pack_ssf_enabled': True, 'pack_ram_enabled': False, 'pack_okgram_enabled': True, 'pack_mini_enabled': False, 'pack_direct_drop_enabled': True, 'pack_spoiler_enabled': False, 'pack_media_enabled': True, 'spoiler_text': False, 'spoiler_media': False, 'ok_images': False, 'ok_status': False, 'ok_join_request_direct_profile': False, 'ok_split_media': False, 'ok_split_voice': False, 'ok_reset_progress': False, 'ms_folder_return': True, 'ms_cache_limit': False, 'ms_counts_wan': True, 'ms_fast_viewer': False, 'ms_thumbnails': True, 'ms_viewer_toolbar': True, 'ms_library_prefetch': True, 'ms_auto_rotate': True, 'ms_background_audio': True, 'ms_system_pip': True, 'ms_media_controls': True, 'ms_bookmarks': True, 'ms_sleep_timer': False, 'sem_enabled': True, 'ocr_enabled': False, 'eta_enabled': True, 'doc_enabled': True, 'spam_enabled': True, 'adl_enabled': False, 'mdu_enabled': True, 'sts_enabled': False, 'cpk_enabled': True, 'usa_enabled': False, 'quo_enabled': True, 'mdl_enabled': False, 'gft_enabled': False, 'sub_enabled': True, 'sct_enabled': True, 'mua_enabled': True, 'mue_enabled': True, 'eqz_enabled': True, 'spk_enabled': True, 'pwi_enabled': False, 'sid_enabled': True, 'vno_enabled': False, 'crf_enabled': False, 'jam_enabled': False, 'mdu_only_video': True, 'cpk_show_label': True, 'sct_allow_pin': False, 'sem_include_stickers': True, 'sem_overwrite': False, 'eta_show_speed': True, 'eta_show_eta': True, 'doc_wrap': True, 'doc_prettyjson': True, 'doc_csv_table': True, 'doc_remember': True, 'quo_show_initial': True}
+_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'pack_shortcut_enabled': True, 'pack_avatar_enabled': False, 'pack_ssf_enabled': False, 'pack_ram_enabled': False, 'pack_okgram_enabled': False, 'pack_mini_enabled': False, 'pack_direct_drop_enabled': False, 'pack_spoiler_enabled': False, 'pack_media_enabled': False, 'spoiler_text': False, 'spoiler_media': False, 'ok_images': False, 'ok_status': False, 'ok_join_request_direct_profile': False, 'ok_split_media': False, 'ok_split_voice': False, 'ok_reset_progress': False, 'ms_folder_return': False, 'ms_cache_limit': False, 'ms_counts_wan': False, 'ms_fast_viewer': False, 'ms_thumbnails': False, 'ms_viewer_toolbar': False, 'ms_library_prefetch': False, 'ms_auto_rotate': False, 'ms_background_audio': False, 'ms_system_pip': False, 'ms_media_controls': False, 'ms_bookmarks': False, 'ms_sleep_timer': False, 'sem_enabled': False, 'ocr_enabled': False, 'eta_enabled': False, 'doc_enabled': False, 'spam_enabled': False, 'adl_enabled': False, 'mdu_enabled': False, 'sts_enabled': False, 'cpk_enabled': False, 'usa_enabled': False, 'quo_enabled': False, 'mdl_enabled': False, 'gft_enabled': False, 'sub_enabled': False, 'sct_enabled': False, 'mua_enabled': False, 'mue_enabled': False, 'eqz_enabled': False, 'spk_enabled': False, 'pwi_enabled': False, 'sid_enabled': False, 'vno_enabled': False, 'crf_enabled': False, 'jam_enabled': False, 'mdu_only_video': False, 'cpk_show_label': False, 'sct_allow_pin': False, 'sem_include_stickers': False, 'sem_overwrite': False, 'eta_show_speed': False, 'eta_show_eta': False, 'doc_wrap': False, 'doc_prettyjson': False, 'doc_csv_table': False, 'doc_remember': False, 'quo_show_initial': False}
 
 
 def _xy_apply_recommended(self, *args, **kw):
@@ -18840,7 +18840,7 @@ if _xy_perf_orig_set is not None:
     XiaoyuToolboxPack.set_setting = _xy_perf_set
 XiaoyuToolboxPack.create_settings = _xy_perf_settings
 
-# ===== v1.3.40 流畅优先组合 =====
+# ===== v1.3.41 流畅优先组合 =====
 # 点一下关掉本包最吃性能的项换流畅(其余设置不动), 重启生效。
 _XY_FLUID = {'ok_images': False, 'ok_status': False}
 _xy_fluid_orig_settings = XiaoyuToolboxPack.create_settings
