@@ -111,7 +111,7 @@ __id__ = "xiaoyu_glass_coexist"
 __name__ = "玻璃界面美化·小鱼版"
 __description__ = '界面变玻璃、更好看。\n气泡玻璃、玻璃底栏、页头玻璃、资料页玻璃、折叠介绍、迷你应用域名、未回复提醒、无限置顶、@我的文件夹、本地改名、诈骗标记、截图遮隐私、每账号主题、隐藏空动态、底栏入口、未读徽标、搜索开资料、隐藏话题钮、帖子加宽、侧边菜单、页签排序、在线绿点、一行式列表、底栏自定义、屏幕时间统计、精简界面、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.27"
+__version__ = "1.3.28"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -1696,17 +1696,15 @@ class XiaoyuGlassFusion(BasePlugin):
             pass
 
     def _after_glass_on(self, param):
-        self._hit("glass")
+        # v1.3.28: 热钩子不再计数(_hit), 每帧少一次字典+采样
         self._after_true(param)
 
     def _after_chat_blur(self, param):
-        self._hit("blur")
         self._after_true(param)
 
     def _before_force_true(self, param):
         # setLiquidGlassEffectAllowed / setLiquidGlassEnabled：
         # 调用前把第一个参数改成 True 再放行（Mon 原插件的已验证做法）
-        self._hit("force")
         try:
             if self._active() and param.args:
                 param.args[0] = True
@@ -1714,7 +1712,6 @@ class XiaoyuGlassFusion(BasePlugin):
             pass
 
     def _before_lite_flag(self, param):
-        self._hit("lite")
         try:
             if not self._active():
                 return
@@ -1795,8 +1792,10 @@ class XiaoyuGlassFusion(BasePlugin):
             self._hook(SC, "chatBlurEnabled", after=self._after_chat_blur, stat_key="聊天模糊")
         MD = _class_object("org.telegram.ui.ActionBar.MessageDrawable")
         if MD is not None:
+            # v1.3.28 流畅度: 只挂 setAlpha, 不挂 draw。draw 是每气泡
+            # 每帧的热路径(转场期一屏十几气泡×60fps 全进 Python),
+            # 而 alpha 在 setAlpha 时已压到上限, draw 再查纯属重复。
             self._hook(MD, "setAlpha", after=self._cap_bubble, stat_key="气泡alpha")
-            self._hook(MD, "draw", before=self._cap_bubble, stat_key="气泡draw")
         _plog("installed %d hooks: %s" % (len(self._unhooks), self._installed))
 
     # ---------------- 聊天列表玻璃底栏（clean-room 重写） ----------------

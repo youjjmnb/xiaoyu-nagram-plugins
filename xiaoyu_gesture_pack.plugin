@@ -74,7 +74,7 @@ __id__ = "xiaoyu_gesture_pack"
 __name__ = "滑动手感优化·小鱼版"
 __description__ = '滑动手势更跟手。\n动画变速、多选加速、返回手势、橡皮筋滚动、视频手势、不限多选、一键全选、播放续播、选图增强、附件网格、语音书签、快速裁剪、备用麦克风、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.27"
+__version__ = "1.3.28"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -879,6 +879,12 @@ class AnimationSpeed(_ComponentBase):
             self._restore_orig_scale()
             return self._scale_ok
         scale = 1.0 / self.eff_speed()
+        # v1.3.28 流畅度: 进聊天转场每次都调 _apply_scale, 缩放没变
+        # 就跳过反射 set/get(转场第一帧少两次反射+字符串格式化)
+        if self._scale_ok and self._applied_scale is not None \
+                and abs(self._applied_scale - scale) <= max(1e-6, scale * 1e-3):
+            self.manual_active = False
+            return True
         ok = False
         for attempt in range(2):
             try:
@@ -2351,6 +2357,13 @@ class OverscrollComponent(_ComponentBase):
     def on_plugin_load(self):
         self.dex_class = None
         self.dex_loader = None
+        # v1.3.28: os_enabled 关着零加载, 不解 DEX 不 start
+        try:
+            if not bool(self.get_setting("os_enabled", True)):
+                self._last_valid = {}
+                return
+        except Exception:
+            pass
         self._last_valid = {
             "os_intensity": self._clean_number_str(self.get_setting("os_intensity", _OS_PRESETS[0]["os_intensity"]), _OS_PRESETS[0]["os_intensity"]),
             "os_fling_intensity": self._clean_number_str(self.get_setting("os_fling_intensity", _OS_PRESETS[0]["os_fling_intensity"]), _OS_PRESETS[0]["os_fling_intensity"]),
