@@ -100,7 +100,7 @@ __id__ = "xiaoyu_input_pack"
 __name__ = "聊天输入增强·小鱼版"
 __description__ = '打字发送更顺手。\n快速贴纸、第二草稿、长文折叠、转发改字、贴纸表情列数、话题标签、悬浮附件、快捷词、格式化复制、语音转文字(音频会上传Groq识别)、群组@、误发拦截、文本作文件、转发拆帖、贴纸提示、圆形视频、智能书签、剧透发送GIF、JPEG发送质量、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.33"
+__version__ = "1.3.34"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -14545,7 +14545,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.33 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.34 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -14992,7 +14992,7 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.33 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.34 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -15006,23 +15006,38 @@ class _gb__Base:
                     return None
             return cb
 
-        b, a = wrap(before), wrap(after)
-        attempts = (
-            lambda: self.host.hook_method(class_name, method_name,
-                                          before=b, after=a),
-            lambda: self.host.hook_method(class_name, method_name, b, a),
-            lambda: self.host.hook_method(
-                {"class": class_name, "method": method_name,
-                 "before": b, "after": a}),
-        )
-        for attempt in attempts:
+        # v1.3.34 统一 _gd 反射实现: 字符串签名宿主不认且假报成功
+        try:
+            cls = _gd__find_class(class_name)
+        except Exception:
+            cls = None
+        if cls is None:
+            self._log("找不到类 %s, 跳过 %s" % (class_name, method_name))
+            return False
+        count = 0
+        try:
+            methods = list(cls.getClass().getDeclaredMethods())
+        except Exception:
             try:
-                attempt()
-                return True
+                methods = list(cls.getDeclaredMethods())
             except Exception:
-                continue
-        self._log("hook 注册失败: %s.%s" % (class_name, method_name))
-        return False
+                methods = []
+        for m in methods:
+            try:
+                if str(m.getName()) != method_name:
+                    continue
+                try:
+                    m.setAccessible(True)
+                except Exception:
+                    pass
+                ref = self.host.hook_method(m, _gd__Hook(self, wrap(before), wrap(after)))
+                if ref:
+                    count += 1
+            except Exception as e:
+                self._log("挂钩 %s.%s 失败: %r" % (class_name, method_name, e))
+        if not count:
+            self._log("没挂上 %s.%s" % (class_name, method_name))
+        return count > 0
 
     def _menu(self, item_id, text, on_click, menu_type="chat"):
         if not self.enabled:
@@ -15637,7 +15652,7 @@ class _gd__Base(object):
 
     def hook(self, class_name, method_name, before=None, after=None):
         """按类名+方法名反射挂钩；类/方法不存在记日志跳过。返回挂上个数。"""
-        if self.PREFIX and not self.enabled():  # v1.3.33 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self.enabled():  # v1.3.34 关着零挂载, 改开关重载生效
             return 0
         cls = _gd__find_class(class_name)
         if cls is None:
@@ -17770,7 +17785,7 @@ class _ge__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.33 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.34 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -17784,23 +17799,38 @@ class _ge__Base:
                     return None
             return cb
 
-        b, a = wrap(before), wrap(after)
-        attempts = (
-            lambda: self.host.hook_method(class_name, method_name,
-                                          before=b, after=a),
-            lambda: self.host.hook_method(class_name, method_name, b, a),
-            lambda: self.host.hook_method(
-                {"class": class_name, "method": method_name,
-                 "before": b, "after": a}),
-        )
-        for attempt in attempts:
+        # v1.3.34 统一 _gd 反射实现: 字符串签名宿主不认且假报成功
+        try:
+            cls = _gd__find_class(class_name)
+        except Exception:
+            cls = None
+        if cls is None:
+            self._log("找不到类 %s, 跳过 %s" % (class_name, method_name))
+            return False
+        count = 0
+        try:
+            methods = list(cls.getClass().getDeclaredMethods())
+        except Exception:
             try:
-                attempt()
-                return True
+                methods = list(cls.getDeclaredMethods())
             except Exception:
-                continue
-        self._log("hook 注册失败: %s.%s" % (class_name, method_name))
-        return False
+                methods = []
+        for m in methods:
+            try:
+                if str(m.getName()) != method_name:
+                    continue
+                try:
+                    m.setAccessible(True)
+                except Exception:
+                    pass
+                ref = self.host.hook_method(m, _gd__Hook(self, wrap(before), wrap(after)))
+                if ref:
+                    count += 1
+            except Exception as e:
+                self._log("挂钩 %s.%s 失败: %r" % (class_name, method_name, e))
+        if not count:
+            self._log("没挂上 %s.%s" % (class_name, method_name))
+        return count > 0
 
     def _menu(self, item_id, text, on_click, menu_type="chat"):
         if not self.enabled:
@@ -17814,6 +17844,14 @@ class _ge__Base:
 
         item = {"item_id": item_id, "text": text, "on_click": safe,
                 "menu_type": menu_type}
+        try:
+            from base_plugin import MenuItemData
+            return self.host.add_menu_item(MenuItemData(
+                menu_type=_gd__menu_type(menu_type),
+                item_id="%s_%s" % (__id__, item_id), text=text,
+                icon="msg_settings", on_click=safe))
+        except Exception:
+            pass
         try:
             return self.host.add_menu_item(item)
         except Exception:

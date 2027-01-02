@@ -242,7 +242,7 @@ __id__ = "xiaoyu_toolbox_pack"
 __name__ = "实用工具合集·小鱼版"
 __description__ = '日常小工具合集。\n侧边栏入口、定位头像、保存文件、内存小组件、媒体工具、迷你悬浮窗、拖放发送、防剧透、话题播放、保存贴纸、图片识字、下载速度、文档查看、刷屏折叠、批量下音乐、时长排序、定时动态、屏幕取色、贴纸克隆、语录图、搜歌下载、礼物搜索、字幕条、快捷入口、音乐快捷控制、曲目信息编辑、音乐均衡器、音频频谱分析、桌面播放组件、按ID搜插件、音量均衡、切歌淡入淡出、一起听歌、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.33"
+__version__ = "1.3.34"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -3155,12 +3155,20 @@ class OkGramPlugin(_HostComponent):
         # UiTweaks hook refs
         self.hook_join_request_direct_profile_refs = []
 
-        for name, install in (
-            ("ok_images", self._hook_images),
-            ("ok_status", self._hook_status),
-            ("playlists", self._hook_playlists),
-            ("split_tabs", self._hook_split_tabs),
-        ):
+        # 子开关关着零挂载 (改子开关后重载插件生效): 清晰图片/
+        # 状态循环是每帧热钩, 全关时一个都不挂; 播放列表两项
+        # (切歌从头播/话题列表) 全关不挂, 拆页两项全关不挂。
+        _installs = []
+        if self.opt_images:
+            _installs.append(("ok_images", self._hook_images))
+        if self.opt_status:
+            _installs.append(("ok_status", self._hook_status))
+        if (self.get_setting("ok_reset_progress", True)
+                or self.get_setting("ok_topic_playlist", True)):
+            _installs.append(("playlists", self._hook_playlists))
+        if self.flags.get("media") or self.flags.get("voice"):
+            _installs.append(("split_tabs", self._hook_split_tabs))
+        for name, install in _installs:
             try:
                 install()
             except Exception:
@@ -4258,9 +4266,6 @@ STALE_FIX = False
 # 网站：浮动窗口下方的聊天。Telegram 认为网站抽屉打开时就不绘制聊天
 #（ActionBarLayout.sheetFragment）。窗口浮动期间，临时「摘掉」抽屉，关闭时恢复。
 SITE_FIX = True
-# 设置页插件名称上方的贴纸：贴纸包和其中贴纸的索引（0 为第一个）
-STICKER_SET = "NewsEmoji"
-STICKER_INDEX = 53
 
 
 # ---------------- 工具 ----------------
@@ -5900,6 +5905,10 @@ class MiniAppFloatPlugin(_HostComponent):
     def on_plugin_load(self):
         self.windows = {}
         self._hook_refs = []
+        # 浮动模式子开关关着零挂载 (改后重载插件生效), 也不弹
+        # 首次重启提示。
+        if not self.get_setting("mini_enabled", True):
+            return
         for name in SHEET_CLASSES:
             try:
                 cls = find_class(name)
@@ -8741,7 +8750,9 @@ class OutgoingDragController:
             return
 
         self.reset()
-        if not self.plugin.get_setting("dd_enable_drag_out", True):
+        _drag_out = bool(self.plugin.get_setting("dd_enable_drag_out", True))
+        _text_drag = bool(self.plugin.get_setting("dd_enable_text_drag", True))
+        if not _drag_out and not _text_drag:
             return
 
         lx, ly = float(event.getX()), float(event.getY())
@@ -8756,12 +8767,14 @@ class OutgoingDragController:
         if chat_activity is None:
             return
 
-        if self.plugin.get_setting("dd_enable_text_drag", True):
+        if _text_drag:
             preselected = self._get_preselected_text_if_ready(chat_activity, msg_obj)
             if preselected:
                 self._arm_timer(cell, msg_obj, event, "selected_text", preselected, HOLD_ALREADY_SELECTED_MS)
                 return
 
+        if not _drag_out:
+            return
         if self._is_text_selection_active(chat_activity):
             return
 
@@ -9700,7 +9713,9 @@ class ChatActivityViewHook(MethodHook):
 
                     et = get_message_edit_text(chat_activity)
                     if et:
-                        _bind(et, drag=True, touch=True)
+                        _bind(et, drag=True, touch=bool(
+                            self.plugin.get_setting(
+                                "dd_enable_text_drag", True)))
                         self.plugin._dd_setup_et = True
                 except Exception as e:
                     self.plugin.log(f"[DirectDrop] Setup error: {e}")
@@ -9758,6 +9773,10 @@ class DirectDropPlugin(_HostComponent):
         self._pv_session = None
         self._doc_sheet_session = None
         self._bound_views = []  # 修复（合并版）：登记绑过监听的 View，卸载时摘除
+        self._bound_keys = set()  # 与 _bound_views 同步清, 否则重载后旧键挡住重绑
+        self._dd_setup_cid = 0
+        self._dd_setup_at = 0.0
+        self._dd_setup_et = False
         self._last_drag_source_dialog = 0
         self._last_drag_start_time = 0.0
         self._suppress_lp_until = 0.0
@@ -9765,6 +9784,15 @@ class DirectDropPlugin(_HostComponent):
         self._drag_controller = OutgoingDragController(self)
 
         CachedClasses.init()
+
+        # 子开关决定挂载 (改后重载插件生效): 预览关了不挂文档/
+        # 查看器预览钩; 拖出与拖字都关了不挂消息格/列表触摸热钩。
+        # 聊天页拖放接收与发送参数注入没有对应子开关 (是拖放发送
+        # 本体), 总开关开着就挂。
+        _dd_preview = bool(self.get_setting(
+            "dd_open_preview_before_send", True))
+        _dd_drag_out = bool(self.get_setting("dd_enable_drag_out", True))
+        _dd_text_drag = bool(self.get_setting("dd_enable_text_drag", True))
 
         ca_cls = find_class(CLS_CHAT_ACTIVITY)
         if ca_cls is not None:
@@ -9781,7 +9809,7 @@ class DirectDropPlugin(_HostComponent):
                 self._unhooks.extend(unhook_send)
 
         dl_cls = CachedClasses.doc_layout
-        if dl_cls is not None:
+        if _dd_preview and dl_cls is not None:
             unhook_dl_show = self.hook_all_methods(dl_cls, "onShow", DocumentLayoutOnShowHook(self))
             if unhook_dl_show:
                 self._unhooks.extend(unhook_dl_show)
@@ -9791,7 +9819,7 @@ class DirectDropPlugin(_HostComponent):
                 self._unhooks.extend(unhook_dl_send)
 
         epv_cls = CachedClasses.empty_pv_provider
-        if epv_cls is not None:
+        if _dd_preview and epv_cls is not None:
             for pv_m_name in (
                 "allowCaption",
                 "canScrollAway",
@@ -9812,7 +9840,7 @@ class DirectDropPlugin(_HostComponent):
                     self._unhooks.extend(unhook_pv)
 
         pv_cls = CachedClasses.photo_viewer
-        if pv_cls is not None:
+        if _dd_preview and pv_cls is not None:
             unhook_pv_send = self.hook_all_methods(
                 pv_cls, "sendButtonPressed", PhotoViewerInternalSendHook(self)
             )
@@ -9820,7 +9848,7 @@ class DirectDropPlugin(_HostComponent):
                 self._unhooks.extend(unhook_pv_send)
 
         cell_cls = find_class(CLS_CHAT_MESSAGE_CELL)
-        if cell_cls is not None:
+        if (_dd_drag_out or _dd_text_drag) and cell_cls is not None:
             unhook_cell = self.hook_all_methods(cell_cls, "onTouchEvent", CellTouchHook(self))
             if unhook_cell:
                 self._unhooks.extend(unhook_cell)
@@ -9830,7 +9858,7 @@ class DirectDropPlugin(_HostComponent):
                 self._unhooks.extend(unhook_lp)
 
         rlv_cls = find_class(CLS_RECYCLER_LIST_VIEW)
-        if rlv_cls is not None:
+        if (_dd_drag_out or _dd_text_drag) and rlv_cls is not None:
             unhook_rlv = self.hook_all_methods(rlv_cls, "dispatchTouchEvent", ListTouchMonitorHook(self))
             if unhook_rlv:
                 self._unhooks.extend(unhook_rlv)
@@ -9841,6 +9869,12 @@ class DirectDropPlugin(_HostComponent):
         # 插件引用。View 无 listener getter，只能对登记过的 View 清空。
         bound = list(getattr(self, "_bound_views", []))
         self._bound_views = []
+        # 键集合同步清空: 只清登记表不清键, 重载后 _bind 见旧键
+        # 直接跳过, 拖放监听再也绑不上。setup 节流状态一并复位。
+        self._bound_keys = set()
+        self._dd_setup_cid = 0
+        self._dd_setup_at = 0.0
+        self._dd_setup_et = False
 
         def _unbind():
             for (_key, view) in bound:
@@ -12002,7 +12036,9 @@ class XiaoyuToolboxPack(BasePlugin):
         self._sync_ui_lang()
         self._loaded = []
         for key, name, comp in self._components():
-            if not self.get_setting(key, True):
+            # 全新安装默认对齐一键推荐组合 (内存小组件/迷你悬浮窗
+            # 默认关, 其余开); 已存设置值不受影响。
+            if not self.get_setting(key, _XY_RECOMMENDED.get(key, True)):
                 if key == "pack_ram_enabled":
                     try:
                         comp._remove_pill_residual()
@@ -12127,7 +12163,8 @@ class XiaoyuToolboxPack(BasePlugin):
         }
         for key, label in labels:
             rows.append(Switch(key=key, text=label,
-                               subtext=descriptions.get(key), default=True,
+                               subtext=descriptions.get(key),
+                               default=_XY_RECOMMENDED.get(key, True),
                                on_change=lambda v, k=key: self._on_master_change(k, v)))
         return rows
 
@@ -12155,7 +12192,6 @@ Clean-room 说明：原插件均无许可证。本文件只依据功能规格、
   download_eta           —— @Nedomyzekant
   shareui_fservice       —— @shareui (@doctashare)
   EasyShortcuts          —— @chizumeij / @meiji_dev
-  compact_plugins        —— @zwylair（原 id: zwyCompactPlugins）
   mini_app_domain        —— @itsbodyq
 
 契约：每插件一个类 Comp_<原id>，__init__(self, host)；
@@ -12260,7 +12296,7 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.33 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.34 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -12358,22 +12394,6 @@ def _gb__field(obj, *names):
 def _gb__java_file(path):
     from java.io import File
     return File(str(path))
-
-
-def _gb__runnable(fn):
-    try:
-        from java.lang import Runnable
-        from base_plugin import dynamic_proxy
-
-        class _R(dynamic_proxy(Runnable)):
-            def run(self):
-                try:
-                    fn()
-                except Exception:
-                    pass
-        return _R()
-    except Exception:
-        return None
 
 
 # ================================================================ 1. 本地改名
@@ -12943,145 +12963,6 @@ class _gb_Comp_download_eta(_gb__Base):
 # ================================================================ 6. 快捷替换
 
 
-# ================================================================ 7. 插件列表折叠
-class _gb_Comp_compact_plugins(_gb__Base):
-    """插件列表折叠：藏起插件说明，点小箭头才展开，列表更清爽。"""
-
-    prefix = "cmp_"
-    title = "插件列表折叠"
-
-    def __init__(self, host):
-        super().__init__(host)
-        self._expanded = set()
-
-    def on_load(self):
-        self._loaded = True
-        self._hook("com.exteragram.messenger.plugins.ui.components.PluginCell",
-                   "set", after=self._on_cell_set)
-
-    def _on_cell_set(self, param, *args):
-        if not self.enabled:
-            return
-        cell = _gb__this_of(param, args)
-        if cell is None:
-            return
-        desc = _gb__field(cell, "descriptionView")
-        if desc is None:
-            return
-        plugin = _gb__field(cell, "plugin")
-        pid = None
-        try:
-            pid = str(plugin.getId()) if plugin is not None else str(id(cell))
-        except Exception:
-            pid = str(id(cell))
-        if pid not in self._expanded and\
-                bool(self._get("cmp_default_expanded", False)):
-            self._expanded.add(pid)
-        expanded = pid in self._expanded
-        self._set_visible(desc, expanded)
-        # 需求（requirements）区域跟说明一起折叠
-        req = None
-        for name in ("requirementsView", "requirementsLayout", "depsView"):
-            req = _gb__field(cell, name)
-            if req is not None:
-                break
-        if req is not None:
-            self._set_visible(req, expanded)
-        self._ensure_toggle(cell, pid, desc, expanded, req)
-
-    def _set_visible(self, view, visible):
-        try:
-            from android.view import View
-
-            view.setVisibility(View.VISIBLE if visible else View.GONE)
-        except Exception:
-            try:
-                view.setVisibility(0 if visible else 8)
-            except Exception:
-                pass
-
-    def _find_toggle(self, cell):
-        try:
-            for i in range(cell.getChildCount()):
-                child = cell.getChildAt(i)
-                tag = child.getTag()
-                if tag is not None and str(tag).startswith("cmp_toggle"):
-                    return child
-        except Exception:
-            pass
-        return None
-
-    def _apply_expanded(self, pid, desc, req, btn):
-        expanded = pid in self._expanded
-        animate = bool(self._get("cmp_animate", True))
-        for view in (desc, req):
-            if view is None:
-                continue
-            if animate and expanded:
-                self._set_visible(view, True)
-                try:
-                    view.setAlpha(0.0)
-                    view.animate().alpha(1.0).setDuration(180).start()
-                except Exception:
-                    pass
-            elif animate and not expanded:
-                try:
-                    view.animate().alpha(0.0).setDuration(120).withEndAction(
-                        _gb__runnable(lambda v=view: self._set_visible(v, False))
-                    ).start()
-                except Exception:
-                    self._set_visible(view, False)
-            else:
-                self._set_visible(view, expanded)
-        if btn is not None:
-            btn.setText("▾ 收起说明" if expanded else "▸ 展开说明")
-            if animate:
-                try:
-                    btn.animate().rotation(0.0 if expanded else -90.0)\
-                        .setDuration(150).start()
-                except Exception:
-                    pass
-
-    def _ensure_toggle(self, cell, pid, desc, expanded, req=None):
-        # 列表回收复用：按钮已存在时更新 tag/文字/点击闭包，不留旧插件状态。
-        try:
-            from android.widget import TextView
-            from android_utils import OnClickListener
-
-            btn = self._find_toggle(cell)
-            if btn is None:
-                btn = TextView(cell.getContext())
-                cell.addView(btn)
-            btn.setTag("cmp_toggle:" + str(pid))
-            btn.setText("▾ 收起说明" if expanded else "▸ 展开说明")
-
-            def on_click(_v, pid=pid, desc=desc, req=req, btn=btn):
-                if pid in self._expanded:
-                    self._expanded.discard(pid)
-                else:
-                    self._expanded.add(pid)
-                self._apply_expanded(pid, desc, req, btn)
-
-            btn.setOnClickListener(OnClickListener(on_click))
-        except Exception as e:
-            self._log("加展开按钮失败: %s" % e)
-
-    def settings_rows(self):
-        return [
-            _gb__header("插件列表折叠"),
-            _gb__switch("cmp_enabled", "折叠插件说明",
-                    "插件列表里先藏起说明，点展开才看", False),
-            _gb__switch("cmp_default_expanded", "默认展开",
-                    "打开列表时说明就是展开的", False),
-            _gb__switch("cmp_animate", "展开动画",
-                    "展开收起时带动画效果", True),
-        ]
-
-
-# 原 id 别名（原插件 id 为 zwyCompactPlugins）
-_gb_Comp_zwyCompactPlugins = _gb_Comp_compact_plugins
-
-
 # ================================================================ 8. 小程序域名
 
 
@@ -13092,8 +12973,6 @@ _gb___all__ = [
     "Comp_download_eta",
     "Comp_shareui_fservice",
     "Comp_EasyShortcuts",
-    "Comp_compact_plugins",
-    "Comp_zwyCompactPlugins",
     "Comp_mini_app_domain",
 ]
 
@@ -13110,11 +12989,6 @@ NagramXF 插件 clean-room 重写 · C 组（小鱼版）
   save_emoji          原作者 @uipurple
   OCR_2_Clip          原作者 @Iorela
   spam_collapse       原作者 @dekma0091 && @DefinitelyNotDekma
-  downloader          原作者 @itsv1eds
-  screenshot_privacy  原作者 @idkwhatlhavetodotobewithyou & @meeownnews
-  Hidden_Folder       原作者 @anivplugins（原 __id__ 为 local_hidden_folder）
-  networktools        原作者 @yzewe（原 __id__ 为 whoisZ）
-  unlimited_select    原作者 @mishabotov
 
 契约：每件一个类 Comp_<原id>，__init__(self, host)；host 提供
 get_setting/set_setting/log/hook_method/add_menu_item；
@@ -13195,7 +13069,7 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
-        if self.PREFIX and not self._enabled():  # v1.3.33 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._enabled():  # v1.3.34 关着零挂载, 改开关重载生效
             return False
         def _wrapped(*args, **kwargs):
             try:
@@ -13325,34 +13199,6 @@ class _gc__Base(object):
             except Exception:
                 pass
         self._log("%s: %s" % (title, body[:500]))
-        return False
-
-
-def _gc__param_result(param):
-    for attr in ("getResult", "get_result"):
-        try:
-            return getattr(param, attr)()
-        except Exception:
-            pass
-    for attr in ("result", "return_value"):
-        try:
-            return getattr(param, attr)
-        except Exception:
-            pass
-    return None
-
-
-def _gc__param_set_result(param, value):
-    for attr in ("setResult", "set_result"):
-        try:
-            getattr(param, attr)(value)
-            return True
-        except Exception:
-            pass
-    try:
-        param.result = value
-        return True
-    except Exception:
         return False
 
 
@@ -13859,6 +13705,7 @@ class _gc_Comp_spam_collapse(_gc__Base):
         self._persist(force=True)
         super().on_unload()
         self._tracker = None
+        self._spam_decide_cache = {}
 
     def _ensure_tracker(self):
         if self._tracker is None:
@@ -13900,6 +13747,8 @@ class _gc_Comp_spam_collapse(_gc__Base):
     def _on_reset(self, *args, **kwargs):
         self._tracker = _gc__RepeatTracker(
             self._ensure_tracker().threshold, self._ensure_tracker().window)
+        # 计数重置了, 旧判定缓存一并清, 否则格子还按旧判定藏着。
+        self._spam_decide_cache = {}
         self._set("spam_state_json", "[]")
         self._log("刷屏计数已重置")
         return True
@@ -13998,6 +13847,15 @@ class _gc_Comp_spam_collapse(_gc__Base):
                 return result
         return self.check(sender, text, now=now)
 
+    @staticmethod
+    def _set_cell_visible(cell, visible):
+        if cell is None:
+            return
+        try:
+            cell.setVisibility(0 if visible else 8)  # VISIBLE / GONE
+        except Exception:
+            pass
+
     def _on_cell(self, param):
         cell = _gc__param_this(param)
         args = _gc__param_args(param)
@@ -14005,6 +13863,10 @@ class _gc_Comp_spam_collapse(_gc__Base):
         # v1.3.26 流畅度: 判定按(会话,消息id)缓存。滚动时同一条
         # 消息反复重绑, 原来每次都反射摸文本/发送者/媒体标识并
         # 重新计数(还会把重绑误数成重复)。命中缓存直接套结果。
+        # 缓存带过期时间 (一个刷屏窗口): 过期后重新判定, 不再
+        # 一条消息判过一次就永远藏/永远放。格子是回收复用的:
+        # 不折叠时必须恢复可见, 否则藏过的格子复用到正常消息
+        # 上会把正常消息也藏掉。
         _ck = None
         try:
             _ck = (int(msg.getDialogId()), int(msg.getId()))
@@ -14016,14 +13878,17 @@ class _gc_Comp_spam_collapse(_gc__Base):
         if _cache is None:
             _cache = {}
             self._spam_decide_cache = _cache
+        _now = time.monotonic()
         if _ck is not None and _ck in _cache:
-            if _cache[_ck] and self._get("spam_hide_cell", True) \
-                    and cell is not None:
-                try:
-                    cell.setVisibility(8)
-                except Exception:
-                    pass
-            return None
+            _hit = _cache[_ck]
+            # 旧格式 (纯 bool) 视为已过期, 走重新判定。
+            if isinstance(_hit, tuple) and len(_hit) == 2 \
+                    and _now < _hit[1]:
+                self._set_cell_visible(
+                    cell,
+                    not (_hit[0] and self._get("spam_hide_cell", True)))
+                return None
+            del _cache[_ck]
         text = sender = None
         for attr in ("messageText", "text", "caption"):
             try:
@@ -14040,1419 +13905,30 @@ class _gc_Comp_spam_collapse(_gc__Base):
             except Exception:
                 pass
         if not text and not self._get("spam_media", True):
+            self._set_cell_visible(cell, True)
             return None
         collapse, count = self.check_message(sender, text=text, media=msg)
         if _ck is not None:
             if len(_cache) > 1024:
-                _cache.clear()
-            _cache[_ck] = bool(collapse)
+                # 先清过期项, 还超才整清。
+                for _k in [_k for _k, _v in list(_cache.items())
+                           if not (isinstance(_v, tuple)
+                                   and len(_v) == 2 and _now < _v[1])]:
+                    _cache.pop(_k, None)
+                if len(_cache) > 1024:
+                    _cache.clear()
+            try:
+                _ttl = max(30, int(self._ensure_tracker().window))
+            except Exception:
+                _ttl = 120
+            _cache[_ck] = (bool(collapse), _now + _ttl)
         if collapse:
             self._log("刷屏折叠：第 %d 次重复「%s」" % (
                 count, (text or "[图片/贴纸]")[:40]))
-            if self._get("spam_hide_cell", True) and cell is not None:
-                try:
-                    cell.setVisibility(8)  # View.GONE
-                except Exception:
-                    pass
+        self._set_cell_visible(
+            cell, not (collapse and self._get("spam_hide_cell", True)))
         return None
 
-
-# ==================================================================
-# 4) downloader：链接下媒体（直链真下；第三方解析可选自备、默认关）
-# ==================================================================
-class _gc_Comp_downloader(_gc__Base):
-    PREFIX = "dl_"
-    TITLE = "链接下载"
-
-    def __init__(self, host):
-        super().__init__(host)
-        self._jobs = {}      # url -> {"cancel": bool, "done": bytes}（正在下）
-        self._lock = threading.Lock()
-        self._queue = queue.Queue()
-        self._qlock = threading.Lock()
-        self._qjobs = {}     # id -> 队列任务 dict（排队/下中/完成/失败/取消）
-        self._qseq = 0
-        self._workers = 0
-
-    def settings_rows(self):
-        return self._rows([
-            self._master("链接下载", "开了菜单里多一项按链接下载"),
-            ("input", "dl_folder", "存到哪个文件夹",
-             "留空存系统下载；填名字就在下载里建子文件夹", "NagramDownloads"),
-            ("switch", "dl_use_parser", "用第三方解析服务",
-             "默认关。开了才把链接发给下面你自备的解析服务，本插件不内置任何解析站", False),
-            ("input", "dl_parser_url", "解析服务地址（自备）",
-             "你自己的 Cobalt 兼容服务地址；没填就只下直链", ""),
-            ("input", "dl_parser_key", "解析服务密钥（自备）",
-             "你的服务要密钥才填，没有就留空", ""),
-            ("selector", "dl_quality", "想要多清楚",
-             "只对解析服务管用，直链下到什么是什么", 0,
-             ["最高", "1080p", "720p", "480p", "只要声音"]),
-            ("input", "dl_max_mb", "最大下多少兆",
-             "超过就停，防下到一半没空间；0 是不限", "0"),
-            ("input", "dl_concurrency", "同时下几个",
-             "其余排队等；1 最稳，最多 4", "1"),
-            ("input", "dl_queue_max", "队列最多排几个",
-             "排满了再点下载会提示先等", "20"),
-        ])
-
-    def on_load(self):
-        super().on_load()
-        self._menu("按链接下载", self._on_menu)
-        self._menu("下载队列状态", self._on_queue_status)
-        self._menu("取消全部下载", self._on_cancel_all)
-
-    def on_unload(self):
-        try:
-            self.cancel_all()
-        except Exception:
-            pass
-        super().on_unload()
-
-    # --- 队列：排队/去重/并发/取消/状态（真实现）---
-    def _concurrency(self):
-        try:
-            return max(1, min(4, int(self._get("dl_concurrency", 1) or 1)))
-        except Exception:
-            return 1
-
-    def _queue_max(self):
-        try:
-            return max(1, min(200, int(self._get("dl_queue_max", 20) or 20)))
-        except Exception:
-            return 20
-
-    def enqueue(self, url, filename=None):
-        """入队，返回任务 dict 副本；同链接排队/下中不重复入队。"""
-        url = str(url or "").strip()
-        if not re.match(r"^https?://", url):
-            raise ValueError("只认 http/https 链接")
-        with self._qlock:
-            for job in self._qjobs.values():
-                if job["url"] == url and job["state"] in ("queued", "running"):
-                    return dict(job, duplicate=True)
-            waiting = sum(1 for j in self._qjobs.values()
-                          if j["state"] in ("queued", "running"))
-            if waiting >= self._queue_max():
-                raise RuntimeError("下载队列满了（%d 个），等下完再加" % waiting)
-            self._qseq += 1
-            job = {"id": self._qseq, "url": url, "filename": filename,
-                   "state": "queued", "progress": 0, "done_bytes": 0,
-                   "dest": None, "error": None, "enqueued_at": time.time(),
-                   "position": waiting + 1}
-            self._qjobs[job["id"]] = job
-            # 历史只留最近 50 条，防无限涨
-            done_ids = [i for i, j in self._qjobs.items()
-                        if j["state"] not in ("queued", "running")]
-            for old in sorted(done_ids)[:-50]:
-                self._qjobs.pop(old, None)
-        self._queue.put(job["id"])
-        self._ensure_workers()
-        self._log("已排队下载（第 %d 个）: %s" % (job["position"], url[:80]))
-        return dict(job)
-
-    def _ensure_workers(self):
-        with self._qlock:
-            want = self._concurrency()
-            while self._workers < want:
-                self._workers += 1
-                threading.Thread(target=self._worker, daemon=True).start()
-
-    def _worker(self):
-        while True:
-            job_id = self._queue.get()
-            try:
-                with self._qlock:
-                    job = self._qjobs.get(job_id)
-                    if job is None or job["state"] == "cancelled":
-                        continue
-                    job["state"] = "running"
-                    url, filename = job["url"], job["filename"]
-                try:
-                    dest = self.download(url) if not filename else\
-                        self.download_direct(url, filename)
-                    with self._qlock:
-                        job.update(state="done", dest=dest, progress=100)
-                    self._log("下载完成: %s" % dest)
-                except Exception as exc:
-                    with self._qlock:
-                        job.update(
-                            state="cancelled" if "已取消" in str(exc) else "failed",
-                            error=str(exc))
-                    self._log("下载%s: %s" % (
-                        "已取消" if job["state"] == "cancelled" else "失败", exc))
-            except Exception as exc:
-                self._log("下载队列出错: %s" % exc)
-            finally:
-                self._queue.task_done()
-
-    def queue_status(self):
-        with self._qlock:
-            jobs = [dict(j) for j in sorted(
-                self._qjobs.values(), key=lambda j: j["id"])]
-        pos = 0
-        for job in jobs:
-            if job["state"] in ("queued", "running"):
-                pos += 1
-                job["position"] = pos
-        return jobs
-
-    def wait_idle(self, timeout=30):
-        """等队列下完（自检/调用方用），超时返回 False。"""
-        deadline = time.time() + timeout
-        while time.time() < deadline:
-            if not any(j["state"] in ("queued", "running")
-                       for j in self.queue_status()):
-                return True
-            time.sleep(0.02)
-        return False
-
-    def cancel_all(self):
-        count = 0
-        for job in self.queue_status():
-            if job["state"] in ("queued", "running") and self.cancel(job["url"]):
-                count += 1
-        return count
-
-    def _on_queue_status(self, *args, **kwargs):
-        jobs = self.queue_status()
-        if not jobs:
-            text = "下载队列是空的"
-        else:
-            text = "\n".join(
-                "#%d [%s] %d%% %s%s" % (
-                    j["id"], j["state"], j["progress"], j["url"][:60],
-                    (" -> " + str(j["dest"])) if j["dest"] else
-                    (("（" + str(j["error"]) + "）") if j["error"] else ""))
-                for j in jobs[-20:])
-        self._show_text("下载队列", text)
-        return jobs
-
-    def _on_cancel_all(self, *args, **kwargs):
-        count = self.cancel_all()
-        self._log("已取消 %d 个下载" % count)
-        return count
-
-    # --- 核心：直链下载（真实现，带取消/限速上限/进度日志）---
-    def download_direct(self, url, filename=None, timeout=30):
-        url = str(url or "").strip()
-        if not re.match(r"^https?://", url):
-            raise ValueError("只认 http/https 链接")
-        folder = str(self._get("dl_folder", "NagramDownloads") or "").strip()
-        dest_dir = os.path.join(_gc__downloads_dir(), _gc__safe_name(folder)) if folder\
-            else _gc__downloads_dir()
-        os.makedirs(dest_dir, exist_ok=True)
-        name = _gc__safe_name(filename or urllib.parse.unquote(
-            urllib.parse.urlparse(url).path.rsplit("/", 1)[-1]), "download.bin")
-        dest = os.path.join(dest_dir, name)
-        part = dest + ".part"
-        try:
-            max_bytes = int(float(self._get("dl_max_mb", 0) or 0) * 1024 * 1024)
-        except Exception:
-            max_bytes = 0
-        job = {"cancel": False, "done": 0}
-        with self._lock:
-            self._jobs[url] = job
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp,\
-                    open(part, "wb") as fh:
-                total = int(resp.headers.get("Content-Length") or 0)
-                last_log = 0
-                while True:
-                    if job["cancel"]:
-                        raise RuntimeError("已取消")
-                    chunk = resp.read(256 * 1024)
-                    if not chunk:
-                        break
-                    fh.write(chunk)
-                    job["done"] += len(chunk)
-                    if max_bytes and job["done"] > max_bytes:
-                        raise RuntimeError("超过设置的最大大小，停了")
-                    with self._qlock:  # 同步队列进度，状态页能看
-                        running = [q for q in self._qjobs.values()
-                                   if q["state"] == "running"]
-                        targets = [q for q in running if q["url"] == url] or\
-                            (running if len(running) == 1 else [])
-                        for qjob in targets:
-                            qjob["done_bytes"] = job["done"]
-                            if total:
-                                qjob["progress"] = job["done"] * 100 // total
-                    if total and job["done"] - last_log > total // 10:
-                        last_log = job["done"]
-                        self._log("下载中 %s：%d%%" % (name, job["done"] * 100 // total))
-            os.replace(part, dest)
-            return dest
-        except Exception:
-            try:
-                os.remove(part)
-            except Exception:
-                pass
-            raise
-        finally:
-            with self._lock:
-                self._jobs.pop(url, None)
-
-    def cancel(self, url):
-        """排队中的直接标取消；正在下的置取消标记，下一块就停。"""
-        found = False
-        with self._qlock:
-            for qjob in self._qjobs.values():
-                if qjob["url"] == url and qjob["state"] == "queued":
-                    qjob["state"] = "cancelled"
-                    found = True
-                elif qjob["url"] == url and qjob["state"] == "running":
-                    found = True
-        with self._lock:
-            job = self._jobs.get(url)
-            if job:
-                job["cancel"] = True
-                found = True
-        return found
-
-    # --- 可选：用户自备的第三方解析服务（默认关）---
-    def resolve_via_parser(self, url, timeout=30):
-        if not self._get("dl_use_parser", False):
-            raise RuntimeError("第三方解析没开（设置里开，并填你自备的服务地址）")
-        base = str(self._get("dl_parser_url", "") or "").strip().rstrip("/")
-        if not base:
-            raise RuntimeError("没填解析服务地址，需自备，本插件不内置解析站")
-        qualities = ["max", "1080", "720", "480", "audio"]
-        try:
-            quality = qualities[int(self._get("dl_quality", 0) or 0)]
-        except Exception:
-            quality = "max"
-        payload = {"url": url, "videoQuality": quality,
-                   "downloadMode": "audio" if quality == "audio" else "auto"}
-        headers = {"Content-Type": "application/json", "Accept": "application/json"}
-        key = str(self._get("dl_parser_key", "") or "").strip()
-        if key:
-            headers["Authorization"] = "Api-Key " + key
-        req = urllib.request.Request(base + "/", data=json.dumps(payload).encode(),
-                                     headers=headers)
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            out = json.loads(resp.read().decode("utf-8", "ignore"))
-        direct = out.get("url") or ""
-        if not direct and out.get("picker"):
-            direct = (out["picker"][0] or {}).get("url") or ""
-        if not direct:
-            raise RuntimeError("解析服务没给出直链: %s" % str(out)[:200])
-        return direct
-
-    def download(self, url):
-        """先试直链；不是直链且开了自备解析，才走解析。"""
-        url = str(url or "").strip()
-        if re.search(r"\.(mp4|mov|mkv|webm|mp3|m4a|ogg|jpg|jpeg|png|webp|gif)"
-                     r"(\?|$)", url, re.I):
-            return self.download_direct(url)
-        if self._get("dl_use_parser", False):
-            return self.download_direct(self.resolve_via_parser(url))
-        # 没开解析也先按直链试一次，很多站给的就是文件本身
-        return self.download_direct(url)
-
-    def _on_menu(self, *args, **kwargs):
-        url = None
-        for a in list(args) + list(kwargs.values()):
-            if isinstance(a, str) and a.startswith("http"):
-                url = a
-                break
-        if not url:
-            self._log("没拿到链接，长按一条带链接的消息再点下载")
-            return None
-        try:
-            return self.enqueue(url)
-        except Exception as exc:
-            self._log("入队失败: %s" % exc)
-            return None
-
-
-# ==================================================================
-# 5) screenshot_privacy：截图前把名字/头像/时间糊掉
-# ==================================================================
-class _gc_Comp_screenshot_privacy(_gc__Base):
-    PREFIX = "scp_"
-    TITLE = "截图隐私"
-
-    def __init__(self, host):
-        super().__init__(host)
-        self._masking = False  # 手动模式下当前是否糊着
-
-    def settings_rows(self):
-        return self._rows([
-            self._master("截图隐私", "开了截图前能把隐私糊掉"),
-            ("selector", "scp_work_mode", "什么时候糊",
-             "手动：点菜单才糊；一直糊：开着就全糊", 0,
-             ["手动点菜单", "一直糊着"]),
-            ("switch", "scp_hide_names", "糊掉名字",
-             "发消息的人名换成下面那句", True),
-            ("input", "scp_name_placeholder", "名字换成什么",
-             "截图里所有名字都显示这个", "朋友"),
-            ("switch", "scp_hide_time", "糊掉时间",
-             "消息旁边的时间不显示", True),
-            ("switch", "scp_hide_header", "糊掉顶部标题",
-             "聊天顶部的名字换成占位字", True),
-            ("switch", "scp_hide_avatars", "糊掉头像",
-             "头像位置变空白（简化版，不画假头像）", False),
-            ("switch", "scp_hide_reply_names", "回复里的名字也糊",
-             "引用回复里的人名一起换掉", True),
-            ("switch", "scp_random_names", "随机假名（每人一个）",
-             "开了不同人换不同假名，同一人始终同一个，看着更自然", False),
-            ("input", "scp_exception_ids", "例外聊天（不糊）",
-             "填聊天/用户编号，逗号分隔；这些聊天截图时不糊", ""),
-        ])
-
-    # 自写通用假名池（不对应真人）
-    _FAKE_NAMES = ("小明", "小红", "小刚", "小丽", "阿强", "阿珍", "大伟",
-                   "小雪", "阿杰", "小梅", "老陈", "小林", "阿涛", "小芳",
-                   "大鹏", "小雨", "阿峰", "小慧", "老王", "小娟", "阿斌",
-                   "小玲", "大海", "小燕", "阿军", "小敏", "老刘", "小萍")
-
-    def on_load(self):
-        super().on_load()
-        self._menu("截图隐私：糊上/还原", self._toggle)
-        self._menu("截图隐私：这个聊天例外/取消例外", self._toggle_exception)
-
-    def fake_name(self, original):
-        """同一原名永远同一假名（哈希选名+数字后缀防撞），纯逻辑可测。"""
-        raw = str(original or "").strip()
-        if not raw:
-            return str(self._get("scp_name_placeholder", "朋友") or "朋友")
-        digest = hashlib.sha256(raw.encode("utf-8", "ignore")).hexdigest()
-        base = self._FAKE_NAMES[int(digest[:8], 16) % len(self._FAKE_NAMES)]
-        return "%s%s" % (base, int(digest[8:12], 16) % 90 + 10)
-
-    def exception_ids(self):
-        raw = str(self._get("scp_exception_ids", "") or "")
-        return set(x.strip() for x in re.split(r"[,，\s]+", raw) if x.strip())
-
-    def set_exception(self, chat_id, exempt=True):
-        ids = self.exception_ids()
-        (ids.add if exempt else ids.discard)(str(chat_id))
-        self._set("scp_exception_ids", ",".join(sorted(ids)))
-        return ids
-
-    def _param_ids(self, param):
-        """从钩子参数里摸可能的聊天/用户编号集合。"""
-        ids = set()
-        objs = [_gc__param_this(param)] + _gc__param_args(param)
-        for obj in objs:
-            if isinstance(obj, (int, str)) and str(obj).lstrip("-").isdigit():
-                ids.add(str(obj))
-                continue
-            for attr in ("dialogId", "chatId", "userId", "id", "getDialogId",
-                         "getChatId", "currentDialogId"):
-                try:
-                    v = getattr(obj, attr)
-                    v = v() if callable(v) else v
-                    if v is not None and str(v).lstrip("-").isdigit():
-                        ids.add(str(v))
-                except Exception:
-                    pass
-        return ids
-
-    def _is_exception(self, param):
-        try:
-            return bool(self._param_ids(param) & self.exception_ids())
-        except Exception:
-            return False
-
-    def _toggle_exception(self, *args, **kwargs):
-        cid = None
-        for a in list(args) + list(kwargs.values()):
-            if isinstance(a, (int, str)) and str(a).lstrip("-").isdigit():
-                cid = str(a)
-                break
-            for attr in ("dialogId", "chatId", "id", "getDialogId"):
-                try:
-                    v = getattr(a, attr)
-                    v = v() if callable(v) else v
-                    if v is not None:
-                        cid = str(v)
-                        break
-                except Exception:
-                    pass
-            if cid:
-                break
-        if not cid:
-            self._log("没拿到这个聊天的编号，也可去设置里手填例外名单")
-            return None
-        exempt = cid not in self.exception_ids()
-        self.set_exception(cid, exempt)
-        self._log("这个聊天已设为例外，截图不糊" if exempt
-                  else "已取消例外，这个聊天恢复糊")
-        return exempt
-        name_cb = lambda p: self._mask_name(p)          # noqa: E731
-        # 接口事实：取名字/时间走下面这些宿主方法
-        for cls, method in (
-                ("org.telegram.messenger.UserObject", "getUserName"),
-                ("org.telegram.messenger.UserObject", "getFirstName"),
-                ("org.telegram.ui.Cells.ChatMessageCell", "getAuthorName"),
-                ("org.telegram.ui.Components.ChatAvatarContainer", "getTitle")):
-            self._hook(cls, method, name_cb)
-        self._hook("org.telegram.ui.Cells.ChatMessageCell", "getNameFromDialogId",
-                   lambda p: self._mask_name(p, key="scp_hide_reply_names"))
-        self._hook("org.telegram.ui.Cells.ChatMessageCell", "timeString",
-                   self._mask_time)
-        self._hook("org.telegram.ui.Cells.ChatMessageCell", "setAvatar",
-                   self._mask_avatar)
-
-    def _active(self):
-        try:
-            mode = int(self._get("scp_work_mode", 0) or 0)
-        except Exception:
-            mode = 0
-        return True if mode == 1 else self._masking
-
-    def _toggle(self, *args, **kwargs):
-        self._masking = not self._masking
-        self._log("已糊上，截完图记得点还原" if self._masking else "已还原显示")
-        return self._masking
-
-    def _mask_name(self, param, key="scp_hide_names"):
-        if self._active() and self._get(key, True)\
-                and not self._is_exception(param):
-            if self._get("scp_random_names", False):
-                original = _gc__param_result(param)
-                if not original:  # 拿不到原名就拿编号做种子，仍一人一假名
-                    ids = self._param_ids(param)
-                    original = sorted(ids)[0] if ids else ""
-                _gc__param_set_result(param, self.fake_name(original))
-            else:
-                _gc__param_set_result(param, str(
-                    self._get("scp_name_placeholder", "朋友") or "朋友"))
-        return None
-
-    def _mask_time(self, param):
-        if self._active() and self._get("scp_hide_time", True)\
-                and not self._is_exception(param):
-            _gc__param_set_result(param, "")
-        return None
-
-    def _mask_avatar(self, param):
-        if self._active() and self._get("scp_hide_avatars", False)\
-                and not self._is_exception(param):
-            cell = _gc__param_this(param)
-            try:
-                cell.setAlpha(0.0)
-            except Exception:
-                pass
-        return None
-
-
-# ==================================================================
-# 6) Hidden_Folder：本地隐藏聊天（密码锁）
-# ==================================================================
-class _gc_Comp_Hidden_Folder(_gc__Base):
-    PREFIX = "hid_"
-    TITLE = "隐藏聊天"
-
-    def __init__(self, host):
-        super().__init__(host)
-        self._unlocked = False
-
-    def settings_rows(self):
-        return self._rows([
-            self._master("隐藏聊天", "开了能把聊天藏起来"),
-            ("input", "hid_passcode_new", "设密码（填完自动存）",
-             "填了就存成加密样子，原密码不留；留空不改", ""),
-            ("switch", "hid_lock_on_load", "每次打开先锁着",
-             "开了重启后要输密码才看得见藏的聊天", True),
-            ("switch", "hid_hide_unread", "未读数也不算藏的",
-             "简化版只记日志，角标数字可能还会算上", False),
-            ("switch", "hid_hide_search", "搜索里也藏",
-             "锁着时搜索结果里也不出现藏的聊天", True),
-            ("switch", "hid_notification_log", "记通知日志",
-             "默认关。开了只记藏的聊天编号和时间，不记消息内容", False),
-            ("input", "hid_notification_log_max", "通知日志最多留几条",
-             "超了自动删最旧的", "50"),
-            ("text", None, "藏了几个聊天",
-             "在聊天长按菜单里点「藏起这个聊天」增减", None),
-        ])
-
-    def on_load(self):
-        super().on_load()
-        self._unlocked = not self._get("hid_lock_on_load", True)
-        # 设置页填的新密码转成哈希存，原值清掉
-        pending = str(self._get("hid_passcode_new", "") or "")
-        if pending:
-            self.set_passcode(pending)
-            self._set("hid_passcode_new", "")
-        self._menu("藏起/放出这个聊天", self._on_toggle_chat)
-        self._menu("隐藏聊天：上锁/解锁", self._on_lock_toggle)
-        self._menu("查看隐藏通知日志", self._on_show_notification_log)
-        # 接口事实：聊天列表数据走 DialogsActivity.getDialogsArray
-        self._hook("org.telegram.ui.DialogsActivity", "getDialogsArray",
-                   self._filter_dialogs)
-        # 搜索隐藏：搜索适配器/控制器候选口，挂不上只记日志不崩
-        for cls, method in (
-                ("org.telegram.ui.Adapters.DialogsSearchAdapter", "searchDialogs"),
-                ("org.telegram.ui.Adapters.DialogsSearchAdapter", "search"),
-                ("org.telegram.messenger.MessagesController", "searchDialogs")):
-            self._hook(cls, method, self._filter_search)
-        # 通知日志：通知控制器候选口，只记录不拦截（静默未做，见清单）
-        for cls, method in (
-                ("org.telegram.messenger.NotificationsController",
-                 "processNewMessage"),
-                ("org.telegram.messenger.NotificationsController",
-                 "showNotification"),
-                ("org.telegram.messenger.NotificationsController",
-                 "processLoadedUnreadMessages")):
-            self._hook(cls, method, self._on_notification)
-
-    # --- 密码（只存加盐哈希）---
-    def set_passcode(self, code):
-        salt = hashlib.sha256(os.urandom(16)).hexdigest()[:16]
-        digest = hashlib.sha256((salt + str(code)).encode()).hexdigest()
-        self._set("hid_passcode_hash", salt + "$" + digest)
-
-    def verify(self, code):
-        stored = str(self._get("hid_passcode_hash", "") or "")
-        if not stored:
-            return True  # 没设密码就不拦
-        try:
-            salt, digest = stored.split("$", 1)
-        except Exception:
-            return False
-        return hashlib.sha256((salt + str(code)).encode()).hexdigest() == digest
-
-    def unlock(self, code):
-        self._unlocked = self.verify(code)
-        return self._unlocked
-
-    def lock(self):
-        self._unlocked = False
-
-    # --- 藏的名单（存设置，逗号分隔 id）---
-    def hidden_ids(self):
-        raw = str(self._get("hid_chat_ids", "") or "")
-        return set(x.strip() for x in raw.split(",") if x.strip())
-
-    def set_hidden(self, chat_id, hide=True):
-        ids = self.hidden_ids()
-        (ids.add if hide else ids.discard)(str(chat_id))
-        self._set("hid_chat_ids", ",".join(sorted(ids)))
-        return ids
-
-    def is_hidden(self, chat_id):
-        return str(chat_id) in self.hidden_ids()
-
-    def filter_ids(self, chat_ids):
-        """锁着时把藏的剔掉；解锁了原样返回。（纯逻辑可测）"""
-        if self._unlocked:
-            return list(chat_ids)
-        hidden = self.hidden_ids()
-        return [c for c in chat_ids if str(c) not in hidden]
-
-    def filter_search_ids(self, chat_ids):
-        """搜索结果过滤：关了 hid_hide_search 就不拦。"""
-        if not self._get("hid_hide_search", True):
-            return list(chat_ids)
-        return self.filter_ids(chat_ids)
-
-    def _filter_search(self, param):
-        if self._unlocked or not self._get("hid_hide_search", True):
-            return None
-        return self._filter_dialogs(param)
-
-    # --- 通知日志（只记编号/时间/类型，不记内容；不拦截通知本身）---
-    def notification_log(self):
-        try:
-            rows = json.loads(str(
-                self._get("hid_notification_log_json", "") or "[]"))
-            return rows if isinstance(rows, list) else []
-        except Exception:
-            return []
-
-    def record_notification(self, chat_id, when=None, kind="message"):
-        """藏的聊天在锁着时来通知才记；开关关/解锁/没藏都不记。"""
-        if not self._get("hid_notification_log", False):
-            return None
-        if self._unlocked or not self.is_hidden(chat_id):
-            return None
-        try:
-            cap = max(1, min(500, int(
-                self._get("hid_notification_log_max", 50) or 50)))
-        except Exception:
-            cap = 50
-        entry = {"chat_id": str(chat_id),
-                 "time": int(when if when is not None else time.time()),
-                 "kind": str(kind or "message")[:30]}
-        rows = (self.notification_log() + [entry])[-cap:]
-        self._set("hid_notification_log_json", json.dumps(rows))
-        self._log("隐藏聊天有新通知（编号 %s，已记日志）" % chat_id)
-        return entry
-
-    def clear_notification_log(self):
-        self._set("hid_notification_log_json", "[]")
-        return True
-
-    def _on_notification(self, param):
-        try:
-            cid = self._extract_chat_id(_gc__param_args(param), {})
-            if cid is None:
-                obj = _gc__param_this(param)
-                cid = self._extract_chat_id([obj], {}) if obj is not None else None
-            if cid is not None:
-                self.record_notification(cid)
-        except Exception as exc:
-            self._log("记通知日志失败: %s" % exc)
-        return None
-
-    def _on_show_notification_log(self, *args, **kwargs):
-        rows = self.notification_log()
-        if not rows:
-            text = "没有隐藏通知日志（先在设置里打开「记通知日志」）"
-        else:
-            text = "\n".join(
-                "%s 聊天 %s（%s）" % (
-                    time.strftime("%m-%d %H:%M", time.localtime(r.get("time", 0))),
-                    r.get("chat_id"), r.get("kind")) for r in rows[-30:])
-        self._show_text("隐藏通知日志", text)
-        return rows
-
-    def _filter_dialogs(self, param):
-        if self._unlocked:
-            return None
-        result = _gc__param_result(param)
-        if result is None:
-            return None
-        hidden = self.hidden_ids()
-        if not hidden:
-            return None
-        try:
-            kept = []
-            for item in list(result):
-                cid = None
-                for attr in ("dialogId", "id", "chatId", "getDialogId"):
-                    try:
-                        v = getattr(item, attr)
-                        cid = v() if callable(v) else v
-                        break
-                    except Exception:
-                        pass
-                if str(cid) not in hidden:
-                    kept.append(item)
-            _gc__param_set_result(param, kept)
-        except Exception as exc:
-            self._log("过滤聊天列表失败: %s" % exc)
-        return None
-
-    def _extract_chat_id(self, args, kwargs):
-        stack = list(args) + list(kwargs.values())
-        seen = set()
-        while stack:
-            a = stack.pop(0)
-            if a is None or id(a) in seen:
-                continue
-            seen.add(id(a))
-            if isinstance(a, (int, str)) and str(a).lstrip("-").isdigit():
-                return str(a)
-            for attr in ("dialogId", "chatId", "getDialogId", "getChatId"):
-                try:
-                    v = getattr(a, attr)
-                    v = v() if callable(v) else v
-                    if v is not None and str(v).lstrip("-").isdigit():
-                        return str(v)
-                except Exception:
-                    pass
-            if any(k in type(a).__name__ for k in ("Dialog", "Chat", "User")):
-                try:
-                    v = getattr(a, "id")
-                    v = v() if callable(v) else v
-                    if v is not None and str(v).lstrip("-").isdigit():
-                        return str(v)
-                except Exception:
-                    pass
-            for attr in ("messageObject", "message", "dialog", "chat"):
-                try:
-                    v = getattr(a, attr)
-                    stack.append(v() if callable(v) else v)
-                except Exception:
-                    pass
-            if len(seen) > 30:
-                break
-        return None
-
-    def _on_toggle_chat(self, *args, **kwargs):
-        cid = self._extract_chat_id(args, kwargs)
-        if not cid:
-            self._log("没拿到这个聊天的编号")
-            return None
-        now_hidden = not self.is_hidden(cid)
-        self.set_hidden(cid, now_hidden)
-        self._log("已藏起这个聊天" if now_hidden else "已放出这个聊天")
-        return now_hidden
-
-    def _on_lock_toggle(self, *args, **kwargs):
-        code = ""
-        for a in list(args) + list(kwargs.values()):
-            if isinstance(a, str):
-                code = a
-                break
-        if self._unlocked:
-            self.lock()
-            self._log("已上锁，藏的聊天看不见了")
-        else:
-            ok = self.unlock(code)
-            self._log("已解锁" if ok else "密码不对，没解锁")
-        return self._unlocked
-
-
-# ==================================================================
-# 7) networktools：网络小工具命令（.zhelp 看清单）
-# ==================================================================
-class _gc_Comp_networktools(_gc__Base):
-    PREFIX = "net_"
-    TITLE = "网络工具"
-
-    COMMANDS = (".zhelp", ".dns", ".dig", ".ping", ".tcp", ".whois",
-                ".ipcalc", ".cidr", ".hash", ".b64", ".url", ".json",
-                ".curl", ".header", ".redirects", ".cert", ".myip",
-                # 本机可算（不联网）：jwt/mac/puny 等纯逻辑
-                ".jwt", ".mac", ".puny", ".uuid", ".pass", ".ts", ".calc",
-                ".hex", ".rot13", ".rev", ".len", ".ip", ".morse",
-                ".color", ".cron", ".chmod", ".bytes", ".httpstatus",
-                ".mime", ".ptr")
-
-    def settings_rows(self):
-        return self._rows([
-            self._master("网络工具", "开了能用 .zhelp 这类命令"),
-            ("switch", "net_external_enabled", "允许查外部接口",
-             "默认关。开了 .myip/.dig 才去问外部服务，本机能算的不受影响", False),
-            ("input", "net_timeout_sec", "等多久算超时（秒）",
-             "查不到就别死等", "8"),
-            ("switch", "net_log_result", "结果记日志",
-             "关了只返回不记", True),
-        ])
-
-    def on_load(self):
-        super().on_load()
-        self._menu("网络工具说明", lambda *a, **k: self._log(self.help_text()))
-        # 接口事实：发消息走 MessagesController.sendMessage
-        self._hook("org.telegram.messenger.MessagesController", "sendMessage",
-                   self._on_send)
-
-    def _timeout(self):
-        try:
-            return max(1, int(self._get("net_timeout_sec", 8) or 8))
-        except Exception:
-            return 8
-
-    def help_text(self):
-        return ("可用命令: " + " ".join(self.COMMANDS) +
-                "\n例: .dns example.com / .tcp example.com 443 / "
-                ".hash 你好 / .ipcalc 192.168.1.0/24"
-                "\n本机算（不联网）: .jwt 令牌 / .mac AA:BB:CC:DD:EE:FF / "
-                ".puny 中文.com / .calc 1+2*3 / .ts 1700000000 / .uuid")
-
-    def _on_send(self, param):
-        for a in _gc__param_args(param):
-            if isinstance(a, str) and a.strip().startswith("."):
-                result = self.handle_command(a.strip())
-                if result:
-                    self._log(result)
-                return None
-        return None
-
-    # --- 核心：命令分发（纯逻辑 + 标准库网络，真实现子集）---
-    def handle_command(self, text):
-        parts = str(text or "").strip().split()
-        if not parts:
-            return ""
-        cmd, args = parts[0].lower(), parts[1:]
-        arg = args[0] if args else ""
-        try:
-            if cmd == ".zhelp":
-                return self.help_text()
-            if cmd in (".dns", ".dig"):
-                return self._cmd_dns(arg)
-            if cmd == ".ping":
-                return self._cmd_ping(arg)
-            if cmd == ".tcp":
-                return self._cmd_tcp(arg, args[1] if len(args) > 1 else "443")
-            if cmd == ".whois":
-                return self._cmd_whois(arg)
-            if cmd in (".ipcalc", ".cidr"):
-                return self._cmd_ipcalc(arg)
-            if cmd == ".hash":
-                raw = " ".join(args).encode()
-                return "md5=%s\nsha1=%s\nsha256=%s" % (
-                    hashlib.md5(raw).hexdigest(),
-                    hashlib.sha1(raw).hexdigest(),
-                    hashlib.sha256(raw).hexdigest())
-            if cmd == ".b64":
-                raw = " ".join(args)
-                try:
-                    return base64.b64decode(raw, validate=True).decode(
-                        "utf-8", "ignore")
-                except Exception:
-                    return base64.b64encode(raw.encode()).decode()
-            if cmd == ".url":
-                raw = " ".join(args)
-                return urllib.parse.unquote(raw) if "%" in raw\
-                    else urllib.parse.quote(raw)
-            if cmd == ".json":
-                return json.dumps(json.loads(" ".join(args)),
-                                  ensure_ascii=False, indent=2)
-            if cmd in (".curl", ".header", ".redirects"):
-                return self._cmd_http(arg, cmd)
-            if cmd == ".cert":
-                return self._cmd_cert(arg)
-            if cmd == ".myip":
-                return self._cmd_myip()
-            # --- 本机可算（纯逻辑，不联网、不需 key）---
-            if cmd == ".jwt":
-                return self._cmd_jwt(arg)
-            if cmd == ".mac":
-                return self._cmd_mac(arg)
-            if cmd == ".puny":
-                return self._cmd_puny(arg)
-            if cmd == ".uuid":
-                return self._cmd_uuid(arg)
-            if cmd in (".pass", ".password"):
-                return self._cmd_pass(arg)
-            if cmd in (".ts", ".timestamp"):
-                return self._cmd_ts(" ".join(args))
-            if cmd == ".calc":
-                return self._cmd_calc(" ".join(args))
-            if cmd == ".hex":
-                return self._cmd_hex(" ".join(args))
-            if cmd == ".rot13":
-                return codecs.encode(" ".join(args), "rot_13")
-            if cmd == ".rev":
-                return " ".join(args)[::-1]
-            if cmd == ".len":
-                raw = " ".join(args)
-                return "字符 %d / 词 %d / 字节(UTF-8) %d" % (
-                    len(raw), len(raw.split()), len(raw.encode()))
-            if cmd == ".ip":
-                return self._cmd_ip(arg)
-            if cmd == ".morse":
-                return self._cmd_morse(" ".join(args))
-            if cmd == ".color":
-                return self._cmd_color(arg)
-            if cmd == ".cron":
-                return self._cmd_cron(" ".join(args))
-            if cmd == ".chmod":
-                return self._cmd_chmod(arg)
-            if cmd == ".bytes":
-                return self._cmd_bytes(arg)
-            if cmd == ".httpstatus":
-                return self._cmd_httpstatus(arg)
-            if cmd == ".mime":
-                return self._cmd_mime(arg)
-            if cmd == ".ptr":
-                return self._cmd_ptr(arg)
-            return "不认识这个命令，发 .zhelp 看清单"
-        except Exception as exc:
-            return "查失败了: %s" % exc
-
-    def _cmd_dns(self, host):
-        host = re.sub(r"^https?://", "", host).split("/")[0]
-        if not host:
-            return "用法: .dns 域名"
-        infos = socket.getaddrinfo(host, None)
-        addrs = sorted(set(i[4][0] for i in infos))
-        out = "%s -> %s" % (host, ", ".join(addrs) or "没解析到")
-        if self._get("net_external_enabled", False):
-            try:  # 外部 DoH，可选
-                url = "https://dns.google/resolve?name=%s&type=A" %\
-                    urllib.parse.quote(host)
-                with urllib.request.urlopen(url, timeout=self._timeout()) as r:
-                    data = json.loads(r.read().decode())
-                extra = [a.get("data") for a in data.get("Answer") or []]
-                if extra:
-                    out += "\nDoH: " + ", ".join(str(x) for x in extra)
-            except Exception as exc:
-                out += "\nDoH 查失败: %s" % exc
-        return out
-
-    def _cmd_ping(self, host):
-        host = re.sub(r"^https?://", "", host).split("/")[0].split(":")[0]
-        if not host:
-            return "用法: .ping 域名或IP"
-        times = []
-        for _ in range(3):  # 无 root 用 TCP 握手计时代替 ICMP
-            start = time.time()
-            try:
-                with socket.create_connection((host, 443),
-                                              timeout=self._timeout()):
-                    times.append((time.time() - start) * 1000)
-            except Exception:
-                try:
-                    with socket.create_connection((host, 80),
-                                                  timeout=self._timeout()):
-                        times.append((time.time() - start) * 1000)
-                except Exception:
-                    pass
-        if not times:
-            return "%s 连不上（443/80 都不通）" % host
-        return "%s 通了，平均 %.0fms（TCP 测的，不是真 ping）" % (
-            host, sum(times) / len(times))
-
-    def _cmd_tcp(self, host, port):
-        if not host:
-            return "用法: .tcp 域名 端口"
-        port = int(port)
-        start = time.time()
-        try:
-            with socket.create_connection((host, port), timeout=self._timeout()):
-                return "%s:%d 开着（%.0fms）" % (host, port,
-                                                 (time.time() - start) * 1000)
-        except Exception as exc:
-            return "%s:%d 没开或连不上: %s" % (host, port, exc)
-
-    def _cmd_whois(self, domain):
-        domain = re.sub(r"^https?://", "", domain).split("/")[0]
-        if not domain:
-            return "用法: .whois 域名"
-        with socket.create_connection(("whois.iana.org", 43),
-                                      timeout=self._timeout()) as sock:
-            sock.sendall((domain + "\r\n").encode())
-            data = b""
-            while True:
-                chunk = sock.recv(4096)
-                if not chunk:
-                    break
-                data += chunk
-                if len(data) > 20000:
-                    break
-        text = data.decode("utf-8", "ignore")
-        keep = [ln for ln in text.splitlines()
-                if any(k in ln.lower() for k in
-                       ("domain", "registrar", "created", "expiry",
-                        "expires", "status", "refer"))]
-        return "\n".join(keep[:20]) or text[:1000]
-
-    def _cmd_ipcalc(self, cidr):
-        if not cidr:
-            return "用法: .ipcalc 192.168.1.0/24"
-        net = ipaddress.ip_network(cidr, strict=False)
-        hosts = net.num_addresses - 2 if net.version == 4 and net.prefixlen < 31\
-            else net.num_addresses
-        first = net.network_address + 1 if hosts > 0 and net.prefixlen < 31\
-            else net.network_address
-        last = net.broadcast_address - 1 if hosts > 0 and net.prefixlen < 31\
-            else net.broadcast_address
-        return ("网段 %s\n掩码 %s\n广播 %s\n可用地址 %d 个（%s - %s）" % (
-            net, getattr(net, "netmask", "-"),
-            getattr(net, "broadcast_address", "-"), max(0, hosts),
-            first, last))
-
-    def _cmd_http(self, url, cmd):
-        if not url:
-            return "用法: %s 网址" % cmd
-        if not url.startswith("http"):
-            url = "https://" + url
-        chain = []
-
-        class _NoRedirect(urllib.request.HTTPRedirectHandler):
-            def redirect_request(self, req, fp, code, msg, headers, newurl):
-                chain.append("%s -> %s" % (code, newurl))
-                return super().redirect_request(req, fp, code, msg,
-                                                headers, newurl)
-        opener = urllib.request.build_opener(_NoRedirect)
-        req = urllib.request.Request(url, method="HEAD",
-                                     headers={"User-Agent": "Mozilla/5.0"})
-        try:
-            with opener.open(req, timeout=self._timeout()) as resp:
-                head = "%s %s" % (resp.status, resp.geturl())
-                headers = "\n".join("%s: %s" % kv for kv in resp.headers.items())
-        except urllib.error.HTTPError as exc:
-            head = "%s %s" % (exc.code, url)
-            headers = "\n".join("%s: %s" % kv for kv in (exc.headers or {}).items())
-        if cmd == ".redirects":
-            return "\n".join(chain) or "没跳转，直达"
-        if cmd == ".header":
-            return head + "\n" + headers
-        return head + ("\n跳转: " + " ; ".join(chain) if chain else "")
-
-    def _cmd_cert(self, host):
-        host = re.sub(r"^https?://", "", host).split("/")[0].split(":")[0]
-        if not host:
-            return "用法: .cert 域名"
-        ctx = ssl.create_default_context()
-        with socket.create_connection((host, 443), timeout=self._timeout()) as raw:
-            with ctx.wrap_socket(raw, server_hostname=host) as tls:
-                cert = tls.getpeercert()
-        subject = dict(x[0] for x in cert.get("subject") or [])
-        issuer = dict(x[0] for x in cert.get("issuer") or [])
-        return ("域名 %s\n颁发给 %s\n颁发者 %s\n到期 %s" % (
-            host, subject.get("commonName", "-"),
-            issuer.get("organizationName", issuer.get("commonName", "-")),
-            cert.get("notAfter", "-")))
-
-    def _cmd_myip(self):
-        if not self._get("net_external_enabled", False):
-            return "查自己公网 IP 要问外部服务，先在设置里打开「允许查外部接口」"
-        with urllib.request.urlopen("https://api.ipify.org",
-                                    timeout=self._timeout()) as resp:
-            return "你的公网 IP: " + resp.read().decode().strip()
-
-    # --- 本机可算命令（纯逻辑，不联网）---
-    @staticmethod
-    def _b64url_decode(seg):
-        seg = seg.strip().replace("-", "+").replace("_", "/")
-        seg += "=" * (-len(seg) % 4)
-        return base64.b64decode(seg)
-
-    def _cmd_jwt(self, token):
-        if not token:
-            return "用法: .jwt 令牌（只解码看内容，不验签，别把真令牌发给别人）"
-        parts = token.split(".")
-        if len(parts) != 3:
-            return "这不像 JWT（应是三段用 . 分隔）"
-        header = json.loads(self._b64url_decode(parts[0]).decode("utf-8", "ignore"))
-        payload = json.loads(self._b64url_decode(parts[1]).decode("utf-8", "ignore"))
-        lines = ["算法 %s / 类型 %s" % (header.get("alg", "-"),
-                                        header.get("typ", "-")),
-                 "内容: " + json.dumps(payload, ensure_ascii=False)]
-        now = int(time.time())
-        for key, label in (("iat", "签发"), ("nbf", "生效"), ("exp", "过期")):
-            if isinstance(payload.get(key), (int, float)):
-                ts = int(payload[key])
-                when = datetime.datetime.fromtimestamp(
-                    ts, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
-                extra = ""
-                if key == "exp":
-                    extra = "（已过期）" if ts < now else\
-                        "（还剩 %d 分钟）" % ((ts - now) // 60)
-                lines.append("%s %s%s" % (label, when, extra))
-        lines.append("注：只解码，未验签，不能证明令牌是真的")
-        return "\n".join(lines)
-
-    def _cmd_mac(self, raw):
-        if not raw:
-            return "用法: .mac AA:BB:CC:DD:EE:FF"
-        hexpart = re.sub(r"[:\-.\s]", "", raw.strip())
-        if not re.fullmatch(r"[0-9a-fA-F]{12}", hexpart):
-            return "这不像 MAC 地址（应是 12 位十六进制）"
-        octets = [int(hexpart[i:i + 2], 16) for i in range(0, 12, 2)]
-        norm = ":".join("%02X" % o for o in octets)
-        kind = "广播" if octets == [255] * 6 else\
-            ("组播" if octets[0] & 1 else "单播")
-        admin = "本地管理（多半是随机/虚拟的）" if octets[0] & 2\
-            else "全球唯一（厂商烧录）"
-        return ("MAC %s\n厂商前缀(OUI) %s\n类型 %s / %s\n"
-                "注：厂商名要查外部库，本机只给前缀" % (
-                    norm, ":".join("%02X" % o for o in octets[:3]),
-                    kind, admin))
-
-    def _cmd_puny(self, domain):
-        if not domain:
-            return "用法: .puny 中文.com 或 .puny xn--fiqs8s.com"
-        domain = re.sub(r"^https?://", "", domain).split("/")[0].strip(".")
-        labels = domain.split(".")
-        if any(l.lower().startswith("xn--") for l in labels):
-            decoded = ".".join(
-                l.encode("ascii").decode("idna") if l.lower().startswith("xn--")
-                else l for l in labels)
-            return "Punycode %s\n解码 %s" % (domain, decoded)
-        encoded = ".".join(
-            l.encode("idna").decode("ascii") if any(ord(c) > 127 for c in l)
-            else l for l in labels)
-        return "域名 %s\nPunycode %s" % (domain, encoded)
-
-    def _cmd_uuid(self, arg):
-        try:
-            count = max(1, min(10, int(arg or 1)))
-        except Exception:
-            count = 1
-        return "\n".join(str(uuid.uuid4()) for _ in range(count))
-
-    def _cmd_pass(self, arg):
-        try:
-            length = max(8, min(128, int(arg or 20)))
-        except Exception:
-            length = 20
-        alphabet = string.ascii_letters + string.digits + "!@#$%^&*-_=+"
-        return "".join(secrets.choice(alphabet) for _ in range(length))
-
-    def _cmd_ts(self, raw):
-        raw = (raw or "").strip()
-        if not raw:
-            now = int(time.time())
-            return "现在 %d（%s）" % (now, datetime.datetime.fromtimestamp(
-                now).strftime("%Y-%m-%d %H:%M:%S 本地"))
-        if re.fullmatch(r"-?\d+(\.\d+)?", raw):
-            value = float(raw)
-            unit = "秒"
-            if abs(value) >= 1e17:
-                value, unit = value / 1e9, "纳秒"
-            elif abs(value) >= 1e14:
-                value, unit = value / 1e6, "微秒"
-            elif abs(value) >= 1e11:
-                value, unit = value / 1e3, "毫秒"
-            dt = datetime.datetime.fromtimestamp(value)
-            utc = datetime.datetime.fromtimestamp(
-                value, datetime.timezone.utc)
-            return ("%s 时间戳 %s\n本地 %s\nUTC %s" % (
-                unit, raw, dt.strftime("%Y-%m-%d %H:%M:%S"),
-                utc.strftime("%Y-%m-%d %H:%M:%S")))
-        dt = datetime.datetime.fromisoformat(raw.replace("Z", "+00:00"))
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=datetime.timezone.utc)
-        return "%s\n时间戳 %d" % (raw, int(dt.timestamp()))
-
-    def _cmd_calc(self, expr):
-        if not expr:
-            return "用法: .calc 1+2*3（支持 + - * / // % ** 和括号）"
-        if len(expr) > 200:
-            return "式子太长"
-        ops = {ast.Add: operator.add, ast.Sub: operator.sub,
-               ast.Mult: operator.mul, ast.Div: operator.truediv,
-               ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod,
-               ast.Pow: operator.pow, ast.USub: operator.neg,
-               ast.UAdd: operator.pos}
-        funcs = {"sqrt": lambda x: x ** 0.5, "abs": abs, "round": round,
-                 "min": min, "max": max}
-
-        def ev(node):
-            if isinstance(node, ast.Expression):
-                return ev(node.body)
-            if isinstance(node, ast.Constant) and\
-                    isinstance(node.value, (int, float)):
-                return node.value
-            if isinstance(node, ast.BinOp) and type(node.op) in ops:
-                left, right = ev(node.left), ev(node.right)
-                if isinstance(node.op, ast.Pow) and abs(right) > 1000:
-                    raise ValueError("指数太大")
-                result = ops[type(node.op)](left, right)
-                if abs(result) > 1e308:
-                    raise ValueError("结果太大")
-                return result
-            if isinstance(node, ast.UnaryOp) and type(node.op) in ops:
-                return ops[type(node.op)](ev(node.operand))
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)\
-                    and node.func.id in funcs:
-                return funcs[node.func.id](*[ev(a) for a in node.args])
-            raise ValueError("只认数字和 + - * / // % ** 括号、sqrt/abs/round/min/max")
-        result = ev(ast.parse(expr, mode="eval"))
-        if isinstance(result, float) and result.is_integer():
-            result = int(result)
-        return "%s = %s" % (expr, result)
-
-    def _cmd_hex(self, raw):
-        if not raw:
-            return "用法: .hex 你好 或 .hex e4bda0e5a5bd"
-        compact = re.sub(r"\s+", "", raw)
-        if re.fullmatch(r"[0-9a-fA-F]+", compact) and len(compact) % 2 == 0\
-                and any(c.isdigit() for c in compact):
-            try:
-                return bytes.fromhex(compact).decode("utf-8")
-            except Exception:
-                pass
-        return raw.encode().hex()
-
-    def _cmd_ip(self, raw):
-        if not raw:
-            return "用法: .ip 192.168.1.1"
-        ip = ipaddress.ip_address(raw.strip())
-        kinds = []
-        for flag, label in ((ip.is_private, "私有"), (ip.is_global, "公网"),
-                            (ip.is_loopback, "回环"), (ip.is_link_local, "链路本地"),
-                            (ip.is_multicast, "组播"), (ip.is_reserved, "保留"),
-                            (ip.is_unspecified, "未指定")):
-            if flag:
-                kinds.append(label)
-        return ("IP %s（IPv%d）\n类型 %s\n反向域名 %s" % (
-            ip, ip.version, "/".join(kinds) or "普通",
-            ip.reverse_pointer))
-
-    _MORSE = {c: m for c, m in zip(
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
-        (".-", "-...", "-.-.", "-..", ".", "..-.", "--.", "....", "..",
-         ".---", "-.-", ".-..", "--", "-.", "---", ".--.", "--.-", ".-.",
-         "...", "-", "..-", "...-", ".--", "-..-", "-.--", "--..",
-         "-----", ".----", "..---", "...--", "....-", ".....", "-....",
-         "--...", "---..", "----."))}
-
-    def _cmd_morse(self, raw):
-        if not raw:
-            return "用法: .morse SOS 或 .morse ... --- ..."
-        if re.fullmatch(r"[.\-/ ]+", raw):
-            reverse = {v: k for k, v in self._MORSE.items()}
-            return " ".join(
-                "".join(reverse.get(code, "?") for code in word.split())
-                for word in raw.split("/"))
-        return " / ".join(
-            " ".join(self._MORSE.get(c, "?") for c in word.upper())
-            for word in raw.split())
-
-    def _cmd_color(self, raw):
-        if not raw:
-            return "用法: .color #ff8800 或 .color 255,136,0"
-        raw = raw.strip()
-        if "," in raw:
-            r, g, b = [max(0, min(255, int(x))) for x in raw.split(",")[:3]]
-        else:
-            hexpart = raw.lstrip("#")
-            if len(hexpart) == 3:
-                hexpart = "".join(c * 2 for c in hexpart)
-            if not re.fullmatch(r"[0-9a-fA-F]{6}", hexpart):
-                return "这不像颜色（#rrggbb 或 r,g,b）"
-            r, g, b = (int(hexpart[i:i + 2], 16) for i in (0, 2, 4))
-        h, light, sat = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
-        return ("#%02X%02X%02X\nRGB %d,%d,%d\nHSL %d,%d%%,%d%%" % (
-            r, g, b, r, g, b, round(h * 360), round(sat * 100),
-            round(light * 100)))
-
-    def _cmd_cron(self, raw):
-        parts = (raw or "").split()
-        if len(parts) != 5:
-            return "用法: .cron 分 时 日 月 周（如 .cron 30 8 * * 1-5）"
-        labels = ("分钟", "小时", "日", "月", "星期")
-        ranges = ((0, 59), (0, 23), (1, 31), (1, 12), (0, 7))
-        lines = []
-        for label, field, (lo, hi) in zip(labels, parts, ranges):
-            if field == "*":
-                desc = "每" + label
-            elif field.startswith("*/"):
-                desc = "每 %s %s" % (field[2:], label)
-            else:
-                for piece in field.split(","):
-                    for num in piece.split("-"):
-                        if num.isdigit() and not lo <= int(num) <= hi:
-                            return "%s %s 超出范围 %d-%d" % (label, num, lo, hi)
-                desc = field
-            lines.append("%s: %s" % (label, desc))
-        return "\n".join(lines)
-
-    def _cmd_chmod(self, raw):
-        if not re.fullmatch(r"[0-7]{3,4}", raw or ""):
-            return "用法: .chmod 755"
-        digits = raw[-3:]
-        out = ""
-        for d in digits:
-            v = int(d)
-            out += ("r" if v & 4 else "-") + ("w" if v & 2 else "-") +\
-                ("x" if v & 1 else "-")
-        special = ""
-        if len(raw) == 4 and raw[0] != "0":
-            special = "（特殊位 %s：setuid/setgid/sticky）" % raw[0]
-        return "%s = %s%s" % (raw, out, special)
-
-    def _cmd_bytes(self, raw):
-        match = re.fullmatch(r"([\d.]+)\s*([kmgtp]?i?b?)?", (raw or "").lower())
-        if not match:
-            return "用法: .bytes 1536 或 .bytes 1.5mb"
-        value = float(match.group(1))
-        unit = match.group(2) or ""
-        mult = {"": 1, "b": 1, "k": 1000, "kb": 1000, "kib": 1024,
-                "m": 1000 ** 2, "mb": 1000 ** 2, "mib": 1024 ** 2,
-                "g": 1000 ** 3, "gb": 1000 ** 3, "gib": 1024 ** 3,
-                "t": 1000 ** 4, "tb": 1000 ** 4, "tib": 1024 ** 4,
-                "p": 1000 ** 5, "pb": 1000 ** 5, "pib": 1024 ** 5}
-        if unit not in mult:
-            return "不认识这个单位，用 b/kb/mb/gb/tb 或 kib/mib/gib"
-        total = value * mult[unit]
-        human = total
-        for name in ("B", "KB", "MB", "GB", "TB", "PB"):
-            if human < 1000 or name == "PB":
-                return "%s = %d 字节 ≈ %.2f %s" % (raw, total, human, name)
-            human /= 1000
-
-    _HTTP_STATUS = {200: "OK 成功", 201: "Created 已创建", 204: "No Content 无内容",
-                    301: "Moved Permanently 永久跳转", 302: "Found 临时跳转",
-                    304: "Not Modified 没变，用缓存", 400: "Bad Request 请求有问题",
-                    401: "Unauthorized 没登录/没凭证", 403: "Forbidden 禁止访问",
-                    404: "Not Found 找不到", 405: "Method Not Allowed 方法不对",
-                    408: "Request Timeout 请求超时", 409: "Conflict 冲突",
-                    410: "Gone 已删除", 413: "Payload Too Large 太大",
-                    418: "I'm a teapot 茶壶（玩笑码）",
-                    429: "Too Many Requests 太频繁，被限流",
-                    500: "Internal Server Error 服务器出错",
-                    502: "Bad Gateway 网关坏了", 503: "Service Unavailable 服务不可用",
-                    504: "Gateway Timeout 网关超时"}
-
-    def _cmd_httpstatus(self, raw):
-        try:
-            code = int(raw)
-        except Exception:
-            return "用法: .httpstatus 404"
-        return "%d %s" % (code, self._HTTP_STATUS.get(code, "（常见表里没有这个码）"))
-
-    def _cmd_mime(self, raw):
-        if not raw:
-            return "用法: .mime png"
-        ext = raw if raw.startswith(".") else "." + raw.rsplit(".", 1)[-1]
-        guess, _enc = mimetypes.guess_type("file" + ext.lower())
-        return "%s -> %s" % (ext, guess or "不知道这个扩展名")
-
-    def _cmd_ptr(self, raw):
-        if not raw:
-            return "用法: .ptr 8.8.8.8"
-        ipaddress.ip_address(raw.strip())  # 先验格式
-        name, _aliases, _addrs = socket.gethostbyaddr(raw.strip())
-        return "%s -> %s" % (raw, name)
-
-
-# ==================================================================
-# 8) unlimited_select：去掉多选 100 条上限
-# ==================================================================
-class _gc_Comp_unlimited_select(_gc__Base):
-    PREFIX = "usel_"
-    TITLE = "多选不限量"
-
-    def settings_rows(self):
-        return self._rows([
-            self._master("多选不限量", "开了选消息不再卡 100 条"),
-            ("switch", "usel_allow_delete", "删的时候也放行",
-             "选了几百条一起删也别拦（删之前自己确认好）", True),
-            ("switch", "usel_log_count", "记一下选了几条",
-             "超 100 条时记日志，方便确认生效", False),
-        ])
-
-    def on_load(self):
-        super().on_load()
-        # 接口事实：多选走 ChatActivity 的这几个方法，limitReached 是上限标记
-        for method in ("addToSelectedMessages", "startMultiselect"):
-            self._hook("org.telegram.ui.ChatActivity", method, self._clear_limit)
-        self._hook("org.telegram.ui.ChatActivity", "deleteMessages",
-                   self._on_delete)
-
-    def _clear_limit(self, param):
-        chat = _gc__param_this(param)
-        if chat is None:
-            return None
-        for attr in ("limitReached", "selectedLimitReached"):
-            try:
-                setattr(chat, attr, False)
-            except Exception:
-                pass
-            try:  # 反射兜底（宿主内）
-                field = chat.getClass().getDeclaredField(attr)
-                field.setAccessible(True)
-                field.setBoolean(chat, False)
-            except Exception:
-                pass
-        if self._get("usel_log_count", False):
-            try:
-                ids = getattr(chat, "selectedMessagesIds")
-                size = ids.size() if hasattr(ids, "size") else len(ids)
-                if size > 100:
-                    self._log("已选 %d 条，超过原上限仍可继续" % size)
-            except Exception:
-                pass
-        return None
-
-    def _on_delete(self, param):
-        if self._get("usel_allow_delete", True):
-            self._clear_limit(param)
-        return None
-
-
-# C 组全部组件（供宿主合并包按序装载）
-_gc_GROUP_C_COMPONENTS = [
-    _gc_Comp_save_emoji,
-    _gc_Comp_OCR_2_Clip,
-    _gc_Comp_spam_collapse,
-    _gc_Comp_downloader,
-    _gc_Comp_screenshot_privacy,
-    _gc_Comp_Hidden_Folder,
-    _gc_Comp_networktools,
-    _gc_Comp_unlimited_select,
-]
 
 # ===== v1.3.1 新增组件装配（clean-room 重写，默认全关） =====
 _XY_NEW_COMPONENTS = [(_gc_Comp_save_emoji, "保存表情贴纸"), (_gc_Comp_OCR_2_Clip, "图片识字"), (_gb_Comp_download_eta, "下载速度"), (_gb_Comp_doc_viewer, "文档查看"), (_gc_Comp_spam_collapse, "刷屏折叠")]
@@ -15608,7 +14084,7 @@ class _gg__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.33 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.34 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -16074,7 +14550,7 @@ class _gh__Base:
         return _v
 
     def _hook(self, class_name, method_name, before=None, after=None):
-        if self.prefix and not self.enabled:  # v1.3.33 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.34 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -16281,17 +14757,6 @@ def _gh__send_request(req, on_ok, on_err=None):
         return False
     except Exception:
         return False
-
-
-# ================================================================ 1. 频道资料查看
-_gh__INVITE_RE = re.compile(r"(?:t\.me/(?:\+|joinchat/)|tg://join\?invite=)"
-                        r"([A-Za-z0-9_-]+)")
-_gh__USERNAME_RE = re.compile(r"(?:t\.me/|@|tg://resolve\?domain=)"
-                          r"([A-Za-z][A-Za-z0-9_]{3,31})")
-_gh__RESERVED = {"joinchat", "addstickers", "addemoji", "proxy", "socks",
-             "share", "c", "s", "boost", "iv", "login", "setlanguage",
-             "addtheme", "addlist", "giftcode", "invoice", "contact",
-             "m", "message"}
 
 
 # ================================================================ 2. 音频批量缓存
@@ -18373,11 +16838,34 @@ class _gj_Comp_equalizer(_gj__Base):
         if self._on():
             self._apply()
 
-    def _apply(self):
+    def on_unload(self):
+        self._alive = False
+        self._release_eq()
+
+    def _release_eq(self):
+        eq = getattr(self, "_eq", None)
+        self._eq = None
+        if eq is None:
+            return
         try:
-            from java import jclass
-            Eq = jclass("android.media.audiofx.Equalizer")
-            eq = Eq(0, 0)
+            eq.setEnabled(False)
+        except Exception:
+            pass
+        try:
+            eq.release()
+        except Exception:
+            pass
+
+    def _apply(self):
+        eq = getattr(self, "_eq", None)
+        try:
+            if eq is None:
+                from java import jclass
+                Eq = jclass("android.media.audiofx.Equalizer")
+                eq = Eq(0, 0)
+                self._eq = eq
+            # 复用同一个 Equalizer 改频段, 不再每次切预设新建一个
+            # 把旧的漏掉不 release。
             bands = self.PRESETS.get(self.preset_name(), [])
             for i, gain in enumerate(bands):
                 try:
@@ -18385,8 +16873,8 @@ class _gj_Comp_equalizer(_gj__Base):
                 except Exception:
                     pass
             eq.setEnabled(True)
-            self._eq = eq
         except Exception as e:
+            self._release_eq()
             self._log("均衡器挂载失败: %s" % e)
 
     def preset_name(self):
@@ -18859,45 +17347,6 @@ XiaoyuToolboxPack.apply_recommended = _xy_apply_recommended
 # 一遍被宿主旧开关状态回写覆盖的项 (不重建页面)。
 
 
-class _XyDummyComponent(object):
-    """组件构造失败时的占位: 设置页/装卸都安静, 不拖垮整包。"""
-
-    def create_settings(self, *a, **k):
-        return []
-
-    def settings_rows(self, *a, **k):
-        return []
-
-    def on_plugin_load(self, *a, **k):
-        pass
-
-    def on_plugin_unload(self, *a, **k):
-        pass
-
-    def on_load(self, *a, **k):
-        pass
-
-    def on_unload(self, *a, **k):
-        pass
-
-    def is_running(self, *a, **k):
-        return False
-
-    def __getattr__(self, name):
-        return lambda *a, **k: None
-
-
-def _xy_make_component(self, cls, label):
-    try:
-        return cls(self)
-    except Exception:
-        try:
-            self.log("[小鱼版] 组件 %s 构造失败, 已占位" % label)
-        except Exception:
-            pass
-        return _XyDummyComponent()
-
-
 def _xy_fallback_settings_rows(self):
     rows = []
     try:
@@ -19067,6 +17516,7 @@ XiaoyuToolboxPack.apply_recommended = _xy_apply_recommended_fast
 
 _XY_REC_GUARD_SECONDS = 15
 _XY_REC_PENDING_KEY = "_xy_rec_pending_until"
+_XY_REC_PENDING_VALUES_KEY = "_xy_rec_pending_values"
 _XY_REC_PENDING_SECONDS = 600
 
 _xy_rec_orig_dialog = _xy_restart_dialog
@@ -19128,8 +17578,10 @@ def _xy_rec_install_guard(self):
         pass
 
 
-def _xy_rec_label_map(self):
-    """从最近一次生成的设置行建 标题 -> 推荐值 (只留无歧义的)。"""
+def _xy_rec_label_map(self, values=None):
+    """从最近一次生成的设置行建 标题 -> 目标值 (只留无歧义的)。"""
+    if values is None:
+        values = _XY_RECOMMENDED
     labels = {}
     ambiguous = set()
     for row in getattr(self, "_xy_last_rows", None) or []:
@@ -19139,9 +17591,9 @@ def _xy_rec_label_map(self):
             else:
                 key = getattr(row, "key", None)
                 text = getattr(row, "text", None)
-            if key not in _XY_RECOMMENDED or not text:
+            if key not in values or not text:
                 continue
-            val = _XY_RECOMMENDED[key]
+            val = values[key]
             if not isinstance(val, bool):
                 continue
             text = str(text).strip()
@@ -19155,23 +17607,25 @@ def _xy_rec_label_map(self):
     return labels
 
 
-def _xy_rec_sync_rows(self):
+def _xy_rec_sync_rows(self, values=None):
     """原地改行对象: 滚动重绑/宿主回读行状态时都是新值。"""
+    if values is None:
+        values = _XY_RECOMMENDED
     for row in getattr(self, "_xy_last_rows", None) or []:
         try:
             if isinstance(row, dict):
                 key = row.get("key")
-                if key in _XY_RECOMMENDED:
-                    row["default"] = _XY_RECOMMENDED[key]
+                if key in values:
+                    row["default"] = values[key]
                     if "value" in row:
-                        row["value"] = _XY_RECOMMENDED[key]
+                        row["value"] = values[key]
                     if "checked" in row:
-                        row["checked"] = _XY_RECOMMENDED[key]
+                        row["checked"] = values[key]
                 continue
             key = getattr(row, "key", None)
-            if key not in _XY_RECOMMENDED:
+            if key not in values:
                 continue
-            val = _XY_RECOMMENDED[key]
+            val = values[key]
             for attr in ("default", "value", "checked"):
                 if hasattr(row, attr):
                     try:
@@ -19182,7 +17636,7 @@ def _xy_rec_sync_rows(self):
             continue
 
 
-def _xy_rec_sync_views(self, view):
+def _xy_rec_sync_views(self, view, values=None):
     """原地拨可见开关到推荐值, 不重建页面、不跳顶。
 
     从被点行往上找根, 递归收集节点; 对每个可勾选节点,
@@ -19191,7 +17645,7 @@ def _xy_rec_sync_views(self, view):
     """
     if view is None:
         return 0
-    labels = _xy_rec_label_map(self)
+    labels = _xy_rec_label_map(self, values)
     if not labels:
         return 0
     synced = 0
@@ -19275,10 +17729,17 @@ def _xy_rec_sync_views(self, view):
     return synced
 
 
-def _xy_rec_reassert(self):
-    """把被回写盖掉的推荐项复写回去, 返回复写数。"""
+def _xy_rec_reassert(self, values=None):
+    """把被回写盖掉的目标项复写回去, 返回复写数。
+
+    不传 values 时按当前守卫的目标值复写 (推荐/流畅组合共用
+    同一套守卫), 没有守卫才退回推荐组合。
+    """
+    if values is None:
+        guard = getattr(self, "_xy_rec_guard", None)
+        values = (guard.get("values") if guard else None) or _XY_RECOMMENDED
     fixed = 0
-    for key, val in list(_XY_RECOMMENDED.items()):
+    for key, val in list(values.items()):
         try:
             if not _xy_rec_equal(self.get_setting(key, None), val):
                 _xy_rec_write(self, key, val)
@@ -19436,8 +17897,23 @@ def _xy_rec22_load(self, *a, **k):
             if _xy_rec_now() < float(pending):
                 _xy_rec_install_guard(self)
                 globals()["_xy_rec_suppress_until"] = _xy_rec_now() + 20
-                _xy_rec_reassert(self)
+                _values = None
+                try:
+                    import json as _json
+                    _raw = self.get_setting(
+                        _XY_REC_PENDING_VALUES_KEY, None)
+                    if _raw:
+                        _parsed = _json.loads(str(_raw))
+                        if isinstance(_parsed, dict) and _parsed:
+                            _values = _parsed
+                except Exception:
+                    _values = None
+                _xy_rec_reassert(self, _values)
             _xy_rec_write(self, _XY_REC_PENDING_KEY, 0)
+            try:
+                _xy_rec_write(self, _XY_REC_PENDING_VALUES_KEY, "")
+            except Exception:
+                pass
     except Exception:
         pass
     if _xy_rec22_orig_load is not None:
@@ -19485,8 +17961,10 @@ def _xy_rec23_row_field(row, names):
     return None
 
 
-def _xy_rec23_label_map(self):
-    """标题 -> 推荐值, 兼容行对象多种属性名, 只留无歧义的。"""
+def _xy_rec23_label_map(self, values=None):
+    """标题 -> 目标值, 兼容行对象多种属性名, 只留无歧义的。"""
+    if values is None:
+        values = _XY_RECOMMENDED
     rows = getattr(self, "_xy_last_rows", None) or []
     if not rows:
         try:
@@ -19499,9 +17977,9 @@ def _xy_rec23_label_map(self):
         try:
             key = _xy_rec23_row_field(row, ("key", "setting_key", "id", "name"))
             text = _xy_rec23_row_field(row, ("text", "title", "label"))
-            if key not in _XY_RECOMMENDED or not text:
+            if key not in values or not text:
                 continue
-            val = _XY_RECOMMENDED[key]
+            val = values[key]
             if not isinstance(val, bool):
                 continue
             text = str(text).strip()
@@ -19603,10 +18081,10 @@ def _xy_rec23_flip(node, want, row_anc):
     return _xy_rec23_checked(node) == want
 
 
-def _xy_rec_sync_views_v23(self, view=None):
-    """原地拨可见开关到推荐值, 返回统计 dict。"""
+def _xy_rec_sync_views_v23(self, view=None, values=None):
+    """原地拨可见开关到目标值, 返回统计 dict。"""
     stats = {"matched": 0, "flipped": 0, "ok": 0, "failed": 0}
-    labels = _xy_rec23_label_map(self)
+    labels = _xy_rec23_label_map(self, values)
     if not labels:
         return stats
     root = _xy_rec23_root(view)
@@ -19730,15 +18208,20 @@ def _xy_rec23_reload(self):
         self._xy_rec_own_write = False
 
 
-def _xy_apply_recommended_v23(self, view=None, *args, **kw):
+def _xy_apply_values_v23(self, view, values, label_ok, label_failed):
+    """一键组合通用应用: 守卫+原地拨开关+写存档回读+待生效标记。
+
+    推荐组合与流畅优先组合共用; 只写存档会被设置页旧开关状态
+    在离开页面/重建时回写盖掉, 所以两边都必须走这套。
+    """
     globals()["_xy_rec_suppress_until"] = (
         _xy_rec_now() + _XY_REC_GUARD_SECONDS + 5)
     _xy_rec_install_guard(self)
-    _xy_rec_sync_rows(self)
-    _xy_rec_sync_views_v23(self, view)
+    _xy_rec_sync_rows(self, values)
+    _xy_rec_sync_views_v23(self, view, values)
     done = 0
     failed = []
-    for key, val in list(_XY_RECOMMENDED.items()):
+    for key, val in list(values.items()):
         try:
             cur = self.get_setting(key, None)
         except Exception:
@@ -19774,26 +18257,29 @@ def _xy_apply_recommended_v23(self, view=None, *args, **kw):
     self._xy_rec_guard = {
         "until": now + _XY_REC_GUARD_SECONDS,
         "cap": now + 60,
-        "values": dict(_XY_RECOMMENDED),
+        "values": dict(values),
     }
     try:
         _xy_rec_write(self, _XY_REC_PENDING_KEY,
                       int(now) + _XY_REC_PENDING_SECONDS)
+        import json as _json
+        _xy_rec_write(self, _XY_REC_PENDING_VALUES_KEY,
+                      _json.dumps(dict(values)))
     except Exception:
         pass
     _xy_rec_guard_thread(self)
     # 先原地拨, 再重建页面兜底: 两条路任一命中都当场翻。
-    _xy_rec_sync_views_v23(self, view)
+    _xy_rec_sync_views_v23(self, view, values)
     _xy_rec23_reload(self)
 
     def _recheck(second=False):
         try:
-            _xy_rec_reassert(self)
-            stats = _xy_rec_sync_views_v23(self, None)
+            _xy_rec_reassert(self, values)
+            stats = _xy_rec_sync_views_v23(self, None, values)
             if second and stats.get("failed"):
                 _xy_rec23_reload(self)
                 _xy_rec23_schedule(
-                    lambda: _xy_rec_sync_views_v23(self, None), 600)
+                    lambda: _xy_rec_sync_views_v23(self, None, values), 600)
         except Exception:
             pass
 
@@ -19801,14 +18287,20 @@ def _xy_apply_recommended_v23(self, view=None, *args, **kw):
     _xy_rec23_schedule(lambda: _recheck(True), 1300)
     globals()["_xy_rec_suppress_until"] = now + 3
     if failed:
-        label = ("一键推荐设置（已调好 %d 项，%d 项没写进去）"
-                 % (done, len(failed)))
+        label = label_failed % (done, len(failed))
     else:
-        label = "一键推荐设置（已调好 %d 项）" % done
+        label = label_ok % done
     if not _xy_rec23_schedule(
             lambda: _xy_rec_orig_dialog(label), 700):
         _xy_rec_orig_dialog(label)
     return done
+
+
+def _xy_apply_recommended_v23(self, view=None, *args, **kw):
+    return _xy_apply_values_v23(
+        self, view, _XY_RECOMMENDED,
+        "一键推荐设置（已调好 %d 项）",
+        "一键推荐设置（已调好 %d 项，%d 项没写进去）")
 
 
 _xy_apply_recommended = _xy_apply_recommended_v23
@@ -19923,22 +18415,17 @@ if _xy_perf_orig_set is not None:
     XiaoyuToolboxPack.set_setting = _xy_perf_set
 XiaoyuToolboxPack.create_settings = _xy_perf_settings
 
-# ===== v1.3.33 流畅优先组合 =====
+# ===== v1.3.34 流畅优先组合 =====
 # 点一下关掉本包最吃性能的项换流畅(其余设置不动), 重启生效。
 _XY_FLUID = {'ok_images': False, 'ok_status': False}
 _xy_fluid_orig_settings = XiaoyuToolboxPack.create_settings
-def _xy_apply_fluid(self, *args, **kw):
-    done = 0
-    for _k, _v in _XY_FLUID.items():
-        try:
-            self.set_setting(_k, _v); done += 1
-        except Exception:
-            pass
-    try:
-        _xy_restart_dialog("流畅优先组合(已关 %d 项重活, 重启生效)" % done)
-    except Exception:
-        pass
-    return done
+def _xy_apply_fluid(self, view=None, *args, **kw):
+    # 复用推荐组合的守卫/回读/原地拨开关/待生效标记: 只写存档
+    # 会被设置页旧开关状态回写盖回, 关了等于没关。
+    return _xy_apply_values_v23(
+        self, view, _XY_FLUID,
+        "流畅优先组合(已关 %d 项重活, 重启生效)",
+        "流畅优先组合(已关 %d 项重活, %d 项没写进去, 重启生效)")
 def _xy_fluid_settings(self, *args, **kw):
     rows = list(_xy_fluid_orig_settings(self, *args, **kw))
     if _XY_FLUID:
