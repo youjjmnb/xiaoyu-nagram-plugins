@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
 """
 玻璃界面美化·小鱼版（共存合并包）
+v1.3.17：页头层开着时主页侧边栏打开空白错位（菜单列表不见、只剩白面板），
+  一次性迁移先关页头层+标题守卫恢复侧边栏；手动再开时侧边栏守卫兜底
+  修复菜单列表的透明度/可见性/位移。关着零挂载。
 v1.3.9：原生三层（气泡/页头/资料）+底栏+标题守卫默认全关，
   一次性迁移把已存的开也关掉；关着零挂载（不装钩子不起引擎），
   开哪层开完重载插件生效。修设置页右移重复。
@@ -107,7 +110,7 @@ __id__ = "xiaoyu_glass_coexist"
 __name__ = "玻璃界面美化·小鱼版"
 __description__ = '界面变玻璃、更好看。\n气泡玻璃、玻璃底栏、页头玻璃、资料页玻璃、折叠介绍、迷你应用域名、未回复提醒、无限置顶、@我的文件夹、本地改名、诈骗标记、截图遮隐私、每账号主题、隐藏空动态、底栏入口、未读徽标、搜索开资料、隐藏话题钮、帖子加宽、侧边菜单、页签排序、在线绿点、一行式列表、底栏自定义、屏幕时间统计、精简界面、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.16"
+__version__ = "1.3.17"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -1509,6 +1512,8 @@ class XiaoyuGlassFusion(BasePlugin):
         self._header_last_open = 0
         self._header_click = None
         self._header_touch = None
+        self._drawer_guard_installed = False
+        self._drawer_repairing = False
 
     # ---------------- 设置读取 ----------------
 
@@ -1982,6 +1987,7 @@ class XiaoyuGlassFusion(BasePlugin):
     def _exp_toggle(self, new_value):
         try:
             if new_value:
+                self._install_drawer_guard()
                 _exp_engine.start(self)
             else:
                 _exp_engine.unload()
@@ -2351,6 +2357,157 @@ class XiaoyuGlassFusion(BasePlugin):
                              before=self._before_activity_touch,
                              stat_key="标题触摸", priority=100)
 
+    # ---------------- 侧边栏守卫 ----------------
+    # 页头 DEX 的 Layout/Tight 会替换 ActionBar/标题容器的
+    # onLayout/onMeasure，主页侧边栏打开时菜单列表被量错/移走：
+    # 只剩白色空白面板、聊天列表被挤到右边（2027-01-02 真机截图）。
+    # DEX 改不了，Python 层兜底：侧边栏每次布局/绘制后，把菜单
+    # 列表类视图的透明度/可见性/位移恢复原样。只在页头层开着时
+    # 挂钩，关着零挂载；一次性迁移先关页头层让侧边栏立刻恢复。
+
+    _DRAWER_LIST_HINTS = ("RecyclerListView", "RecyclerView", "ListView",
+                          "DrawerLayout", "DrawerProfile", "DrawerUser")
+
+    def _drawer_repair_view(self, view, depth=0):
+        """递归修复侧边栏子树里列表类视图，返回修了几处。"""
+        if view is None or depth > 8:
+            return 0
+        fixed = 0
+        try:
+            cls_name = str(view.getClass().getName())
+        except Exception:
+            cls_name = ""
+        if any(h in cls_name for h in self._DRAWER_LIST_HINTS):
+            try:
+                if float(view.getAlpha()) < 0.99:
+                    view.setAlpha(1.0)
+                    fixed += 1
+            except Exception:
+                pass
+            try:
+                if int(view.getVisibility()) != 0:
+                    view.setVisibility(0)
+                    fixed += 1
+            except Exception:
+                pass
+            # 菜单列表本身不该被平移（侧边栏滑动位移在外层容器上，
+            # 不动外层，免得和打开/关闭动画打架）。
+            if "Recycler" in cls_name or "ListView" in cls_name:
+                for getter, setter in (("getTranslationX", "setTranslationX"),
+                                       ("getTranslationY", "setTranslationY")):
+                    try:
+                        if abs(float(getattr(view, getter)())) > 0.5:
+                            getattr(view, setter)(0.0)
+                            fixed += 1
+                    except Exception:
+                        pass
+        try:
+            count = int(view.getChildCount())
+        except Exception:
+            return fixed
+        for i in range(min(count, 60)):
+            try:
+                fixed += self._drawer_repair_view(view.getChildAt(i),
+                                                  depth + 1)
+            except Exception:
+                continue
+        return fixed
+
+    def _drawer_repair_from_decor(self):
+        """从窗口根视图找侧边栏子树修复（类名带 Drawer 的那棵）。"""
+        try:
+            launch = find_class("org.telegram.ui.LaunchActivity")
+            activity = launch.instance if launch is not None else None
+            if activity is None:
+                return 0
+            decor = activity.getWindow().getDecorView()
+        except Exception:
+            return 0
+        fixed = 0
+        stack = [(decor, 0)]
+        seen = 0
+        while stack and seen < 400:
+            view, depth = stack.pop()
+            seen += 1
+            if view is None or depth > 10:
+                continue
+            try:
+                cls_name = str(view.getClass().getName())
+            except Exception:
+                cls_name = ""
+            if "Drawer" in cls_name:
+                fixed += self._drawer_repair_view(view)
+                continue
+            try:
+                count = int(view.getChildCount())
+            except Exception:
+                continue
+            for i in range(min(count, 40)):
+                try:
+                    stack.append((view.getChildAt(i), depth + 1))
+                except Exception:
+                    continue
+        return fixed
+
+    def _after_drawer_layout(self, param):
+        if self._drawer_repairing:
+            return
+        if not self._setting_bool("exp_enabled", False):
+            return
+        self._drawer_repairing = True
+        try:
+            fixed = self._drawer_repair_view(param.thisObject)
+            if fixed:
+                self._hit("drawer_fixed")
+                try:
+                    param.thisObject.requestLayout()
+                    param.thisObject.invalidate()
+                except Exception:
+                    pass
+        except Exception:
+            pass
+        finally:
+            self._drawer_repairing = False
+
+    def _after_main_resume_drawer(self, param):
+        if self._drawer_repairing:
+            return
+        if not self._setting_bool("exp_enabled", False):
+            return
+        self._drawer_repairing = True
+        try:
+            if self._drawer_repair_from_decor():
+                self._hit("drawer_fixed")
+        except Exception:
+            pass
+        finally:
+            self._drawer_repairing = False
+
+    def _install_drawer_guard(self):
+        if self._drawer_guard_installed:
+            return
+        self._drawer_guard_installed = True
+        for cls_name in ("org.telegram.ui.Components.DrawerLayoutContainer",
+                         "org.telegram.ui.ActionBar.DrawerLayoutContainer",
+                         "org.telegram.ui.Components.DrawerProfileCell"):
+            cls = _class_object(cls_name)
+            if cls is None:
+                continue
+            self._hook_arity(cls, "onLayout", 5,
+                             after=self._after_drawer_layout,
+                             stat_key="侧边栏布局", priority=100)
+            self._hook_arity(cls, "dispatchDraw", 1,
+                             after=self._after_drawer_layout,
+                             stat_key="侧边栏绘制", priority=100)
+        # 侧边栏类名对不上时靠主页恢复时从根视图找 Drawer 子树兜底。
+        for cls_name in ("org.telegram.ui.MainTabsActivity",
+                         "org.telegram.ui.DialogsActivity"):
+            cls = _class_object(cls_name)
+            if cls is not None:
+                self._hook_arity(cls, "onResume", 0,
+                                 after=self._after_main_resume_drawer,
+                                 stat_key="侧边栏恢复", priority=100)
+
     # ---------------- 生命周期 ----------------
 
     def on_plugin_load(self):
@@ -2384,6 +2541,16 @@ class XiaoyuGlassFusion(BasePlugin):
                 self.set_setting("diag_mig_139", 1)
         except Exception:
             pass
+        # v1.3.17 一次性迁移：页头层开着时主页侧边栏打开空白错位，
+        # 已存的开先关掉恢复侧边栏（之后可手动再开，开着时有
+        # 侧边栏守卫兜底；气泡/底栏/资料层不动）。
+        try:
+            if not self.get_setting("diag_mig_1317"):
+                self.set_setting("exp_enabled", False)
+                self.set_setting("exp_title_click_profile", False)
+                self.set_setting("diag_mig_1317", 1)
+        except Exception:
+            pass
         # 关着零挂载：只在对应总开关开着时才装钩子/起引擎。
         if self._active():
             self._install_bubble_hooks()
@@ -2398,6 +2565,10 @@ class XiaoyuGlassFusion(BasePlugin):
             except Exception as e:
                 _plog("header title fix install failed: %s" % e)
         if self._setting_bool("exp_enabled", False):
+            try:
+                self._install_drawer_guard()
+            except Exception as e:
+                _plog("drawer guard install failed: %s" % e)
             if not _exp_engine.start(self):
                 _exp_log("Java engine did not start; the stock header stays")
         else:
@@ -2497,9 +2668,10 @@ class XiaoyuGlassFusion(BasePlugin):
             self._switch_row("exp_enabled",
                              self._t("启用页头层", "Enable header layer"), False,
                              subtext=self._t("开了：聊天页顶部（名字那一栏）变玻璃样子"
-                                             "（默认关；开完重载插件）",
+                                             "（默认关；开完重载插件；侧边栏空白就关它）",
                                              "Master switch. On: the top bar of a chat turns "
-                                             "into glass (off by default; reload the plugin)"),
+                                             "into glass (off by default; reload the plugin; "
+                                             "turn it off if the side menu goes blank)"),
                              on_change=self._exp_toggle),
             self._switch_row("exp_title_click_profile",
                              self._t("点标题进资料页", "Tap title opens profile"), False,
@@ -2574,10 +2746,10 @@ class XiaoyuGlassFusion(BasePlugin):
             Text(text=self._t("让聊天界面变玻璃质感",
                               "Make your chats look like glass"),
                  subtext=self._t("聊天气泡、聊天页顶部、个人资料页，三处都能变半透明带模糊。"
-                                 "气泡和页头默认开；资料页比较重、默认关，好看了再慢慢开。",
+                                 "气泡、页头、资料页默认全关，想用哪层开哪层，开完重载插件。",
                                  "Chat bubbles, the chat header and the profile page can all "
-                                 "turn translucent with blur. Bubbles and header are on "
-                                 "by default; the heavier profile layer stays off.")),
+                                 "turn translucent with blur. All layers are off by "
+                                 "default; enable one and reload the plugin.")),
             Text(text=self._t("注意", "Note"),
                  subtext=self._t("先关掉单独装的页头/资料插件，别同时开，会打架",
                                  "Disable the standalone header/profile plugins first; running both will clash")),
