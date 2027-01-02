@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-实用工具合集·小鱼版 v1.3.53（小鱼合并版）
+实用工具合集·小鱼版 v1.3.54（小鱼合并版）
 v1.3.51：pending 回写雷已除（点推荐/流畅后重启不复写、手动改动不被盖）；自动检查更新默认关，手动一键更新照常。
 v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 ================================================
@@ -525,7 +525,7 @@ __id__ = "xiaoyu_toolbox_pack"
 __name__ = "实用工具合集·小鱼版"
 __description__ = '日常小工具合集，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.53"
+__version__ = "1.3.54"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -11742,6 +11742,32 @@ def _upd_validate_entry(entry):
     return url, sha, ""
 
 
+# v1.3.54 更新多源: raw直连失败自动换jsdelivr/fastly/gh-proxy, sha校验不变
+_XY54_HOSTS={"raw.githubusercontent.com","cdn.jsdelivr.net","fastly.jsdelivr.net","gh-proxy.com"}
+def _xy54_urls(url):
+    u=str(url or "")
+    out=[u]
+    if "raw.githubusercontent.com/youjjmnb/xiaoyu-nagram-plugins/main/" in u:
+        tail=u.split("/main/",1)[1]
+        out += ["https://cdn.jsdelivr.net/gh/youjjmnb/xiaoyu-nagram-plugins@main/"+tail,
+                "https://fastly.jsdelivr.net/gh/youjjmnb/xiaoyu-nagram-plugins@main/"+tail,
+                "https://gh-proxy.com/"+u]
+    return out
+_xy54_orig_validate=_upd_validate_url
+def _upd_validate_url(url):
+    from urllib.parse import urlparse
+    try: p=urlparse(str(url or ""))
+    except Exception: return False
+    return p.scheme=="https" and (p.hostname or "") in _XY54_HOSTS and not p.username and not p.password and p.port in (None,443)
+_xy54_orig_fetch=_upd_fetch
+def _upd_fetch(url,timeout=15):
+    last=None
+    for cand in _xy54_urls(url):
+        for attempt in range(2):
+            try: return _xy54_orig_fetch(cand,timeout=max(timeout,30))
+            except Exception as e: last=e
+    raise last if last else ValueError("更新下载失败")
+
 def _upd_fetch_manifest_all():
     import json as _json
     if not _upd_url_ok(UPDATE_MANIFEST_URL):
@@ -21324,7 +21350,7 @@ try:
     XiaoyuToolboxPack.on_plugin_load=_xy51_load; XiaoyuToolboxPack.on_plugin_unload=_xy51_unload; XiaoyuToolboxPack.create_settings=_xy51_settings
 except Exception: pass
 
-# ===== v1.3.53 挖入新件（默认关带开关，关着不加载不进菜单）=====
+# ===== v1.3.54 挖入新件（默认关带开关，关着不加载不进菜单）=====
 def _xy52_load_xy52_tts():
     __id__ = "listen_message_tts"
     __name__ = "Прослушать сообщение"
@@ -24615,7 +24641,7 @@ def _xy52_settings(self,*a,**k):
     rows=list(_xy52_orig_settings(self,*a,**k))
     try:
         from ui.settings import Header,Switch
-        rows.append(Header(text="v1.3.53 新挖入（默认关）"))
+        rows.append(Header(text="v1.3.54 新挖入（默认关）"))
         for _loader,_key,_zh,_desc in _XY52_ITEMS:
             rows.append(Switch(key=_key,text=_zh,subtext=_desc,default=False))
     except Exception: pass
@@ -24625,7 +24651,7 @@ try:
 except Exception: pass
 
 
-# v1.3.53
+# v1.3.54
 def _xy53_load_xy53_no_autoplay():
     from base_plugin import BasePlugin, MethodHook
     from hook_utils import find_class
@@ -25410,7 +25436,7 @@ def _xy53_settings(self,*a,**k):
     rows=list(_xy53_orig_settings(self,*a,**k))
     try:
         from ui.settings import Header,Switch
-        rows.append(Header(text="v1.3.53 新挖入（默认关）"))
+        rows.append(Header(text="v1.3.54 新挖入（默认关）"))
         for _loader,_key,_zh,_desc in _XY53_ITEMS:
             rows.append(Switch(key=_key,text=_zh,subtext=_desc,default=False))
     except Exception: pass
