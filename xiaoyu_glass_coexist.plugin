@@ -107,7 +107,7 @@ __id__ = "xiaoyu_glass_coexist"
 __name__ = "玻璃界面美化·小鱼版"
 __description__ = '界面变玻璃、更好看。\n气泡玻璃、玻璃底栏、页头玻璃、资料页玻璃、折叠介绍、迷你应用域名、未回复提醒、无限置顶、@我的文件夹、本地改名、诈骗标记、截图遮隐私、每账号主题、隐藏空动态、底栏入口、未读徽标、搜索开资料、隐藏话题钮、帖子加宽、侧边菜单、页签排序、在线绿点、一行式列表、底栏自定义、屏幕时间统计、精简界面、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.13"
+__version__ = "1.3.14"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -17518,9 +17518,33 @@ class _gj__Base(object):
         except Exception:
             return default
 
-    def _set(self, key, value):
+    def _set(self, key, value, reload_settings=False):
+        # v1.3.14: reload_settings=True 让宿主重建设置页, 行文字里
+        # 写死的「当前:X / ✓」才会跟着新值刷新; 不传就一直是旧显示。
         try:
+            if reload_settings:
+                try:
+                    self.host.set_setting(self.PREFIX + key, value,
+                                          reload_settings=True)
+                    return
+                except TypeError:
+                    self.host.set_setting(self.PREFIX + key, value)
+                    self._refresh_settings()
+                    return
             self.host.set_setting(self.PREFIX + key, value)
+        except Exception:
+            pass
+
+    def _refresh_settings(self):
+        """兜底刷新设置页(set_setting 不认 reload_settings 时)。"""
+        try:
+            from com.exteragram.messenger.plugins import PluginsController
+            controller = PluginsController.getInstance()
+            try:
+                controller.invalidatePluginSettings(__id__)
+            except Exception:
+                pass
+            controller.loadPluginSettings(__id__)
         except Exception:
             pass
 
@@ -17539,9 +17563,9 @@ class _gj__Base(object):
         try:
             from base_plugin import MenuItemData, MenuItemType
             mt = getattr(MenuItemType, menu_type_name)
-            self.host.add_menu_item(MenuItemData(menu_type=mt, text=text,
-                                                 on_click=on_click))
-            return True
+            item_id = self.host.add_menu_item(
+                MenuItemData(menu_type=mt, text=text, on_click=on_click))
+            return item_id if item_id is not None else True
         except Exception as e:
             self._log("菜单注册失败 %s: %s" % (text, e))
             return False
@@ -17617,7 +17641,8 @@ class _gj__Base(object):
 
     def _sel_pick(self, key, items, value, default_idx=0):
         idx = self._resolve_idx(value, items, default_idx)
-        self._set(key, idx)
+        # v1.3.14: 带刷新, 否则选择器标题「当前:X」切换后不更新
+        self._set(key, idx, reload_settings=True)
         return idx
 
 
@@ -17745,11 +17770,64 @@ class _gj_Comp_voice_changer_rt(_gj__Base):
 
     def _pick(self, idx):
         idx = max(0, min(len(self.NAMES) - 1, int(idx)))
-        self._set("preset", idx)
+        # v1.3.14: 存档带 reload_settings, 宿主重建设置页后
+        # 「音色预设（当前:X）」和点选行的✓才会移到新预设;
+        # 之前只存档弹提示, 页面一直显示旧的(主人截图)。
+        self._set("preset", idx, reload_settings=True)
+        self._sync_rows(idx)
+        self._refresh_menu()
         name = self.NAMES[idx]
         _gj__toast("变声预设已切到 %s（音调比 %s，原生实时处理待补）"
                    % (name, self.ratio(self.PRESETS.get(name, 0))))
         return name
+
+    def _sync_rows(self, idx):
+        """原地改已生成的行文字(刷新重建前的兜底, 滚动重绑也对)。"""
+        rows = getattr(self, "_vcr_rows", None)
+        if not rows:
+            return
+        selector_row, text_rows = rows
+        try:
+            selector_row.text = "音色预设（当前：%s）" % self.NAMES[idx]
+        except Exception:
+            pass
+        for i, row in enumerate(text_rows):
+            try:
+                row.text = "%s%s" % ("✓ " if i == idx else "",
+                                     self.NAMES[i])
+            except Exception:
+                pass
+
+    def _register_menu(self):
+        cur = self._preset_idx()
+        ids = []
+        for i, name in enumerate(self.NAMES):
+            mark = "✓ " if i == cur else ""
+            item_id = self._menu(
+                "CHAT_ACTION_MENU",
+                "变声预设：%s%s" % (mark, name),
+                (lambda idx: (lambda *a, **k: self._pick(idx)))(i))
+            if item_id is not None and not isinstance(item_id, bool):
+                ids.append(item_id)
+        try:
+            self.host._vcr_menu_ids = ids
+        except Exception:
+            pass
+        return ids
+
+    def _refresh_menu(self):
+        """摘掉旧菜单项按新预设重挂, 菜单里的✓跟着走。"""
+        if not self._on():
+            return
+        old_ids = getattr(self.host, "_vcr_menu_ids", None) or []
+        if not old_ids:
+            return
+        for item_id in old_ids:
+            try:
+                self.host.remove_menu_item(item_id)
+            except Exception:
+                pass
+        self._register_menu()
 
     def _on_selector_change(self, value):
         try:
@@ -17760,12 +17838,7 @@ class _gj_Comp_voice_changer_rt(_gj__Base):
 
     def on_load(self):
         self._alive = True
-        cur = self._preset_idx()
-        for i, name in enumerate(self.NAMES):
-            mark = "✓ " if i == cur else ""
-            self._menu("CHAT_ACTION_MENU",
-                       "变声预设：%s%s" % (mark, name),
-                       (lambda idx: (lambda *a, **k: self._pick(idx)))(i))
+        self._register_menu()
 
     def _show(self, *a, **k):
         p = self._preset()
@@ -17781,11 +17854,16 @@ class _gj_Comp_voice_changer_rt(_gj__Base):
                          default=cur, items=list(self.NAMES),
                          on_change=self._on_selector_change),
                 Divider(text="点下面任意一行也能直接选（通话/语音原生实时变声为残留项，先存预设）")]
+        text_rows = []
         for i, name in enumerate(self.NAMES):
-            rows.append(Text(
+            row = Text(
                 text="%s%s" % ("✓ " if i == cur else "", name),
                 subtext="音调 %+d 半音" % self.PRESETS[name],
-                on_click=(lambda idx: (lambda *a, **k: self._pick(idx)))(i)))
+                on_click=(lambda idx: (lambda *a, **k: self._pick(idx)))(i))
+            text_rows.append(row)
+            rows.append(row)
+        # v1.3.14: 留引用, 切换时原地改字作刷新兜底
+        self._vcr_rows = (rows[1], text_rows)
         return rows
 
 
