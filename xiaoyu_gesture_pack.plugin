@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-滑动手感优化·小鱼版 v1.3.35（小鱼合并版，版号与 __version__ 同步）
+滑动手感优化·小鱼版 v1.3.36（小鱼合并版，版号与 __version__ 同步）
 v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 ================================
 本文件把下面五个组件合并为一个 NagramXF 插件（唯一入口
@@ -74,7 +74,7 @@ __id__ = "xiaoyu_gesture_pack"
 __name__ = "滑动手感优化·小鱼版"
 __description__ = '滑动手势更跟手。\n动画变速、多选加速、返回手势、橡皮筋滚动、视频手势、不限多选、一键全选、播放续播、选图增强、附件网格、语音书签、快速裁剪、备用麦克风、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.35"
+__version__ = "1.3.36"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -205,6 +205,17 @@ try:
     from ui.settings import Custom, SimpleSettingFactory
 except Exception:
     Custom = SimpleSettingFactory = None
+
+
+def _xy_clear_settings_cache(host):
+    """宿主直接写存档(开关拨动/import_settings)不经插件 set_setting,
+    读缓存会读到旧值; 即时生效的回调读设置前先清缓存。"""
+    try:
+        cache = host.__dict__.get("_settings_cache")
+        if cache:
+            cache.clear()
+    except Exception:
+        pass
 
 
 class _ComponentBase:
@@ -579,7 +590,7 @@ class AnimationSpeed(_ComponentBase):
 
     def on_plugin_load(self):
         # 防重入：已启用直接刷新；已挂钩只重新启用，绝不重复挂钩（防翻倍）
-        if self._active:
+        if self._active and self._hooks_started:
             self._load()
             self.apply()
             return
@@ -745,9 +756,11 @@ class AnimationSpeed(_ComponentBase):
                 pass
 
     def _on_change(self, *args):
+        _xy_clear_settings_cache(self._host)
         self.apply()
 
     def _on_speed_i_change(self, *args):
+        _xy_clear_settings_cache(self._host)
         # 改 speed_i 时同步写 speed：_load 以 speed 为准，只改
         # speed_i 不写 speed 的话选择器是摆设、重启还会被盖回。
         idx = None
@@ -786,6 +799,7 @@ class AnimationSpeed(_ComponentBase):
     def create_settings(self):
         if Header is None:
             return []
+        _PLUGIN[0] = self  # 总开关关着也能拖滑块存速度
         self._load()
         items = []
         if Custom is not None and _SLIDER_FACTORY is not None:
@@ -1117,6 +1131,15 @@ class FastSelectPlugin(_ComponentBase):
 
     def on_plugin_load(self):
         self.alive = True
+        try:
+            self._load_hooks()
+        except Exception:
+            # 部分钩子可能已挂上: 置 alive=False 让它们惰性,
+            # 宿主标记未装载后关总开关不会漏卸、重试不叠加效果。
+            self.alive = False
+            raise
+
+    def _load_hooks(self):
         cls = find_class(LIST_CLASS).getClass()
         try:
             field = cls.getDeclaredField("gestureDetector")
@@ -1193,6 +1216,7 @@ class FastSelectPlugin(_ComponentBase):
         ]
 
     def changed(self, value):
+        _xy_clear_settings_cache(self._host)
         run_on_ui_thread(self.refresh, 100)
 
     def speed(self, side: str) -> float:
@@ -1608,7 +1632,7 @@ def _qb_log(plugin,msg):
 def _qb_threshold_sec(plugin):
 	B=plugin
 	try:
-		A=int(B.get_setting(CONF_HOLD_THRESHOLD,1)or 1)
+		A=int(B.get_setting(CONF_HOLD_THRESHOLD,1))
 		if 0<=A<len(THRESHOLD_CHOICES):C=THRESHOLD_CHOICES[A]
 		else:C=A
 		return max(.15,C/1e3)
@@ -1974,7 +1998,7 @@ def _play_raw(vibrator,ms,VibratorUtils=_A):
 def play_vibration(plugin,mode=_A):
 	H=plugin;B=mode
 	if B is _A:
-		try:B=int(H.get_setting(CONF_VIBRATION,2)or 2)
+		try:B=int(H.get_setting(CONF_VIBRATION,2))
 		except Exception:B=2
 	if B==0:return
 	try:
@@ -2398,7 +2422,11 @@ class OverscrollComponent(_ComponentBase):
             self.dex_loader = None
 
     def create_settings(self) -> List[Any]:
-        preset_idx = int(self.get_setting("os_preset", 0))
+        try:
+            preset_idx = int(self.get_setting("os_preset", 0))
+        except Exception:
+            preset_idx = 0
+        preset_idx = max(0, min(len(_OS_PRESETS), preset_idx))
         bounce_enabled = bool(self.get_setting("os_bounce_enabled", True))
         zoom_enabled = bool(self.get_setting("os_zoom_enabled", True))
         stretch_enabled = bool(self.get_setting("os_stretch_enabled", True))
@@ -2543,6 +2571,7 @@ class OverscrollComponent(_ComponentBase):
             except Exception:
                 for k, v in data.items():
                     self.set_setting(k, v)
+            _xy_clear_settings_cache(self._host)
             try:
                 self.set_setting("os_preset", -1)
                 self.set_setting("os_preset", new_index, reload_settings=True)
@@ -2866,6 +2895,7 @@ class OverscrollComponent(_ComponentBase):
         except Exception:
             for k, v in data.items():
                 self.set_setting(k, v)
+        _xy_clear_settings_cache(self._host)
 
         try:
             self.set_setting("os_preset", -1)
@@ -2970,6 +3000,7 @@ class VideoGestureComponent(_ComponentBase):
         super().__init__(host)
         self._active = False
         self._hooked = False
+        self._pv_hooked = False
         self._logged = set()
         self._pv_class = None
         self._mode = None          # None/maybe/hold/adjust/consumed/ignore
@@ -3043,6 +3074,7 @@ class VideoGestureComponent(_ComponentBase):
                 self._hooked = True
             except Exception:
                 self._log_once("hook", traceback.format_exc())
+        if not self._pv_hooked:
             # 查看器打开时先登记窗口根视图；方法名不存在就跳过，
             # 首次按下时还会从查看器字段再定位一次（双保险）。
             try:
@@ -3052,6 +3084,7 @@ class VideoGestureComponent(_ComponentBase):
                              "openPhotoWithLivePhoto", "onShow"):
                     try:
                         self.hook_all_methods(pv_cls, name, _VgViewerHook(self))
+                        self._pv_hooked = True
                     except Exception:
                         pass
             except Exception:
@@ -3229,6 +3262,10 @@ class VideoGestureComponent(_ComponentBase):
         try:
             action = int(event.getActionMasked())
         except Exception:
+            return False
+        if root is not None and action != _VG_ACTION_DOWN:
+            # 根视图的非 DOWN 已在上面处理; 子视图 MOVE 洪流
+            # 直接放行, 不做 equals 比较。
             return False
         if root is not None and self._same(view, root):
             if action == _VG_ACTION_DOWN:
@@ -3582,7 +3619,7 @@ class VideoGestureComponent(_ComponentBase):
             self._session = True
             self._orig_brightness = None
             self._orig_volume = None
-        self._start_sensor()  # v1.3.35 会话期才注册传感器
+        self._start_sensor()  # v1.3.36 会话期才注册传感器
         self._apply_orientation(activity)
 
     def _end_session(self, restore=True):
@@ -3602,7 +3639,7 @@ class VideoGestureComponent(_ComponentBase):
                 pass
         self._forced_orientation = False
         self._session = False
-        self._stop_sensor()  # v1.3.35 会话结束注销
+        self._stop_sensor()  # v1.3.36 会话结束注销
         self._orig_brightness = None
         self._orig_volume = None
 
@@ -4293,12 +4330,16 @@ class _UpdateChecker:
         self._run_async(lambda: self._check(download=True, manual=True))
 
     def _run_async(self, fn, delay=0):
+        if _UPDATE_BUSY[0]:
+            return False
+        # 同步占位: 延迟期间也算忙, 防手动检查与自动检查并发
+        # 下载同一文件、.part 临时文件互相覆盖。
+        _UPDATE_BUSY[0] = True
         def worker():
             # v1.3.18 性能：五包更新检查错峰，别启动时一起联网。
-            if delay:
-                time.sleep(delay)
-            _UPDATE_BUSY[0] = True
             try:
+                if delay:
+                    time.sleep(delay)
                 fn()
             except Exception:
                 try:
@@ -4576,6 +4617,7 @@ class XiaoyuGesturePack(BasePlugin):
 
     def _master_toggled(self, which):
         def handler(*args):
+            _xy_clear_settings_cache(self)
             if self._wanted(which):
                 self._install(which)
             else:
@@ -4775,7 +4817,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.35 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.36 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -5069,7 +5111,7 @@ class _gc__Base(object):
             pass
 
     def _enabled(self):
-        # v1.3.35: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
+        # v1.3.36: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
         _now = time.monotonic()
         _c = self.__dict__.get("_enabled_cache")
         if _c is not None and _now - _c[0] < 2.0:
@@ -5087,7 +5129,7 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
-        if self.PREFIX and not self._enabled():  # v1.3.35 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._enabled():  # v1.3.36 关着零挂载, 改开关重载生效
             return False
         def _wrapped(*args, **kwargs):
             try:
@@ -5241,7 +5283,7 @@ class _gc_Comp_unlimited_select(_gc__Base):
         return self._rows([
             self._master("多选不限量", "开了选消息不再卡 100 条"),
             ("switch", "usel_allow_delete", "删的时候也放行",
-             "选了几百条一起删也别拦（删之前自己确认好）", True),
+             "选了几百条一起删也别拦（删之前自己确认好）", False),
             ("switch", "usel_log_count", "记一下选了几条",
              "超 100 条时记日志，方便确认生效", False),
         ])
@@ -5280,7 +5322,7 @@ class _gc_Comp_unlimited_select(_gc__Base):
         return None
 
     def _on_delete(self, param):
-        if self._get("usel_allow_delete", True):
+        if self._get("usel_allow_delete", False):
             self._clear_limit(param)
         return None
 
@@ -5295,7 +5337,7 @@ def _xy_new_load(self):
     self._xy_new = []
     for _cls, _label in _XY_NEW_COMPONENTS:
         try:
-            _c = _cls(self); _c.on_load(); self._xy_new.append(_c)
+            _c = _cls(self); self._xy_new.append(_c); _c.on_load()
         except Exception:
             try: self.log("[小鱼版] 新组件 %s 加载失败" % _label)
             except Exception: pass
@@ -5441,7 +5483,7 @@ class _gg__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.35 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.36 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -5705,7 +5747,7 @@ class _gg_Comp_photo_picker_plus(_gg__Base):
 
     def detected_folders(self, limit=12):
         """扫常见相册目录的一级子文件夹名（真机外通常为空）。60秒缓存防滚动扫盘。"""
-        _c = self.__dict__.get("_detected_cache")
+        _c = getattr(type(self), "_detected_cache_shared", None)
         if _c is not None and time.monotonic() - _c[0] < 60:
             return list(_c[1])
         found = []
@@ -5722,9 +5764,9 @@ class _gg_Comp_photo_picker_plus(_gg__Base):
                 except Exception:
                     continue
                 if len(found) >= limit:
-                    self.__dict__["_detected_cache"] = (time.monotonic(), list(found))
+                    type(self)._detected_cache_shared = (time.monotonic(), list(found))
                     return found
-        self.__dict__["_detected_cache"] = (time.monotonic(), list(found))
+        type(self)._detected_cache_shared = (time.monotonic(), list(found))
         return found
 
     def active_categories(self):
@@ -5760,11 +5802,11 @@ class _gg_Comp_photo_picker_plus(_gg__Base):
             from android.view import Gravity
 
             root = layout_obj
+            activity = None
             if root is None or not hasattr(root, "addView"):
-                _act, root, _win = _gg__activity_and_decor()
+                activity, root, _win = _gg__activity_and_decor()
             if root is None:
                 return
-            activity, _decor, _win = _gg__activity_and_decor()
             ctx = activity if activity is not None else root.getContext()
             if self._bar is None:
                 bar = TextView(ctx)
@@ -5841,7 +5883,25 @@ class _gg_Comp_photo_picker_plus(_gg__Base):
             self._selected += 1
         elif checked is False and self._selected > 0:
             self._selected -= 1
-        self._refresh_bar()
+        # setChecked 在滚动绑定时高频触发: 分类条 0.25 秒节流
+        # + 尾随刷新, 计数最终一致、不逐格重排版。
+        _now = time.monotonic()
+        if _now - getattr(self, "_bar_last_t", 0.0) >= 0.25:
+            self._bar_last_t = _now
+            self._refresh_bar()
+        elif not getattr(self, "_bar_pending", False):
+            self._bar_pending = True
+            def _trailing():
+                self._bar_pending = False
+                self._bar_last_t = time.monotonic()
+                if self.enabled:
+                    self._refresh_bar()
+            try:
+                from android_utils import run_on_ui_thread
+                run_on_ui_thread(_trailing, 250)
+            except Exception:
+                self._bar_pending = False
+                self._refresh_bar()
 
     def _on_letter(self, param, args):
         # 原件给日期字母分组加了防崩兜底：结果为空时补空串
@@ -6173,7 +6233,7 @@ def _xy2_load(self):
     self._xy2 = []
     for _cls, _label in _XY2_COMPONENTS:
         try:
-            _c = _cls(self); _c.on_load(); self._xy2.append(_c)
+            _c = _cls(self); self._xy2.append(_c); _c.on_load()
         except Exception:
             try: self.log("[小鱼版] 新组件 %s 加载失败" % _label)
             except Exception: pass
@@ -6697,6 +6757,19 @@ class _gi_Comp_attach_gallery_grid(_gg__Base):
                 cols = self._GIF_COLS[max(0, min(4, density))]
             else:
                 cols = self.columns_for(kind, landscape)
+            _seen = self.__dict__.setdefault("_emoji_cols_cache", {})
+            _hit = _seen.get(id(view))
+            if _hit is not None and _hit[0] is view and _hit[1] == cols:
+                applied += 1
+                # 列数没变不重复 setSpan/notify(防尺寸变化时
+                # 反复重绑); 捏合监听首轮已装, 这里仍补装一次
+                # (内部按 view 去重)。
+                self._install_pinch(
+                    view, kind, lambda r=root: self.apply_emoji_grids(r))
+                continue
+            if len(_seen) > 64:
+                _seen.clear()
+            _seen[id(view)] = (view, cols)
             try:
                 view.getLayoutManager().setSpanCount(int(cols))
                 applied += 1
@@ -6842,7 +6915,7 @@ class _gi_Comp_attach_gallery_grid(_gg__Base):
         _key = id(cell)
         _hit = _cache.get(_key)
         if _hit is not None and _hit[0] is cell and _hit[1] == scale:
-            return  # v1.3.35 同格同倍率不重复遍历
+            return  # v1.3.36 同格同倍率不重复遍历
         if len(_cache) > 256:
             _cache.clear()
         _cache[_key] = (cell, scale)
@@ -7729,7 +7802,7 @@ def _xy3_load(self):
     self._xy3 = []
     for _cls, _label in _XY3_COMPONENTS:
         try:
-            _c = _cls(self); _c.on_load(); self._xy3.append(_c)
+            _c = _cls(self); self._xy3.append(_c); _c.on_load()
         except Exception:
             try: self.log("[小鱼版] 新组件 %s 加载失败" % _label)
             except Exception: pass
@@ -8043,7 +8116,7 @@ def _xy4_load(self):
     self._xy4 = []
     for _cls, _label in _XY4_COMPONENTS:
         try:
-            _c = _cls(self); _c.on_load(); self._xy4.append(_c)
+            _c = _cls(self); self._xy4.append(_c); _c.on_load()
         except Exception:
             try: self.log("[小鱼版] 新组件 %s 加载失败" % _label)
             except Exception: pass
@@ -8609,6 +8682,7 @@ def _xy_rec_sync_views(self, view):
 
 def _xy_rec_reassert(self):
     """把被回写盖掉的推荐项复写回去, 返回复写数。"""
+    _xy_clear_settings_cache(self)
     fixed = 0
     for key, val in list(_XY_RECOMMENDED.items()):
         try:
@@ -8640,6 +8714,9 @@ def _xy_rec_guard_thread(self):
             _t.sleep(0.4)
 
     try:
+        _old = getattr(self, "_xy_rec_guard_thread", None)
+        if _old is not None and _old.is_alive():
+            return  # 已有巡检线程会看到新守卫, 不叠加
         t = _th.Thread(target=_loop)
         t.daemon = True
         t.start()
@@ -9063,6 +9140,7 @@ def _xy_rec23_reload(self):
 
 
 def _xy_apply_recommended_v23(self, view=None, *args, **kw):
+    _xy_clear_settings_cache(self)
     globals()["_xy_rec_suppress_until"] = (
         _xy_rec_now() + _XY_REC_GUARD_SECONDS + 5)
     _xy_rec_install_guard(self)
@@ -9182,10 +9260,10 @@ XiaoyuGesturePack.create_settings = _xy_rec23_settings
 # ===== v1.3.25/1.3.26 流畅度优化: 设置读缓存 =====
 # 主人反馈卡卡掉帧。热钩子(气泡绘制/消息绑定/聊天列表/
 # 输入框)每帧反复 get_setting 读宿主存档, 是 Python 钩子
-# 里最贵的一步。现在主插件层加 1 秒读缓存: 只缓存标量
+# 里最贵的一步。现在主插件层加 3 秒读缓存: 只缓存标量
 # (bool/int/float/str/None), 缓存键带默认值(不同默认值
 # 不串), set_setting 只失效不回填(推荐设置的回读验证
-# 仍读真存档), 打开设置页清缓存。开关改完最多晚 1 秒
+# 仍读真存档), 打开设置页清缓存。开关改完最多晚 3 秒
 # 被读到, 需重启生效的功能不受影响。
 import time as _xy_perf_time
 _xy_perf_mono = _xy_perf_time.monotonic
@@ -9206,14 +9284,17 @@ def _xy_perf_get(self, *args, **kwargs):
         now = _xy_perf_mono()
         if hit is not None and now - hit[0] < 3.0:
             return hit[1]
-        value = _xy_perf_orig_get(self, *args, **kwargs)
+    except Exception:
+        return _xy_perf_orig_get(self, *args, **kwargs)
+    value = _xy_perf_orig_get(self, *args, **kwargs)
+    try:
         if value is None or isinstance(value, (bool, int, float, str)):
             if len(cache) > 512:
                 cache.clear()
             cache[ck] = (now, value)
-        return value
     except Exception:
-        return _xy_perf_orig_get(self, *args, **kwargs)
+        pass
+    return value
 
 def _xy_perf_set(self, *args, **kwargs):
     result = _xy_perf_orig_set(self, *args, **kwargs)
@@ -9255,7 +9336,7 @@ if _xy_perf_orig_set is not None:
     XiaoyuGesturePack.set_setting = _xy_perf_set
 XiaoyuGesturePack.create_settings = _xy_perf_settings
 
-# ===== v1.3.35 流畅优先组合 =====
+# ===== v1.3.36 流畅优先组合 =====
 # 点一下关掉本包最吃性能的项换流畅(其余设置不动), 重启生效。
 _XY_FLUID = {'os_enabled': False, 'springs': False}
 _xy_fluid_orig_settings = XiaoyuGesturePack.create_settings
@@ -9263,7 +9344,7 @@ def _xy_apply_fluid(self, *args, **kw):
     done = 0
     for _k, _v in _XY_FLUID.items():
         try:
-            self.set_setting(_k, _v); done += 1
+            _xy_rec_write(self, _k, _v); done += 1
         except Exception:
             pass
     try:

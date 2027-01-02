@@ -111,7 +111,7 @@ __id__ = "xiaoyu_glass_coexist"
 __name__ = "玻璃界面美化·小鱼版"
 __description__ = '界面变玻璃、更好看。\n气泡玻璃、玻璃底栏、页头玻璃、资料页玻璃、折叠介绍、迷你应用域名、未回复提醒、无限置顶、@我的文件夹、本地改名、诈骗标记、截图遮隐私、每账号主题、隐藏空动态、底栏入口、未读徽标、搜索开资料、隐藏话题钮、帖子加宽、侧边菜单、页签排序、在线绿点、一行式列表、底栏自定义、屏幕时间统计、精简界面、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.35"
+__version__ = "1.3.36"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -130,9 +130,17 @@ def _xy_ensure_master_switch(rows, cls, label):
         key = (prefix + "enabled") if prefix else ""
         if key:
             for row in rows:
-                row_key = (row.get("key") if isinstance(row, dict)
-                           else getattr(row, "key", None))
-                if row_key == key:
+                if isinstance(row, dict):
+                    cands = [row.get(a) for a in
+                             ("key", "setting_key", "id", "name")]
+                else:
+                    cands = [getattr(row, a, None) for a in
+                             ("key", "setting_key", "id", "name")]
+                    try:
+                        cands += list(vars(row).values())
+                    except Exception:
+                        pass
+                if key in cands:
                     return rows
             from ui.settings import Switch
             rows.insert(0, Switch(
@@ -985,7 +993,10 @@ def _upd_fetch(url, timeout=15):
         final_url = response.geturl()
         if not _upd_validate_url(final_url):
             raise ValueError("更新最终地址不在白名单内: %r" % (final_url,))
-        return response.read()
+        payload = response.read(8 * 1024 * 1024 + 1)
+        if len(payload) > 8 * 1024 * 1024:
+            raise ValueError("更新文件过大，已拒绝")
+        return payload
 
 
 def _upd_fetch_manifest_all():
@@ -1566,6 +1577,9 @@ class XiaoyuGlassFusion(BasePlugin):
         self._header_click = None
         self._header_touch = None
         self._drawer_guard_installed = False
+        self._bubble_hooks_installed = False
+        self._bottom_hooks_installed = False
+        self._header_hooks_installed = False
         self._drawer_repairing = False
         self._setting_cache = {}
         self._diag_last_flush = 0.0
@@ -1807,6 +1821,9 @@ class XiaoyuGlassFusion(BasePlugin):
             pass
 
     def _install_bubble_hooks(self):
+        if getattr(self, "_bubble_hooks_installed", False):
+            return
+        self._bubble_hooks_installed = True
         BBD = _class_object("org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable")
         if BBD is not None:
             self._bbd_cls = BBD
@@ -2052,6 +2069,10 @@ class XiaoyuGlassFusion(BasePlugin):
             pass
 
     def _install_bottom_hooks(self):
+        if getattr(self, "_bottom_hooks_installed", False):
+            self._bottom_apply_current()
+            return
+        self._bottom_hooks_installed = True
         helper = _class_object("tw.nekomimi.nekogram.helpers.MainTabsHelper")
         if helper is not None:
             self._hook_arity(helper, "getMainTabsHeight", 0,
@@ -2068,6 +2089,8 @@ class XiaoyuGlassFusion(BasePlugin):
 
     def _bottom_toggle(self, new_value):
         try:
+            if new_value:
+                self._install_bottom_hooks()
             self._bottom_apply_current(force=bool(new_value))
         except Exception:
             pass
@@ -2085,6 +2108,9 @@ class XiaoyuGlassFusion(BasePlugin):
         try:
             if new_value:
                 self._install_drawer_guard()
+                self._install_popup_guard()
+                if self._header_fix_enabled():
+                    self._install_header_hooks()
                 _exp_engine.start(self)
             else:
                 _exp_engine.unload()
@@ -2454,6 +2480,9 @@ class XiaoyuGlassFusion(BasePlugin):
             pass
 
     def _install_header_hooks(self):
+        if getattr(self, "_header_hooks_installed", False):
+            return
+        self._header_hooks_installed = True
         chat_cls = _class_object("org.telegram.ui.ChatActivity")
         if chat_cls is not None:
             self._hook_arity(chat_cls, "createView", 1,
@@ -2964,6 +2993,13 @@ class XiaoyuGlassFusion(BasePlugin):
             except Exception:
                 pass
         self._unhooks = []
+        # 钩子已摘，安装标记一并清掉，同实例重载时能重新装。
+        self._bubble_hooks_installed = False
+        self._bottom_hooks_installed = False
+        self._header_hooks_installed = False
+        self._drawer_guard_installed = False
+        self._popup_guard_installed = False
+        self._dialogs_guard_installed = False
 
     # ---------------- 设置页 ----------------
 
@@ -3198,6 +3234,7 @@ class XiaoyuGlassFusion(BasePlugin):
             try:
                 if full_key == "prof_enabled":
                     if new_value:
+                        self._install_popup_guard()
                         _prof_engine.start(self, {full_key: True})
                     elif _prof_engine.bridge is not None:
                         _prof_engine.push_settings(self, {full_key: False})
@@ -6681,7 +6718,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.35 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.36 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -7017,8 +7054,15 @@ class _ga_Comp_scam_base_writer(_ga__Base):
                 len(found), len(msgs), "，增量" if min_id else ""))
 
         try:
-            depth = max(100, min(5000, int(self._get("scan_depth", 2000))))
+            _raw_depth = int(self._get("scan_depth", 2000))
         except Exception:
+            _raw_depth = 2000
+        # Selector 存的是序号(0-3)，旧版可能存过条数本身，两种都认。
+        if _raw_depth in (500, 1000, 2000, 5000):
+            depth = _raw_depth
+        elif 0 <= _raw_depth < 4:
+            depth = (500, 1000, 2000, 5000)[_raw_depth]
+        else:
             depth = 2000
         _ga__fetch_history(channel_id, depth, got, min_id=min_id)
 
@@ -7030,8 +7074,8 @@ class _ga_Comp_scam_base_writer(_ga__Base):
                    subtext="打开后打开资料页时对照本地名单提醒"),
             Switch(key="scam_online_update", text="联网更新名单", default=False,
                    subtext="可选联网：从名单频道拉最新诈骗 ID，默认关，不开不联网"),
-            Selector(key="scam_scan_depth", text="更新时往前扫多少条", default=2000,
-                     items=[500, 1000, 2000, 5000],
+            Selector(key="scam_scan_depth", text="更新时往前扫多少条", default=2,
+                     items=["500", "1000", "2000", "5000"],
                      subtext="名单频道最近这么多条帖子里找 ID"),
             Text(text="现在更新名单", subtext="需先打开上面的联网开关",
                  on_click=lambda *a: self.refresh_online()),
@@ -7164,11 +7208,19 @@ class _gb__Base:
 
     @property
     def enabled(self):
-        return bool(self._get(self.prefix + "enabled", False))
+        # 热回调每调都问开关，2 秒缓存挡住重复读存档
+        # (改开关最多晚 2 秒被回调看到，重载立即生效)。
+        _now = time.monotonic()
+        _c = self.__dict__.get("_enabled_cache")
+        if _c is not None and _now - _c[0] < 2.0:
+            return _c[1]
+        _v = bool(self._get(self.prefix + "enabled", False))
+        self.__dict__["_enabled_cache"] = (_now, _v)
+        return _v
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.35 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.36 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -7183,40 +7235,74 @@ class _gb__Base:
             return cb
 
         b, a = wrap(before), wrap(after)
-        attempts = (
-            lambda: self.host.hook_method(class_name, method_name,
-                                          before=b, after=a),
-            lambda: self.host.hook_method(class_name, method_name, b, a),
-            lambda: self.host.hook_method(
-                {"class": class_name, "method": method_name,
-                 "before": b, "after": a}),
-        )
-        for attempt in attempts:
+        # 宿主 hook_method 只认 (成员, MethodHook)，字符串签名
+        # 不认且会假报成功；统一走反射找成员再挂 (同 _gd 实现)。
+        try:
+            cls = _gd__find_class(class_name)
+        except Exception:
+            cls = None
+        if cls is None:
+            self._log("找不到类 %s, 跳过 %s" % (class_name, method_name))
+            return False
+        count = 0
+        try:
+            methods = list(cls.getClass().getDeclaredMethods())
+        except Exception:
             try:
-                attempt()
-                return True
+                methods = list(cls.getDeclaredMethods())
             except Exception:
-                continue
-        self._log("hook 注册失败: %s.%s" % (class_name, method_name))
-        return False
+                methods = []
+        for m in methods:
+            try:
+                if str(m.getName()) != method_name:
+                    continue
+                try:
+                    if int(m.getModifiers()) & 0x400:
+                        continue
+                except Exception:
+                    pass
+                try:
+                    m.setAccessible(True)
+                except Exception:
+                    pass
+                ref = self.host.hook_method(m, _gd__Hook(self, b, a))
+                if ref:
+                    self.__dict__.setdefault("_hook_refs", []).append(ref)
+                    count += 1
+            except Exception as e:
+                self._log("挂钩 %s.%s 失败: %r" % (class_name, method_name, e))
+        if not count:
+            self._log("没挂上 %s.%s" % (class_name, method_name))
+        return count > 0
 
     def _menu(self, item_id, text, on_click, menu_type="chat"):
         if not self.enabled:
             return None
-        item = {"item_id": item_id, "text": text, "on_click": on_click,
-                "menu_type": menu_type}
+        # dict 形式框架只画入口不派发点击，必须传 MenuItemData。
+        _mt = {"chat": "CHAT_ACTION_MENU",
+               "dialog": "DIALOG_ACTION_MENU",
+               "drawer": "DRAWER_MENU"}.get(menu_type, menu_type)
         try:
-            return self.host.add_menu_item(item)
-        except Exception:
-            try:
-                return self.host.add_menu_item(item_id=item_id, text=text,
-                                               on_click=on_click)
-            except Exception as e:
-                self._log("菜单注册失败 %s: %s" % (item_id, e))
-                return None
+            from base_plugin import MenuItemData
+            return self.host.add_menu_item(MenuItemData(
+                menu_type=_gd__menu_type(_mt),
+                item_id="%s_%s" % (__id__, item_id),
+                text=text, icon="msg_settings", on_click=on_click))
+        except Exception as e:
+            self._log("菜单注册失败 %s: %s" % (item_id, e))
+            return None
 
     def on_unload(self):
         self._loaded = False
+        for ref in self.__dict__.pop("_hook_refs", []):
+            try:
+                self.host.unhook_method(ref)
+            except Exception:
+                pass
+            try:
+                ref.unhook()
+            except Exception:
+                pass
 
 
 def _gb__args_of(param, args):
@@ -7872,12 +7958,26 @@ class _gb_Comp_mini_app_domain(_gb__Base):
         if canvas is None:
             return
         try:
-            from android.graphics import Paint
+            # onDraw 热路径：Paint 只建一次，标签按网址+显示模式缓存，
+            # 不每帧新建 Paint/解析网址/读设置。
+            paint = self.__dict__.get("_mad_paint")
+            if paint is None:
+                from android.graphics import Paint
 
-            paint = Paint()
-            paint.setTextSize(36.0)
-            paint.setAntiAlias(True)
-            canvas.drawText(self.label_for(self._current_url), 24.0, 48.0, paint)
+                paint = Paint()
+                paint.setTextSize(36.0)
+                paint.setAntiAlias(True)
+                self.__dict__["_mad_paint"] = paint
+            _key = (self._current_url,
+                    bool(self._get("mad_show_full", False)))
+            _c = self.__dict__.get("_mad_label_cache")
+            if _c is not None and _c[0] == _key:
+                label = _c[1]
+            else:
+                label = self.label_for(self._current_url)
+                self.__dict__["_mad_label_cache"] = (_key, label)
+            if label:
+                canvas.drawText(label, 24.0, 48.0, paint)
         except Exception as e:
             self._log("画域名失败: %s" % e)
 
@@ -7983,7 +8083,7 @@ class _gc__Base(object):
             pass
 
     def _enabled(self):
-        # v1.3.35: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
+        # v1.3.36: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
         _now = time.monotonic()
         _c = self.__dict__.get("_enabled_cache")
         if _c is not None and _now - _c[0] < 2.0:
@@ -8001,7 +8101,7 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
-        if self.PREFIX and not self._enabled():  # v1.3.35 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._enabled():  # v1.3.36 关着零挂载, 改开关重载生效
             return False
         def _wrapped(*args, **kwargs):
             try:
@@ -8009,15 +8109,46 @@ class _gc__Base(object):
             except Exception as exc:  # 回调绝不抛回宿主
                 self._log("hook %s.%s 出错: %s" % (class_name, method_name, exc))
                 return None
+        # 宿主 hook_method 只认 (成员, MethodHook)，字符串签名
+        # 不认且假报成功；反射找成员，回调挂 after (要改返回值)。
         try:
-            try:
-                self.host.hook_method(class_name, method_name, _wrapped)
-            except TypeError:
-                self.host.hook_method(class_name, method_name, callback=_wrapped)
-            return True
-        except Exception as exc:
-            self._log("挂钩子失败 %s.%s: %s" % (class_name, method_name, exc))
+            cls = _gd__find_class(class_name)
+        except Exception:
+            cls = None
+        if cls is None:
+            self._log("找不到类 %s, 跳过 %s" % (class_name, method_name))
             return False
+        count = 0
+        try:
+            methods = list(cls.getClass().getDeclaredMethods())
+        except Exception:
+            try:
+                methods = list(cls.getDeclaredMethods())
+            except Exception:
+                methods = []
+        for m in methods:
+            try:
+                if str(m.getName()) != method_name:
+                    continue
+                try:
+                    if int(m.getModifiers()) & 0x400:
+                        continue
+                except Exception:
+                    pass
+                try:
+                    m.setAccessible(True)
+                except Exception:
+                    pass
+                ref = self.host.hook_method(
+                    m, _gd__Hook(self, None, _wrapped))
+                if ref:
+                    self.__dict__.setdefault("_hook_refs", []).append(ref)
+                    count += 1
+            except Exception as exc:
+                self._log("挂钩子失败 %s.%s: %s" % (class_name, method_name, exc))
+        if not count:
+            self._log("没挂上 %s.%s" % (class_name, method_name))
+        return count > 0
 
     def _menu(self, title, callback):
         if not self._enabled():
@@ -8032,10 +8163,14 @@ class _gc__Base(object):
                 self._log("菜单动作出错: %s" % exc)
                 return None
         try:
-            try:
-                self.host.add_menu_item(title, _wrapped)
-            except TypeError:
-                self.host.add_menu_item(text=title, on_click=_wrapped)
+            # 必须传 MenuItemData，位置/dict 形式点了没反应。
+            from base_plugin import MenuItemData
+            _n = self.__dict__.get("_menu_seq", 0) + 1
+            self.__dict__["_menu_seq"] = _n
+            self.host.add_menu_item(MenuItemData(
+                menu_type=_gd__menu_type("CHAT_ACTION_MENU"),
+                item_id="%s_%s%d" % (__id__, self.PREFIX, _n),
+                text=title, icon="msg_settings", on_click=_wrapped))
             return True
         except Exception as exc:
             self._log("加菜单失败 %s: %s" % (title, exc))
@@ -8046,6 +8181,15 @@ class _gc__Base(object):
 
     def on_unload(self):
         self._loaded = False
+        for ref in self.__dict__.pop("_hook_refs", []):
+            try:
+                self.host.unhook_method(ref)
+            except Exception:
+                pass
+            try:
+                ref.unhook()
+            except Exception:
+                pass
 
     # --- 设置行 ---
     def _rows(self, specs):
@@ -8231,13 +8375,16 @@ class _gc_Comp_screenshot_privacy(_gc__Base):
         # 永不执行）。_hook/_menu 内部都查总开关，关着零挂载；
         # 回调内再按手动/一直糊模式与例外名单决定是否真糊。
         name_cb = lambda p: self._mask_name(p)          # noqa: E731
-        # 接口事实：取名字/时间走下面这些宿主方法
+        # 接口事实：取名字/时间走下面这些宿主方法；顶部标题单独
+        # 按 scp_hide_header 管，不跟 scp_hide_names 绑死。
         for cls, method in (
                 ("org.telegram.messenger.UserObject", "getUserName"),
                 ("org.telegram.messenger.UserObject", "getFirstName"),
-                ("org.telegram.ui.Cells.ChatMessageCell", "getAuthorName"),
-                ("org.telegram.ui.Components.ChatAvatarContainer", "getTitle")):
+                ("org.telegram.ui.Cells.ChatMessageCell", "getAuthorName")):
             self._hook(cls, method, name_cb)
+        self._hook("org.telegram.ui.Components.ChatAvatarContainer",
+                   "getTitle",
+                   lambda p: self._mask_name(p, key="scp_hide_header"))
         self._hook("org.telegram.ui.Cells.ChatMessageCell", "getNameFromDialogId",
                    lambda p: self._mask_name(p, key="scp_hide_reply_names"))
         self._hook("org.telegram.ui.Cells.ChatMessageCell", "timeString",
@@ -8321,10 +8468,20 @@ class _gc_Comp_screenshot_privacy(_gc__Base):
         return exempt
 
     def _active(self):
-        try:
-            mode = int(self._get("scp_work_mode", 0) or 0)
-        except Exception:
-            mode = 0
+        # 总开关关了立刻停糊 (钩子是开着时装的，不查会关不掉)；
+        # 模式读数 2 秒缓存，取名字热路径不反复读存档。
+        if not self._enabled():
+            return False
+        _now = time.monotonic()
+        _c = self.__dict__.get("_scp_mode_cache")
+        if _c is not None and _now - _c[0] < 2.0:
+            mode = _c[1]
+        else:
+            try:
+                mode = int(self._get("scp_work_mode", 0) or 0)
+            except Exception:
+                mode = 0
+            self.__dict__["_scp_mode_cache"] = (_now, mode)
         return True if mode == 1 else self._masking
 
     def _toggle(self, *args, **kwargs):
@@ -8353,13 +8510,21 @@ class _gc_Comp_screenshot_privacy(_gc__Base):
         return None
 
     def _mask_avatar(self, param):
-        if self._active() and self._get("scp_hide_avatars", False)\
-                and not self._is_exception(param):
-            cell = _gc__param_this(param)
+        # 只藏头像视图本身，绝不能 setAlpha 整个消息 cell
+        # (整条消息会消失，cell 回收复用后还一直透明)。
+        cell = _gc__param_this(param)
+        if cell is None:
+            return None
+        hide = (self._active() and self._get("scp_hide_avatars", False)
+                and not self._is_exception(param))
+        for name in ("avatarImageView", "avatarView"):
             try:
-                cell.setAlpha(0.0)
+                view = getattr(cell, name, None)
+                if view is not None and hasattr(view, "setAlpha"):
+                    view.setAlpha(0.0 if hide else 1.0)
+                    break
             except Exception:
-                pass
+                continue
         return None
 
 
@@ -8449,7 +8614,10 @@ class _gd__Hook(object):
             fn(param)
         except Exception as e:
             try:
-                self.owner.log("[group_d] hook 出错: %r" % (e,))
+                _log = getattr(self.owner, "log", None) or getattr(
+                    self.owner, "_log", None)
+                if _log is not None:
+                    _log("[group_d] hook 出错: %r" % (e,))
             except Exception:
                 pass
 
@@ -8480,7 +8648,14 @@ class _gd__Base(object):
         _gd__safe(lambda: self.host.set_setting(key, value))
 
     def enabled(self):
-        return bool(self.get(self.PREFIX + "enabled", False))
+        # 热回调 (置顶重排/等回复绘制) 每调都问，2 秒缓存。
+        _now = time.monotonic()
+        _c = self.__dict__.get("_enabled_cache")
+        if _c is not None and _now - _c[0] < 2.0:
+            return _c[1]
+        _v = bool(self.get(self.PREFIX + "enabled", False))
+        self.__dict__["_enabled_cache"] = (_now, _v)
+        return _v
 
     def _json_get(self, key, default):
         # 热路径缓存（如 xpin 在 getDialogs 后每调）：按原始字符串
@@ -8512,7 +8687,7 @@ class _gd__Base(object):
 
     def hook(self, class_name, method_name, before=None, after=None):
         """按类名+方法名反射挂钩；类/方法不存在记日志跳过。返回挂上个数。"""
-        if self.PREFIX and not self.enabled():  # v1.3.35 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self.enabled():  # v1.3.36 关着零挂载, 改开关重载生效
             return 0
         cls = _gd__find_class(class_name)
         if cls is None:
@@ -9221,6 +9396,7 @@ class _gd_Comp_owed_plugin(_gd__Base):
         if not self.enabled():
             return
         debts = self._debts()
+        _before = json.dumps(debts, sort_keys=True, ensure_ascii=False)
         dismissed = set(self._people("dismissed"))
         ignored = set(self._people("ignore"))
         snoozed = self._json_get("owed_snooze_until", {})
@@ -9253,7 +9429,10 @@ class _gd_Comp_owed_plugin(_gd__Base):
                     }
             except Exception:
                 continue
-        self._json_set("owed_debts", debts)
+        # sendMessage 每发一条都触发，没变化不写存档。
+        if json.dumps(debts, sort_keys=True,
+                      ensure_ascii=False) != _before:
+            self._json_set("owed_debts", debts)
 
     def _elapsed_minutes(self, debt, now=None):
         now = now or time.time()
@@ -9604,11 +9783,19 @@ class _gf__Base:
 
     @property
     def enabled(self):
-        return bool(self._get(self.prefix + "enabled", False))
+        # 热回调每调都问开关，2 秒缓存挡住重复读存档
+        # (改开关最多晚 2 秒被回调看到，重载立即生效)。
+        _now = time.monotonic()
+        _c = self.__dict__.get("_enabled_cache")
+        if _c is not None and _now - _c[0] < 2.0:
+            return _c[1]
+        _v = bool(self._get(self.prefix + "enabled", False))
+        self.__dict__["_enabled_cache"] = (_now, _v)
+        return _v
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.35 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.36 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -9623,22 +9810,45 @@ class _gf__Base:
             return cb
 
         b, a = wrap(before), wrap(after)
-        attempts = (
-            lambda: self.host.hook_method(class_name, method_name,
-                                          before=b, after=a),
-            lambda: self.host.hook_method(class_name, method_name, b, a),
-            lambda: self.host.hook_method(
-                {"class": class_name, "method": method_name,
-                 "before": b, "after": a}),
-        )
-        for attempt in attempts:
+        # 宿主 hook_method 只认 (成员, MethodHook)，字符串签名
+        # 不认且会假报成功；统一走反射找成员再挂 (同 _gd 实现)。
+        try:
+            cls = _gd__find_class(class_name)
+        except Exception:
+            cls = None
+        if cls is None:
+            self._log("找不到类 %s, 跳过 %s" % (class_name, method_name))
+            return False
+        count = 0
+        try:
+            methods = list(cls.getClass().getDeclaredMethods())
+        except Exception:
             try:
-                attempt()
-                return True
+                methods = list(cls.getDeclaredMethods())
             except Exception:
-                continue
-        self._log("hook 注册失败: %s.%s" % (class_name, method_name))
-        return False
+                methods = []
+        for m in methods:
+            try:
+                if str(m.getName()) != method_name:
+                    continue
+                try:
+                    if int(m.getModifiers()) & 0x400:
+                        continue
+                except Exception:
+                    pass
+                try:
+                    m.setAccessible(True)
+                except Exception:
+                    pass
+                ref = self.host.hook_method(m, _gd__Hook(self, b, a))
+                if ref:
+                    self.__dict__.setdefault("_hook_refs", []).append(ref)
+                    count += 1
+            except Exception as e:
+                self._log("挂钩 %s.%s 失败: %r" % (class_name, method_name, e))
+        if not count:
+            self._log("没挂上 %s.%s" % (class_name, method_name))
+        return count > 0
 
     def _menu(self, item_id, text, on_click, menu_type="chat"):
         if not self.enabled:
@@ -9650,20 +9860,31 @@ class _gf__Base:
                 self._log("菜单 %s 出错: %s" % (item_id, e))
                 return None
 
-        item = {"item_id": item_id, "text": text, "on_click": guarded,
-                "menu_type": menu_type}
+        # dict 形式框架只画入口不派发点击，必须传 MenuItemData。
+        _mt = {"chat": "CHAT_ACTION_MENU",
+               "dialog": "DIALOG_ACTION_MENU",
+               "drawer": "DRAWER_MENU"}.get(menu_type, menu_type)
         try:
-            return self.host.add_menu_item(item)
-        except Exception:
-            try:
-                return self.host.add_menu_item(item_id=item_id, text=text,
-                                               on_click=guarded)
-            except Exception as e:
-                self._log("菜单注册失败 %s: %s" % (item_id, e))
-                return None
+            from base_plugin import MenuItemData
+            return self.host.add_menu_item(MenuItemData(
+                menu_type=_gd__menu_type(_mt),
+                item_id="%s_%s" % (__id__, item_id),
+                text=text, icon="msg_settings", on_click=guarded))
+        except Exception as e:
+            self._log("菜单注册失败 %s: %s" % (item_id, e))
+            return None
 
     def on_unload(self):
         self._loaded = False
+        for ref in self.__dict__.pop("_hook_refs", []):
+            try:
+                self.host.unhook_method(ref)
+            except Exception:
+                pass
+            try:
+                ref.unhook()
+            except Exception:
+                pass
 
 
 def _gf__args_of(param, args):
@@ -10005,6 +10226,7 @@ class _gf_Comp_theme_per_account(_gf__Base):
         except Exception:
             pass
         self._observer = None
+        super().on_unload()
         if self._get("tpa_restore_on_unload", True):
             try:
                 self._restore_common()
@@ -10806,11 +11028,19 @@ class _gg__Base:
 
     @property
     def enabled(self):
-        return bool(self._get(self.prefix + "enabled", False))
+        # 热回调每调都问开关，2 秒缓存挡住重复读存档
+        # (改开关最多晚 2 秒被回调看到，重载立即生效)。
+        _now = time.monotonic()
+        _c = self.__dict__.get("_enabled_cache")
+        if _c is not None and _now - _c[0] < 2.0:
+            return _c[1]
+        _v = bool(self._get(self.prefix + "enabled", False))
+        self.__dict__["_enabled_cache"] = (_now, _v)
+        return _v
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.35 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.36 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -10825,22 +11055,45 @@ class _gg__Base:
             return cb
 
         b, a = wrap(before), wrap(after)
-        attempts = (
-            lambda: self.host.hook_method(class_name, method_name,
-                                          before=b, after=a),
-            lambda: self.host.hook_method(class_name, method_name, b, a),
-            lambda: self.host.hook_method(
-                {"class": class_name, "method": method_name,
-                 "before": b, "after": a}),
-        )
-        for attempt in attempts:
+        # 宿主 hook_method 只认 (成员, MethodHook)，字符串签名
+        # 不认且会假报成功；统一走反射找成员再挂 (同 _gd 实现)。
+        try:
+            cls = _gd__find_class(class_name)
+        except Exception:
+            cls = None
+        if cls is None:
+            self._log("找不到类 %s, 跳过 %s" % (class_name, method_name))
+            return False
+        count = 0
+        try:
+            methods = list(cls.getClass().getDeclaredMethods())
+        except Exception:
             try:
-                attempt()
-                return True
+                methods = list(cls.getDeclaredMethods())
             except Exception:
-                continue
-        self._log("hook 注册失败: %s.%s" % (class_name, method_name))
-        return False
+                methods = []
+        for m in methods:
+            try:
+                if str(m.getName()) != method_name:
+                    continue
+                try:
+                    if int(m.getModifiers()) & 0x400:
+                        continue
+                except Exception:
+                    pass
+                try:
+                    m.setAccessible(True)
+                except Exception:
+                    pass
+                ref = self.host.hook_method(m, _gd__Hook(self, b, a))
+                if ref:
+                    self.__dict__.setdefault("_hook_refs", []).append(ref)
+                    count += 1
+            except Exception as e:
+                self._log("挂钩 %s.%s 失败: %r" % (class_name, method_name, e))
+        if not count:
+            self._log("没挂上 %s.%s" % (class_name, method_name))
+        return count > 0
 
     def _menu(self, item_id, text, on_click, menu_type="chat"):
         if not self.enabled:
@@ -10852,20 +11105,31 @@ class _gg__Base:
                 self._log("菜单 %s 出错: %s" % (item_id, e))
                 return None
 
-        item = {"item_id": item_id, "text": text, "on_click": safe_click,
-                "menu_type": menu_type}
+        # dict 形式框架只画入口不派发点击，必须传 MenuItemData。
+        _mt = {"chat": "CHAT_ACTION_MENU",
+               "dialog": "DIALOG_ACTION_MENU",
+               "drawer": "DRAWER_MENU"}.get(menu_type, menu_type)
         try:
-            return self.host.add_menu_item(item)
-        except Exception:
-            try:
-                return self.host.add_menu_item(item_id=item_id, text=text,
-                                               on_click=safe_click)
-            except Exception as e:
-                self._log("菜单注册失败 %s: %s" % (item_id, e))
-                return None
+            from base_plugin import MenuItemData
+            return self.host.add_menu_item(MenuItemData(
+                menu_type=_gd__menu_type(_mt),
+                item_id="%s_%s" % (__id__, item_id),
+                text=text, icon="msg_settings", on_click=safe_click))
+        except Exception as e:
+            self._log("菜单注册失败 %s: %s" % (item_id, e))
+            return None
 
     def on_unload(self):
         self._loaded = False
+        for ref in self.__dict__.pop("_hook_refs", []):
+            try:
+                self.host.unhook_method(ref)
+            except Exception:
+                pass
+            try:
+                ref.unhook()
+            except Exception:
+                pass
 
 
 def _gg__this_of(param, args):
@@ -13074,6 +13338,9 @@ def _xy_rec_guard_thread(self):
             _t.sleep(0.4)
 
     try:
+        _old = getattr(self, "_xy_rec_guard_thread", None)
+        if _old is not None and _old.is_alive():
+            return
         t = _th.Thread(target=_loop)
         t.daemon = True
         t.start()
@@ -13708,7 +13975,7 @@ if _xy_perf_orig_set is not None:
     XiaoyuGlassFusion.set_setting = _xy_perf_set
 XiaoyuGlassFusion.create_settings = _xy_perf_settings
 
-# ===== v1.3.35 流畅优先组合 =====
+# ===== v1.3.36 流畅优先组合 =====
 # 点一下关掉本包真模糊/重绘制项换流畅 (其余设置不动), 重启生效。
 # 必须关全三层真模糊的总开关: 只关 clear_bubbles/glass_bottom_bar
 # 时气泡层 (enabled)、页头层 (exp_enabled)、资料层 (prof_enabled)
@@ -13821,7 +14088,15 @@ def _xy_apply_fluid(self, view=None, *args, **kw):
 
 
 def _xy_fluid_settings(self, *args, **kw):
-    rows = list(_xy_fluid_orig_settings(self, *args, **kw))
+    try:
+        rows = list(_xy_fluid_orig_settings(self, *args, **kw))
+    except Exception:
+        # 最外层兜底：内层包装抛错也不能丢设置齿轮。
+        try:
+            self.log("[小鱼版] 设置页生成失败, 返回兜底页")
+        except Exception:
+            pass
+        rows = list(_xy_fallback_settings_rows(self))
     if _XY_FLUID:
         try:
             from ui.settings import Text as _FText

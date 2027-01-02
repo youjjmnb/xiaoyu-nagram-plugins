@@ -242,7 +242,7 @@ __id__ = "xiaoyu_toolbox_pack"
 __name__ = "实用工具合集·小鱼版"
 __description__ = '日常小工具合集。\n侧边栏入口、定位头像、保存文件、内存小组件、媒体工具、迷你悬浮窗、拖放发送、防剧透、话题播放、保存贴纸、图片识字、下载速度、文档查看、刷屏折叠、批量下音乐、时长排序、定时动态、屏幕取色、贴纸克隆、语录图、搜歌下载、礼物搜索、字幕条、快捷入口、音乐快捷控制、曲目信息编辑、音乐均衡器、音频频谱分析、桌面播放组件、按ID搜插件、音量均衡、切歌淡入淡出、一起听歌、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.35"
+__version__ = "1.3.36"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -1204,6 +1204,14 @@ class RAMInfoPlugin:
         except Exception as e:
             self.log(f"菜单出错：{e}")
 
+    def _ram_interval_ms(self):
+        try:
+            sec = int(float(str(
+                self.get_setting("ram_update_interval", 3)).strip()))
+        except Exception:
+            sec = 3
+        return max(1, min(60, sec)) * 1000
+
     def schedule_update(self, pill):
         if not pill: return
         run_on_ui_thread(lambda: self.update_ui(pill))
@@ -1213,13 +1221,13 @@ class RAMInfoPlugin:
                     and (self.get_setting("ram_enable_pill", True)
                          or self.get_setting("ram_enable_battery", False))):
                 run_on_ui_thread(lambda: self.update_ui(pill))
-                interval = int(self.get_setting("ram_update_interval", 3)) * 1000
+                interval = self._ram_interval_ms()
                 if self.AndroidUtilities:
                     try:
                         self.AndroidUtilities.runOnUIThread(lambda: tick(), jlong(interval))
                     except Exception: pass
 
-        interval = int(self.get_setting("ram_update_interval", 3)) * 1000
+        interval = self._ram_interval_ms()
         if self.AndroidUtilities:
             try:
                 self.AndroidUtilities.runOnUIThread(lambda: tick(), jlong(interval))
@@ -1399,6 +1407,9 @@ class RAMInfoPlugin:
 
     def _on_ram_enable_change(self, value):
         self.set_setting("ram_enable_pill", value)
+        # 总开关关着只存档, 不往药丸布局里加残留。
+        if not self.get_setting("pack_ram_enabled", False):
+            return
         if value:
             # 重新显示需重载插件注册药丸；已注册时恢复布局
             try:
@@ -2275,7 +2286,10 @@ class SetImageHook(_GuardedHook):
                 _ck = (_acct, int(System.identityHashCode(peer)))
             except Exception:
                 _ck = None
-            big = _cache.get(_ck) if _ck else None
+            _hit = _cache.get(_ck) if _ck else None
+            # identityHashCode 会碰撞/复用: 必须核对是同一个 peer,
+            # 否则可能拿别人的大头像位置。
+            big = _hit[1] if (_hit is not None and _hit[0] is peer) else None
             if big is None:
                 try:
                     big = ImageLocation.getForUserOrChat(_acct, peer, TYPE_BIG)
@@ -2284,7 +2298,7 @@ class SetImageHook(_GuardedHook):
                 if _ck and big is not None:
                     if len(_cache) > 512:
                         _cache.clear()
-                    _cache[_ck] = big
+                    _cache[_ck] = (peer, big)
             if big is None:
                 return None
             return big, new_filter
@@ -3110,9 +3124,11 @@ class OkGramPlugin(_HostComponent):
 
 
     def _on_join_request_direct_profile_change(self, value: bool):
-        if value:
+        # 总开关关着/组件没装载时只存档不挂钩 (零挂载), 重载生效。
+        if value and getattr(self, "_ok_loaded", False) \
+                and self.get_setting("pack_okgram_enabled", True):
             self._hook_join_request_direct_profile()
-        else:
+        elif not value:
             self._unhook_join_request_direct_profile()
 
     def _sync_settings(self):
@@ -3122,6 +3138,7 @@ class OkGramPlugin(_HostComponent):
     # ---- lifecycle --------------------------------------------------------
 
     def on_plugin_load(self):
+        self._ok_loaded = True
         self._sync_settings()
         self._hook_errors = []
 
@@ -3182,6 +3199,7 @@ class OkGramPlugin(_HostComponent):
             self.logger.error("Hook errors: %s", self._hook_errors)
 
     def on_plugin_unload(self):
+        self._ok_loaded = False
         self._unhook_join_request_direct_profile()
 
 
@@ -3416,7 +3434,7 @@ class OkGramPlugin(_HostComponent):
     # ---- UiTweaks: Join Requests Direct Profile ---------------------------
 
     def _hook_join_request_direct_profile(self):
-        if self.hook_join_request_direct_profile_refs:
+        if getattr(self, "hook_join_request_direct_profile_refs", None):
             return
         try:
             delegate_class = find_class("org.telegram.ui.Delegates.MemberRequestsDelegate")
@@ -9898,11 +9916,13 @@ class DirectDropPlugin(_HostComponent):
                 except Exception:
                     pass
             self._unhooks.clear()
-        self._pending_replies.clear()
-        self._pending_captions.clear()
-        self._dragged_uri_names.clear()
-        self._dragged_uri_paths.clear()
-        self._dragged_uri_mimes.clear()
+        for _attr in ("_pending_replies", "_pending_captions",
+                      "_dragged_uri_names", "_dragged_uri_paths",
+                      "_dragged_uri_mimes"):
+            try:
+                getattr(self, _attr).clear()
+            except Exception:
+                pass
         _FIELD_CACHE.clear()
         _METHOD_CACHE.clear()
         self._current_chat_activity = None
@@ -9972,7 +9992,9 @@ class AntiSpoilerComponent(_HostComponent):
         _mid = None
         if message is not None:
             try:
-                _mid = int(System.identityHashCode(message))
+                _mid = (int(message.getDialogId()), int(message.getId()))
+                if not _mid[1]:
+                    _mid = None
             except Exception:
                 _mid = None
         if _mid is not None and _mid in _done:
@@ -10154,10 +10176,12 @@ class MediaSuiteComponent(_HostComponent):
 
     def on_plugin_unload(self):
         self._alive = False
-        self._sleep_token += 1
-        self._cache_token += 1
-        self._sleep_clock_token += 1
-        self._music_bar_token += 1
+        self._sleep_token = getattr(self, "_sleep_token", 0) + 1
+        self._cache_token = getattr(self, "_cache_token", 0) + 1
+        self._sleep_clock_token = getattr(
+            self, "_sleep_clock_token", 0) + 1
+        self._music_bar_token = getattr(
+            self, "_music_bar_token", 0) + 1
         self._remove_view(getattr(self, "_sleep_clock_view", None))
         self._remove_view(getattr(self, "_music_bar", None))
         self._sleep_clock_view = None
@@ -10314,14 +10338,18 @@ class MediaSuiteComponent(_HostComponent):
     # ---- 缓存上限检查 ---------------------------------------------------
     def _on_cache_limit_change(self, value):
         self.set_setting("ms_cache_limit", value)
+        # 总开关关着/没装载只存档, 不排队删缓存。
+        if not getattr(self, "_alive", False) \
+                or not self.get_setting("pack_media_enabled", True):
+            return
         if value:
             self._schedule_cache_check(60)
         else:
             # 拨关即停：作废已排队的定时检查，不再删缓存
-            self._cache_token += 1
+            self._cache_token = getattr(self, "_cache_token", 0) + 1
 
     def _schedule_cache_check(self, delay_s):
-        self._cache_token += 1
+        self._cache_token = getattr(self, "_cache_token", 0) + 1
         token = self._cache_token
 
         def run():
@@ -10389,7 +10417,7 @@ class MediaSuiteComponent(_HostComponent):
 
     # ---- 睡眠定时 -------------------------------------------------------
     def _arm_sleep_timer(self, minutes_override=None):
-        self._sleep_token += 1
+        self._sleep_token = getattr(self, "_sleep_token", 0) + 1
         token = self._sleep_token
         if minutes_override is not None:
             minutes = float(minutes_override)
@@ -10489,7 +10517,8 @@ class MediaSuiteComponent(_HostComponent):
 
     def _viewer_closed(self, param):
         self._remove_overlays()
-        self._sleep_clock_token += 1
+        self._sleep_clock_token = getattr(
+            self, "_sleep_clock_token", 0) + 1
         self._remove_view(getattr(self, "_sleep_clock_view", None))
         self._sleep_clock_view = None
         self._preload_receivers = []
@@ -11115,7 +11144,7 @@ class MediaSuiteComponent(_HostComponent):
             self._show_sleep_clock(viewer)
 
     def _cancel_sleep_timer(self, notify=True):
-        self._sleep_token += 1
+        self._sleep_token = getattr(self, "_sleep_token", 0) + 1
         self._sleep_deadline = 0.0
         if not notify:
             return
@@ -11127,7 +11156,8 @@ class MediaSuiteComponent(_HostComponent):
     def _on_sleep_timer_change(self, value):
         # 开关拨关：取消已启动的定时；拨开：按当前分钟数启动。
         self.set_setting("ms_sleep_timer", value)
-        if value:
+        if value and getattr(self, "_alive", False) \
+                and self.get_setting("pack_media_enabled", True):
             self._arm_sleep_timer()
         else:
             self._cancel_sleep_timer(notify=False)
@@ -11135,7 +11165,9 @@ class MediaSuiteComponent(_HostComponent):
     def _on_sleep_minutes_change(self, value):
         # 改分钟数只在开关开时（重新）启动，关着改不偷偷启动。
         self.set_setting("ms_sleep_minutes", value)
-        if self.get_setting("ms_sleep_timer", False):
+        if (self.get_setting("ms_sleep_timer", False)
+                and getattr(self, "_alive", False)
+                and self.get_setting("pack_media_enabled", True)):
             self._arm_sleep_timer()
 
     # 音乐双行布局（简化版）：当前界面底部悬浮双行条，第一行歌名、
@@ -11395,7 +11427,11 @@ def _upd_fetch(url, timeout=15):
     request = urllib.request.Request(
         url, headers={"User-Agent": "xiaoyu-nagram-plugins/" + __version__, "Cache-Control": "no-cache", "Pragma": "no-cache"})
     with urllib.request.urlopen(request, timeout=timeout) as response:
-        return response.read()
+        # 清单/插件包都远小于此; 无上限 read 遇异常大响应会 OOM。
+        payload = response.read(32 * 1024 * 1024 + 1)
+        if len(payload) > 32 * 1024 * 1024:
+            raise RuntimeError("更新响应过大，已放弃")
+        return payload
 
 
 def _upd_url_ok(url):
@@ -11652,8 +11688,14 @@ class _UpdateChecker:
                         manual=True)
 
     def _run_async(self, fn, manual, delay=0):
+        # 同步占位: 原来在 worker 线程里才置忙, 连点两下能双跑。
+        if _UPDATE_BUSY[0]:
+            if manual:
+                self._notify("更新检查进行中，请稍等")
+            return
+        _UPDATE_BUSY[0] = True
+
         def worker():
-            _UPDATE_BUSY[0] = True
             try:
                 if delay:
                     import time as _time
@@ -12050,6 +12092,11 @@ class XiaoyuToolboxPack(BasePlugin):
                 self._loaded.append((name, comp))
             except Exception as e:
                 self.log("[工具包] 组件「%s」装载失败：%s" % (name, e))
+                # 装载中途失败已挂的钩子/监听要摘, 否则残留到重启。
+                try:
+                    comp.on_plugin_unload()
+                except Exception:
+                    pass
         try:
             self._updater.maybe_check()
         except Exception:
@@ -12296,7 +12343,7 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.35 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.36 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -12440,11 +12487,21 @@ class _gb__HtmlText(HTMLParser):
             self.parts.append(data.strip())
 
 
+def _gb__zip_read_capped(zf, name, cap=8 * 1024 * 1024):
+    """解压读取封顶: 聊天里点开的文档可能是 zip 炸弹, 不能整包解进内存。"""
+    with zf.open(name) as fh:
+        data = fh.read(cap + 1)
+    return data if len(data) <= cap else None
+
+
 def _gb__xml_texts(zf, name, tag_suffixes):
     import xml.etree.ElementTree as ET
 
     try:
-        root = ET.fromstring(zf.read(name))
+        raw = _gb__zip_read_capped(zf, name)
+        if raw is None:
+            return ""
+        root = ET.fromstring(raw)
     except Exception:
         return ""
     out = []
@@ -12459,7 +12516,10 @@ def _gb__xlsx_text(zf, max_chars=200000):
     import xml.etree.ElementTree as ET
     shared = []
     try:
-        root = ET.fromstring(zf.read("xl/sharedStrings.xml"))
+        raw = _gb__zip_read_capped(zf, "xl/sharedStrings.xml")
+        if raw is None:
+            raise ValueError("sharedStrings too large")
+        root = ET.fromstring(raw)
         for si in root:
             shared.append("".join(el.text or "" for el in si.iter()
                                   if el.tag.rsplit("}", 1)[-1] == "t"))
@@ -12470,7 +12530,10 @@ def _gb__xlsx_text(zf, max_chars=200000):
     out = []
     for name in sheets[:10]:
         try:
-            root = ET.fromstring(zf.read(name))
+            raw = _gb__zip_read_capped(zf, name)
+            if raw is None:
+                continue
+            root = ET.fromstring(raw)
         except Exception:
             continue
         for row in root.iter():
@@ -12501,7 +12564,7 @@ def _gb_extract_archive_member(path, member, max_chars=50000):
     try:
         if zipfile.is_zipfile(path):
             with zipfile.ZipFile(path) as zf:
-                raw = zf.read(member)[:400000]
+                raw = _gb__zip_read_capped(zf, member, 400000) or b""
             return raw.decode("utf-8", "replace")[:max_chars]
         with tarfile.open(path) as tf:
             f = tf.extractfile(member)
@@ -12548,7 +12611,10 @@ def _gb_extract_document_text(path, max_chars=200000, pretty_json=True,
                 chunks = []
                 for n in pages[:50]:
                     parser = _gb__HtmlText()
-                    parser.feed(zf.read(n).decode("utf-8", "replace"))
+                    raw = _gb__zip_read_capped(zf, n, 2 * 1024 * 1024)
+                    if raw is None:
+                        continue
+                    parser.feed(raw.decode("utf-8", "replace"))
                     chunks.append(" ".join(parser.parts))
                 return "\n\n".join(chunks)[:max_chars]
         if ext == "xlsx":
@@ -12687,23 +12753,49 @@ class _gb_Comp_doc_viewer(_gb__Base):
             if ext == "pdf":
                 from android.graphics.pdf import PdfRenderer
                 from android.os import ParcelFileDescriptor
-                from android.graphics import Bitmap
+                from android.graphics import Bitmap, Matrix
                 fd = ParcelFileDescriptor.open(
                     _gb__java_file(path), ParcelFileDescriptor.MODE_READ_ONLY)
-                renderer = PdfRenderer(fd)
-                if renderer.getPageCount() <= 0:
-                    return False
-                page = renderer.openPage(0)
-                bmp = Bitmap.createBitmap(max(1, page.getWidth()),
-                                          max(1, page.getHeight()),
-                                          Bitmap.Config.ARGB_8888)
-                page.render(bmp, None, None, 1)  # RENDER_MODE_FOR_DISPLAY
-                page.close()
-                renderer.close()
+                renderer = None
+                page = None
+                try:
+                    renderer = PdfRenderer(fd)
+                    if renderer.getPageCount() <= 0:
+                        return False
+                    page = renderer.openPage(0)
+                    # 页尺寸封顶 1600 边, 大页不整页原尺寸解码 OOM。
+                    pw = max(1, int(page.getWidth()))
+                    ph = max(1, int(page.getHeight()))
+                    scale = min(1.0, 1600.0 / max(pw, ph))
+                    bmp = Bitmap.createBitmap(
+                        max(1, int(pw * scale)), max(1, int(ph * scale)),
+                        Bitmap.Config.ARGB_8888)
+                    matrix = None
+                    if scale < 1.0:
+                        matrix = Matrix()
+                        matrix.setScale(scale, scale)
+                    page.render(bmp, None, matrix, 1)
+                finally:
+                    for _res in (page, renderer, fd):
+                        try:
+                            if _res is not None:
+                                _res.close()
+                        except Exception:
+                            pass
                 iv.setImageBitmap(bmp)
             elif ext in ("jpg", "jpeg", "png", "webp", "gif", "bmp"):
                 from android.graphics import BitmapFactory
-                bmp = BitmapFactory.decodeFile(path)
+                # 先量尺寸再采样解码, 大图不原尺寸进内存。
+                opts = BitmapFactory.Options()
+                opts.inJustDecodeBounds = True
+                BitmapFactory.decodeFile(path, opts)
+                sample = 1
+                while (max(int(opts.outWidth), int(opts.outHeight))
+                       // (sample * 2) >= 1600):
+                    sample *= 2
+                opts.inJustDecodeBounds = False
+                opts.inSampleSize = sample
+                bmp = BitmapFactory.decodeFile(path, opts)
                 if bmp is None:
                     return False
                 iv.setImageBitmap(bmp)
@@ -12855,6 +12947,8 @@ class _gb_Comp_download_eta(_gb__Base):
         if prev and now > prev[0] and done >= prev[1]:
             inst = (done - prev[1]) / (now - prev[0])
             bps = inst if prev[2] is None else prev[2] * 0.6 + inst * 0.4
+        if len(self._samples) > 512 and key not in self._samples:
+            self._samples.clear()
         self._samples[key] = (now, done, bps)
         parts = []
         if total:
@@ -13069,7 +13163,7 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
-        if self.PREFIX and not self._enabled():  # v1.3.35 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._enabled():  # v1.3.36 关着零挂载, 改开关重载生效
             return False
         def _wrapped(*args, **kwargs):
             try:
@@ -13476,8 +13570,10 @@ class _gc_Comp_OCR_2_Clip(_gc__Base):
         key = str(self._get("ocr_api_key", "") or "").strip()
         if not key:
             raise RuntimeError("没填接口密钥，去设置里填自己的 Gemini 或 ocr.space key")
+        if os.path.getsize(image_path) > 20 * 1024 * 1024:
+            raise RuntimeError("图片太大（超过 20MB），识字接口吃不下")
         with open(image_path, "rb") as fh:
-            data = fh.read()
+            data = fh.read(20 * 1024 * 1024 + 1)
         if self._provider(key) == "gemini":
             return self._ocr_gemini(key, data, timeout)
         return self._ocr_space(key, data, image_path, timeout)
@@ -13695,14 +13791,16 @@ class _gc_Comp_spam_collapse(_gc__Base):
         except Exception:
             window = 120
         self._tracker = _gc__RepeatTracker(threshold, window)
-        self._restore()
+        if self._enabled():
+            self._restore()
         self._menu("重置刷屏计数", self._on_reset)
         # 接口事实：消息格子绑定内容走 ChatMessageCell.setMessageContent
         self._hook("org.telegram.ui.Cells.ChatMessageCell",
                    "setMessageContent", self._on_cell)
 
     def on_unload(self):
-        self._persist(force=True)
+        if self._enabled():
+            self._persist(force=True)
         super().on_unload()
         self._tracker = None
         self._spam_decide_cache = {}
@@ -13893,14 +13991,20 @@ class _gc_Comp_spam_collapse(_gc__Base):
         for attr in ("messageText", "text", "caption"):
             try:
                 v = getattr(msg, attr)
-                text = str(v() if callable(v) else v)
+                v = v() if callable(v) else v
+                if v is None or str(v) == "":
+                    continue
+                text = str(v)
                 break
             except Exception:
                 pass
         for attr in ("getFromChatId", "fromId", "senderId", "dialogId"):
             try:
                 v = getattr(msg, attr)
-                sender = v() if callable(v) else v
+                v = v() if callable(v) else v
+                if v is None or v == 0:
+                    continue
+                sender = v
                 break
             except Exception:
                 pass
@@ -13940,7 +14044,7 @@ def _xy_new_load(self):
     self._xy_new = []
     for _cls, _label in _XY_NEW_COMPONENTS:
         try:
-            _c = _cls(self); _c.on_load(); self._xy_new.append(_c)
+            _c = _cls(self); self._xy_new.append(_c); _c.on_load()
         except Exception:
             try: self.log("[小鱼版] 新组件 %s 加载失败" % _label)
             except Exception: pass
@@ -14084,7 +14188,7 @@ class _gg__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.35 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.36 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -14267,6 +14371,16 @@ class _gg_Comp_color_picker_plugin(_gg__Base):
         self._loaded = True
         self._menu("cpk_pick", "屏幕取色", self._on_menu_click)
 
+    def on_unload(self):
+        self._loaded = False
+        close = getattr(self, "_cpk_close", None)
+        self._cpk_close = None
+        if close is not None:
+            try:
+                close()
+            except Exception:
+                pass
+
     def _on_menu_click(self, *args):
         if not self.enabled:
             _gg__toast("先在设置里打开「屏幕取色」", ok=False)
@@ -14275,6 +14389,8 @@ class _gg_Comp_color_picker_plugin(_gg__Base):
 
     # ---- 截屏 + 覆盖层 ----
     def start_pick(self):
+        if getattr(self, "_cpk_close", None) is not None:
+            return False
         try:
             from android.graphics import Bitmap
 
@@ -14363,6 +14479,8 @@ class _gg_Comp_color_picker_plugin(_gg__Base):
             if state["closed"]:
                 return
             state["closed"] = True
+            if getattr(comp, "_cpk_close", None) is close:
+                comp._cpk_close = None
             try:
                 decor.removeView(overlay)
             except Exception:
@@ -14370,6 +14488,8 @@ class _gg_Comp_color_picker_plugin(_gg__Base):
                     overlay.setVisibility(8)
                 except Exception:
                     pass
+
+        self._cpk_close = close
 
         class _Touch(dynamic_proxy(View.OnTouchListener)):
             def onTouch(self, v, event):
@@ -14550,7 +14670,7 @@ class _gh__Base:
         return _v
 
     def _hook(self, class_name, method_name, before=None, after=None):
-        if self.prefix and not self.enabled:  # v1.3.35 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.36 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -14747,14 +14867,13 @@ def _gh__send_request(req, on_ok, on_err=None):
             except Exception:
                 pass
 
-        for attempt in (lambda: send_request(req, delegate),
-                        lambda: send_request(req, on_ok)):
-            try:
-                attempt()
-                return True
-            except TypeError:
-                continue
-        return False
+        # 只发一次: 宿主签名就是 (req, 回调(response,error))。
+        # 原来失败再换签名重试, 克隆这类请求可能被发两次。
+        try:
+            send_request(req, delegate)
+            return True
+        except Exception:
+            return False
     except Exception:
         return False
 
@@ -15410,7 +15529,7 @@ def _xy2_load(self):
     self._xy2 = []
     for _cls, _label in _XY2_COMPONENTS:
         try:
-            _c = _cls(self); _c.on_load(); self._xy2.append(_c)
+            _c = _cls(self); self._xy2.append(_c); _c.on_load()
         except Exception:
             try: self.log("[小鱼版] 新组件 %s 加载失败" % _label)
             except Exception: pass
@@ -16306,6 +16425,24 @@ class _gi_Comp_subtitles_plus(_gh__Base):
 
     def _show_overlay(self):
         """悬浮字幕条；没悬浮权限就退化为定时 toast 当前句。"""
+        # 重复加载先摘旧层/旧定时链, 否则叠两层、两条 tick 链。
+        if self._timer is not None:
+            try:
+                self._timer.cancel()
+            except Exception:
+                pass
+            self._timer = None
+        if self._overlay is not None:
+            try:
+                from android.content import Context
+                from org.telegram.messenger import ApplicationLoader
+                wm = ApplicationLoader.applicationContext.getSystemService(
+                    Context.WINDOW_SERVICE)
+                wm.removeView(self._overlay)
+            except Exception:
+                pass
+            self._overlay = None
+        self._last_cue = None
         try:
             from android.content import Context
             from android.graphics import Color
@@ -16513,7 +16650,7 @@ def _xy3_load(self):
     self._xy3 = []
     for _cls, _label in _XY3_COMPONENTS:
         try:
-            _c = _cls(self); _c.on_load(); self._xy3.append(_c)
+            _c = _cls(self); self._xy3.append(_c); _c.on_load()
         except Exception:
             try: self.log("[小鱼版] 新组件 %s 加载失败" % _label)
             except Exception: pass
@@ -16843,8 +16980,12 @@ class _gj_Comp_equalizer(_gj__Base):
         self._release_eq()
 
     def _release_eq(self):
-        eq = getattr(self, "_eq", None)
+        # 设置页是临时实例选预设, 装载实例卸载时释放: 两边共用
+        # 类级同一 Equalizer, 避免临时实例建的漏掉不 release。
+        eq = getattr(self, "_eq", None) or getattr(
+            type(self), "_shared_eq", None)
         self._eq = None
+        type(self)._shared_eq = None
         if eq is None:
             return
         try:
@@ -16857,13 +16998,15 @@ class _gj_Comp_equalizer(_gj__Base):
             pass
 
     def _apply(self):
-        eq = getattr(self, "_eq", None)
+        eq = getattr(self, "_eq", None) or getattr(
+            type(self), "_shared_eq", None)
         try:
             if eq is None:
                 from java import jclass
                 Eq = jclass("android.media.audiofx.Equalizer")
                 eq = Eq(0, 0)
-                self._eq = eq
+            self._eq = eq
+            type(self)._shared_eq = eq
             # 复用同一个 Equalizer 改频段, 不再每次切预设新建一个
             # 把旧的漏掉不 release。
             bands = self.PRESETS.get(self.preset_name(), [])
@@ -17072,7 +17215,7 @@ def _xy4_load(self):
     self._xy4 = []
     for _cls, _label in _XY4_COMPONENTS:
         try:
-            _c = _cls(self); _c.on_load(); self._xy4.append(_c)
+            _c = _cls(self); self._xy4.append(_c); _c.on_load()
         except Exception:
             try: self.log("[小鱼版] 新组件 %s 加载失败" % _label)
             except Exception: pass
@@ -18415,7 +18558,7 @@ if _xy_perf_orig_set is not None:
     XiaoyuToolboxPack.set_setting = _xy_perf_set
 XiaoyuToolboxPack.create_settings = _xy_perf_settings
 
-# ===== v1.3.35 流畅优先组合 =====
+# ===== v1.3.36 流畅优先组合 =====
 # 点一下关掉本包最吃性能的项换流畅(其余设置不动), 重启生效。
 _XY_FLUID = {'ok_images': False, 'ok_status': False}
 _xy_fluid_orig_settings = XiaoyuToolboxPack.create_settings
