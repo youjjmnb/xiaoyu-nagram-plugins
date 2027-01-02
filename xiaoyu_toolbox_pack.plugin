@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-实用工具合集·小鱼版 v1.3.48（小鱼合并版）
-v1.3.48：pending 回写雷已除（点推荐/流畅后重启不复写、手动改动不被盖）；自动检查更新默认关，手动一键更新照常。
+实用工具合集·小鱼版 v1.3.49（小鱼合并版）
+v1.3.49：pending 回写雷已除（点推荐/流畅后重启不复写、手动改动不被盖）；自动检查更新默认关，手动一键更新照常。
 v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 ================================================
 
@@ -525,7 +525,7 @@ __id__ = "xiaoyu_toolbox_pack"
 __name__ = "实用工具合集·小鱼版"
 __description__ = '日常小工具合集，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.48"
+__version__ = "1.3.49"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -18900,7 +18900,7 @@ def _xy_apply_values_safe46(self, values, label):
                 done += 1
             except Exception:
                 continue
-        # v1.3.48: 不再写 pending 标记 (旧加载包装会按推荐全表
+        # v1.3.49: 不再写 pending 标记 (旧加载包装会按推荐全表
         # 复写, 撤销流畅优先/手动改动)。同步写存档即最终值,
         # 只清掉旧版可能残留的标记, 重启不复写。
         for _pk, _pv in (("_xy_rec_pending_until", 0),
@@ -18980,10 +18980,10 @@ except Exception:
     pass
 
 
-# ===== v1.3.48 全修: pending 回写雷 / 语言 / 流畅优先补齐 =====
+# ===== v1.3.49 全修: pending 回写雷 / 语言 / 流畅优先补齐 =====
 # P0: 旧版点一键推荐/流畅优先后写 10 分钟 pending 标记, 重启时
 # 旧加载包装把推荐全表复写一遍 -- 流畅优先被撤销、手动改动被
-# 盖回。v1.3.48 安全版只同步写存档即最终值, 不再写 pending
+# 盖回。v1.3.49 安全版只同步写存档即最终值, 不再写 pending
 # (见 _xy_apply_values_safe46), 并在此失效旧回写机制:
 # 1) _xy_rec_reassert / _xy_rec_install_guard 改为无操作, 旧守卫
 #    线程/设置页包装/加载包装再调用也不复写、不拦截手动写入;
@@ -19083,5 +19083,16 @@ def _xy48_settings(self, *a, **k):
 
 try:
     XiaoyuToolboxPack.create_settings = _xy48_settings
+except Exception:
+    pass
+
+# ===== v1.3.49 P1修: 流畅表补齐/玻璃推荐关底栏/外联默认关 =====
+try:
+    _XY_FLUID.update({'pack_shortcut_enabled': False, 'pack_avatar_enabled': False, 'pack_ssf_enabled': False, 'pack_okgram_enabled': False, 'pack_spoiler_enabled': False, 'pack_media_enabled': False, 'sem_enabled': False, 'eta_enabled': False, 'doc_enabled': False, 'quo_enabled': False, 'sct_enabled': False, 'ocr_enabled': False, 'spam_enabled': False, 'adl_enabled': False, 'mdu_enabled': False, 'sts_enabled': False, 'cpk_enabled': False, 'usa_enabled': False, 'mdl_enabled': False, 'gft_enabled': False, 'sub_enabled': False, 'mua_enabled': False, 'mue_enabled': False, 'eqz_enabled': False, 'spk_enabled': False, 'pwi_enabled': False, 'sid_enabled': False, 'vno_enabled': False, 'crf_enabled': False, 'jam_enabled': False, 'pack_ram_enabled': False, 'pack_mini_enabled': False})
+except Exception:
+    pass
+try:
+    _XY_RECOMMENDED.update({'ocr_enabled': False})
+    _XY_FLUID.update({'ocr_enabled': False})
 except Exception:
     pass
