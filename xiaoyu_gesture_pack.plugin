@@ -74,7 +74,7 @@ __id__ = "xiaoyu_gesture_pack"
 __name__ = "滑动手感优化·小鱼版"
 __description__ = '滑动手势更跟手。\n动画变速、多选加速、返回手势、橡皮筋滚动、视频手势、不限多选、一键全选、播放续播、选图增强、附件网格、语音书签、快速裁剪、备用麦克风、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.10"
+__version__ = "1.3.11"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -11818,22 +11818,64 @@ class _gj_Comp_jpeg_quality(_gj__Base):
 
 
 class _gj_Comp_voice_changer_rt(_gj__Base):
-    """实时变声预设（简化：音调预设存档，原生 DSP 记残留）。"""
+    """实时变声预设（简化：音调预设存档，原生 DSP 记残留）。
+
+    v1.3.11 修预设选不了：旧版 Selector 传了 subtext 且 default 传
+    字符串，原版插件的 Selector 只用 default=序号(int)、无 subtext，
+    旧写法在真机抛错，整个 settings_rows 失败，只剩兜底总开关，
+    菜单也只能显示原声。现改序号存档 + 设置页点选行 + 聊天菜单
+    逐个预设切换，三条路都能选。
+    """
     PREFIX = "vcr_"
     TITLE = "实时变声预设"
     PRESETS = {"原声": 0, "萝莉": 6, "御姐": -3, "大叔": -7, "机器人": 0}
+    NAMES = ["原声", "萝莉", "御姐", "大叔", "机器人"]
 
     @classmethod
     def ratio(cls, semitones):
         return round(2 ** (float(semitones) / 12.0), 4)
 
-    def on_load(self):
-        self._alive = True
-        self._menu("CHAT_ACTION_MENU", "变声预设：当前%s" % self._preset(),
-                   self._show)
+    def _preset_idx(self):
+        v = self._get("preset", 0)
+        if isinstance(v, bool):
+            return 0
+        if isinstance(v, int):
+            return v if 0 <= v < len(self.NAMES) else 0
+        s = str(v).strip()
+        if s in self.NAMES:
+            return self.NAMES.index(s)
+        try:
+            i = int(s)
+            return i if 0 <= i < len(self.NAMES) else 0
+        except Exception:
+            return 0
 
     def _preset(self):
-        return str(self._get("preset", "原声"))
+        return self.NAMES[self._preset_idx()]
+
+    def _pick(self, idx):
+        idx = max(0, min(len(self.NAMES) - 1, int(idx)))
+        self._set("preset", idx)
+        name = self.NAMES[idx]
+        _gj__toast("变声预设已切到 %s（音调比 %s，原生实时处理待补）"
+                   % (name, self.ratio(self.PRESETS.get(name, 0))))
+        return name
+
+    def _on_selector_change(self, value):
+        try:
+            self._pick(int(value))
+        except Exception:
+            if str(value) in self.NAMES:
+                self._pick(self.NAMES.index(str(value)))
+
+    def on_load(self):
+        self._alive = True
+        cur = self._preset_idx()
+        for i, name in enumerate(self.NAMES):
+            mark = "✓ " if i == cur else ""
+            self._menu("CHAT_ACTION_MENU",
+                       "变声预设：%s%s" % (mark, name),
+                       (lambda idx: (lambda *a, **k: self._pick(idx)))(i))
 
     def _show(self, *a, **k):
         p = self._preset()
@@ -11842,10 +11884,19 @@ class _gj_Comp_voice_changer_rt(_gj__Base):
 
     def settings_rows(self):
         Header, Switch, Input, Selector, Divider, Text = _gj__rows()
-        return [self._master("开：聊天菜单显示当前变声预设；关：菜单不显示"),
-                Selector(key="vcr_preset", text="音色预设", default="原声",
-                         items=list(self.PRESETS),
-                         subtext="通话/语音原生实时变声为残留项，先存预设")]
+        cur = self._preset_idx()
+        rows = [self._master("开：聊天菜单可切换变声预设；关：菜单不显示"),
+                Selector(key="vcr_preset",
+                         text="音色预设（当前：%s）" % self.NAMES[cur],
+                         default=cur, items=list(self.NAMES),
+                         on_change=self._on_selector_change),
+                Divider(text="点下面任意一行也能直接选（通话/语音原生实时变声为残留项，先存预设）")]
+        for i, name in enumerate(self.NAMES):
+            rows.append(Text(
+                text="%s%s" % ("✓ " if i == cur else "", name),
+                subtext="音调 %+d 半音" % self.PRESETS[name],
+                on_click=(lambda idx: (lambda *a, **k: self._pick(idx)))(i)))
+        return rows
 
 
 # ---------------------------------------------------------------- 玻璃包
