@@ -43,14 +43,14 @@ v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副
          真机证实 DEX 的 Bubble.drawBubbleBar 绘制胶囊时会把标题容器设为不可点，
          Touch 层又把头像点击改去打开搜索，导致点名字打不开群主页、长按落到
          消息列表弹菜单。v1.2.0 首次加载会一次性关掉已存的胶囊开关（可再手动开），
-         并在 Python 层补标题点击守卫（exp_title_click_profile，默认开）：装饰层
+         并在 Python 层补标题点击守卫（exp_title_click_profile，默认关，一键推荐不打开）：装饰层
          不拦截触摸、标题/头像轻点打开资料页、长按不落到消息菜单。
   第三层 资料页（iOS Profile V2）：prof_enabled 总开关，默认关（比较重）；资料页玻璃/礼物泡/音乐反应归它。
   联调顺序：先只开第一层看计数与气泡 → 再开第二层看页头 → 再开底栏 → 最后开第三层看资料页。
   设置界面双语：ui_lang 键切换中文/英文，默认中文，切换后重载插件生效。
   现行默认：气泡/页头/资料三层与底栏默认全关（v1.3.9 起），想要哪层手动开哪层；
   底栏、页头胶囊、页头搜索栏、资料淡出、资料层（比较重）仍默认关，
-  标题点击守卫默认开；已存设置不受默认值影响（胶囊一次性迁移除外）。
+  标题点击守卫默认关；已存设置不受默认值影响（胶囊一次性迁移除外）。
   出问题逐层关定位：关 exp_enabled 页头应回原生；关 prof_enabled 资料页应回原生；
   第三层的 Beta 玻璃页眉与第二层重叠，同开时保持关。
   设置键零撞名：基包键无前缀，页头键 exp_ 前缀，资料键 prof_ 前缀，底栏 glass_bottom_ 前缀；
@@ -120,7 +120,7 @@ __id__ = "xiaoyu_glass_coexist"
 __name__ = "玻璃界面美化·小鱼版"
 __description__ = '界面变玻璃、更好看，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.39"
+__version__ = "1.3.40"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -6730,7 +6730,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.39 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.40 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -7232,7 +7232,7 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.39 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.40 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -8095,7 +8095,7 @@ class _gc__Base(object):
             pass
 
     def _enabled(self):
-        # v1.3.39: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
+        # v1.3.40: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
         _now = time.monotonic()
         _c = self.__dict__.get("_enabled_cache")
         if _c is not None and _now - _c[0] < 2.0:
@@ -8113,7 +8113,7 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
-        if self.PREFIX and not self._enabled():  # v1.3.39 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._enabled():  # v1.3.40 关着零挂载, 改开关重载生效
             return False
         def _wrapped(*args, **kwargs):
             try:
@@ -8699,7 +8699,7 @@ class _gd__Base(object):
 
     def hook(self, class_name, method_name, before=None, after=None):
         """按类名+方法名反射挂钩；类/方法不存在记日志跳过。返回挂上个数。"""
-        if self.PREFIX and not self.enabled():  # v1.3.39 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self.enabled():  # v1.3.40 关着零挂载, 改开关重载生效
             return 0
         cls = _gd__find_class(class_name)
         if cls is None:
@@ -9807,7 +9807,7 @@ class _gf__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.39 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.40 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -11052,7 +11052,7 @@ class _gg__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.39 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.40 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -12803,7 +12803,7 @@ XiaoyuGlassFusion.create_settings = _xy_restart_settings
 # 密钥/联网/危险自动操作的关。只写设置存档，不删用户数据
 # （密码、名单、关键词等输入项不动）。改完弹重启提示，
 # 重启 Nagram 后全部生效；之后想改哪项随时手动改。
-_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'enabled': True, 'theme': 0, 'clear_bubbles': True, 'glass_bottom_bar': False, 'exp_enabled': False, 'exp_title_click_profile': False, 'exp_bubble_enabled': False, 'prof_enabled': False, 'prof_beta_glass_header': False, 'cmp_enabled': True, 'cmp_default_expanded': False, 'mad_enabled': True, 'mad_show_full': False, 'owed_enabled': False, 'xpin_enabled': True, 'men_enabled': True, 'lco_enabled': True, 'lco_show_in_menu': True, 'scam_enabled': True, 'scam_online_update': False, 'scp_enabled': True, 'tpa_enabled': False, 'hes_enabled': True, 'ptn_enabled': False, 'sau_enabled': True, 'sop_enabled': True, 'trm_enabled': True, 'wdp_enabled': False, 'sdp_enabled': False, 'tbo_enabled': False, 'ond_enabled': True, 'olc_enabled': False, 'bbc_enabled': False, 'stp_enabled': False, 'ltg_enabled': False, 'ltg_hide_stars': False, 'ltg_hide_gifts': False, 'ltg_hide_ai': False, 'ltg_hide_premium': False, 'scp_work_mode': 0, 'scp_hide_names': True, 'scp_hide_time': True, 'scp_hide_header': True, 'scp_hide_reply_names': True, 'sop_top_peers': False, 'sop_add_recent': True, 'sop_include_bots': False, 'trm_hide_button': True, 'trm_show_in_menu': True, 'ond_size': 1, 'ond_show_label': False, 'ond_show_offline': False, 'hes_hide_posts': True, 'hes_hide_archive': True, 'sau_show_zero': False, 'mad_copy_on_tap': True}
+_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'enabled': False, 'theme': 0, 'clear_bubbles': False, 'glass_bottom_bar': False, 'exp_enabled': False, 'exp_title_click_profile': False, 'exp_bubble_enabled': False, 'prof_enabled': False, 'prof_beta_glass_header': False, 'cmp_enabled': True, 'cmp_default_expanded': False, 'mad_enabled': True, 'mad_show_full': False, 'owed_enabled': False, 'xpin_enabled': True, 'men_enabled': True, 'lco_enabled': True, 'lco_show_in_menu': True, 'scam_enabled': True, 'scam_online_update': False, 'scp_enabled': True, 'tpa_enabled': False, 'hes_enabled': True, 'ptn_enabled': False, 'sau_enabled': True, 'sop_enabled': True, 'trm_enabled': True, 'wdp_enabled': False, 'sdp_enabled': False, 'tbo_enabled': False, 'ond_enabled': True, 'olc_enabled': False, 'bbc_enabled': False, 'stp_enabled': False, 'ltg_enabled': False, 'ltg_hide_stars': False, 'ltg_hide_gifts': False, 'ltg_hide_ai': False, 'ltg_hide_premium': False, 'scp_work_mode': 0, 'scp_hide_names': True, 'scp_hide_time': True, 'scp_hide_header': True, 'scp_hide_reply_names': True, 'sop_top_peers': False, 'sop_add_recent': True, 'sop_include_bots': False, 'trm_hide_button': True, 'trm_show_in_menu': True, 'ond_size': 1, 'ond_show_label': False, 'ond_show_offline': False, 'hes_hide_posts': True, 'hes_hide_archive': True, 'sau_show_zero': False, 'mad_copy_on_tap': True}
 
 
 def _xy_apply_recommended(self, *args, **kw):
@@ -13987,7 +13987,7 @@ if _xy_perf_orig_set is not None:
     XiaoyuGlassFusion.set_setting = _xy_perf_set
 XiaoyuGlassFusion.create_settings = _xy_perf_settings
 
-# ===== v1.3.39 流畅优先组合 =====
+# ===== v1.3.40 流畅优先组合 =====
 # 点一下关掉本包真模糊/重绘制项换流畅 (其余设置不动), 重启生效。
 # 必须关全三层真模糊的总开关: 只关 clear_bubbles/glass_bottom_bar
 # 时气泡层 (enabled)、页头层 (exp_enabled)、资料层 (prof_enabled)

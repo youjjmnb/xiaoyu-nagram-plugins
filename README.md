@@ -1,7 +1,7 @@
 # 小鱼 Nagram 插件五件套
 
 
-![Nagram](https://img.shields.io/badge/NagramXF-插件五件套-blue) ![版本](https://img.shields.io/badge/版本-1.3.39-green)
+![Nagram](https://img.shields.io/badge/NagramXF-插件五件套-blue) ![版本](https://img.shields.io/badge/版本-1.3.40-green)
 > 给 NagramXF 用的五个插件包，装上就能用，每个开关都有大白话说明，设置里可切中英文。个人自用。
 
 ## 五个包是干嘛的
@@ -50,4 +50,4 @@
 
 ## 版本
 
-版本号以本仓库 `versions.json` 为准（当前 1.3.39），插件会自动检查更新。
+版本号以本仓库 `versions.json` 为准（当前 1.3.40），插件会自动检查更新。
