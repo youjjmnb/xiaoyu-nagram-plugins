@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-聊天输入增强·小鱼版 v1.3.49（小鱼合并版）
-v1.3.49：pending 回写雷已除；补流畅优先行；推荐拆开保留附件按钮与悬浮附件打架组合（前者关、后者开）；自动检查更新默认关。
+聊天输入增强·小鱼版 v1.3.50（小鱼合并版）
+v1.3.50：pending 回写雷已除；补流畅优先行；推荐拆开保留附件按钮与悬浮附件打架组合（前者关、后者开）；自动检查更新默认关。
 v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 
 把输入相关的 NagramXF 插件合并为一个文件，组件与原作者如下：
@@ -99,7 +99,7 @@ __id__ = "xiaoyu_input_pack"
 __name__ = "聊天输入增强·小鱼版"
 __description__ = '打字发送更顺手，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.49"
+__version__ = "1.3.50"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -19140,7 +19140,7 @@ def _xy_apply_values_safe46(self, values, label):
                 done += 1
             except Exception:
                 continue
-        # v1.3.49: 不再写 pending 标记 (旧加载包装会按推荐全表
+        # v1.3.50: 不再写 pending 标记 (旧加载包装会按推荐全表
         # 复写, 撤销流畅优先/手动改动)。同步写存档即最终值,
         # 只清掉旧版可能残留的标记, 重启不复写。
         for _pk, _pv in (("_xy_rec_pending_until", 0),
@@ -19220,10 +19220,10 @@ except Exception:
     pass
 
 
-# ===== v1.3.49 全修: pending 回写雷 / 语言 / 流畅优先补齐 =====
+# ===== v1.3.50 全修: pending 回写雷 / 语言 / 流畅优先补齐 =====
 # P0: 旧版点一键推荐/流畅优先后写 10 分钟 pending 标记, 重启时
 # 旧加载包装把推荐全表复写一遍 -- 流畅优先被撤销、手动改动被
-# 盖回。v1.3.49 安全版只同步写存档即最终值, 不再写 pending
+# 盖回。v1.3.50 安全版只同步写存档即最终值, 不再写 pending
 # (见 _xy_apply_values_safe46), 并在此失效旧回写机制:
 # 1) _xy_rec_reassert / _xy_rec_install_guard 改为无操作, 旧守卫
 #    线程/设置页包装/加载包装再调用也不复写、不拦截手动写入;
@@ -19296,7 +19296,7 @@ _xy48_orig_settings = XiaoyuInputPack.create_settings
 
 def _xy48_settings(self, *a, **k):
     rows = list(_xy48_orig_settings(self, *a, **k))
-    # v1.3.49 补齐流畅优先行 (此前本包没有, 与其余三包不一致)
+    # v1.3.50 补齐流畅优先行 (此前本包没有, 与其余三包不一致)
     try:
         from ui.settings import Text as _FText48
         _en48 = False
@@ -19343,7 +19343,7 @@ try:
 except Exception:
     pass
 
-# ===== v1.3.49 P1修: 流畅表补齐/玻璃推荐关底栏/外联默认关 =====
+# ===== v1.3.50 P1修: 流畅表补齐/玻璃推荐关底栏/外联默认关 =====
 try:
     _XY_FLUID.update({'qs_enabled': False, 'ds_enabled': False, 'lqa_enabled': False, 'fp_enabled': False, 'ezs_enabled': False, 'fmt_enabled': False, 'gm_enabled': False, 'par_enabled': False, 'sft_enabled': False, 'sfw_enabled': False, 'smb_enabled': False, 'jpg_enabled': False, 'grq_enabled': False, 'sth_enabled': False, 'ulr_enabled': False, 'spg_enabled': False})
 except Exception:
