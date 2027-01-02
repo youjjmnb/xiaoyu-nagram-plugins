@@ -107,7 +107,7 @@ __id__ = "xiaoyu_glass_coexist"
 __name__ = "玻璃界面美化·小鱼版"
 __description__ = '界面变玻璃、更好看。\n气泡玻璃、玻璃底栏、页头玻璃、资料页玻璃、折叠介绍、迷你应用域名、未回复提醒、无限置顶、@我的文件夹、本地改名、诈骗标记、截图遮隐私、每账号主题、隐藏空动态、底栏入口、未读徽标、搜索开资料、隐藏话题钮、帖子加宽、侧边菜单、页签排序、在线绿点、一行式列表、底栏自定义、屏幕时间统计、精简界面、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.9"
+__version__ = "1.3.10"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -910,6 +910,11 @@ def _upd_valid_sha(text):
 
 def _upd_fetch(url, timeout=15):
     import urllib.request
+    # v1.3.10 防缓存：raw.githubusercontent.com 有 CDN 缓存，
+    # 不带时间戳会拉到旧 versions.json/旧包，误报已是最新版。
+    import time as _upd_time
+    _upd_sep = "&" if "?" in str(url) else "?"
+    url = str(url) + _upd_sep + "t=%d" % int(_upd_time.time())
     if not _upd_validate_url(url):
         raise ValueError("更新地址不在白名单内: %r" % (url,))
 
@@ -921,7 +926,7 @@ def _upd_fetch(url, timeout=15):
 
     opener = urllib.request.build_opener(_GuardedRedirect())
     request = urllib.request.Request(
-        url, headers={"User-Agent": "xiaoyu-nagram-plugins/" + __version__})
+        url, headers={"User-Agent": "xiaoyu-nagram-plugins/" + __version__, "Cache-Control": "no-cache", "Pragma": "no-cache"})
     with opener.open(request, timeout=timeout) as response:
         final_url = response.geturl()
         if not _upd_validate_url(final_url):
@@ -12194,13 +12199,36 @@ class _gd__Base(object):
     def menu(self, menu_type, item_id, text, on_click, icon="msg_settings"):
         if not self.enabled():
             return None
+        # v1.3.10 修「入口显示但点了没反应」：原版插件都传
+        # MenuItemData 对象，传 dict 时框架只画入口、不派发 on_click。
+        # item_id 带插件 id 前缀保证全局唯一（三包同组代码不撞车）；
+        # 回调包一层，框架传几个参数都接得住，出错记日志不静默。
+        def _wrapped(*args, **kwargs):
+            ctx = args[0] if args else kwargs.get("context", kwargs.get("ctx"))
+            try:
+                return on_click(ctx)
+            except Exception as e:
+                self.log("菜单 %s 回调出错: %r" % (item_id, e))
+                return None
+        unique_id = "%s_%s" % (__id__, item_id)
+        try:
+            from base_plugin import MenuItemData
+            return self.host.add_menu_item(MenuItemData(
+                menu_type=_gd__menu_type(menu_type),
+                item_id=unique_id,
+                text=text,
+                icon=icon,
+                on_click=_wrapped,
+            ))
+        except Exception as e:
+            self.log("加菜单 %s 失败，退回 dict 形式: %r" % (item_id, e))
         try:
             return self.host.add_menu_item({
                 "menu_type": _gd__menu_type(menu_type),
-                "item_id": item_id,
+                "item_id": unique_id,
                 "text": text,
                 "icon": icon,
-                "on_click": on_click,
+                "on_click": _wrapped,
             })
         except Exception as e:
             self.log("加菜单 %s 失败: %r" % (item_id, e))
@@ -12302,19 +12330,30 @@ def _gd__dialog_id(dialog):
 
 
 def _gd__show_text(title, body):
-    """能弹框就弹框，不能就返回 False 让调用方记日志。"""
-    try:
-        from ui.alert import AlertDialogBuilder
-        from client_utils import get_last_fragment
-        frag = get_last_fragment()
-        ctx = frag.getParentActivity() if frag is not None else None
-        if ctx is None:
+    """能弹框就弹框，不能就返回 False 让调用方记日志。
+
+    v1.3.10：调用方多在工作线程里，弹框必须切回 UI 线程，
+    否则 AlertDialog.show() 静默失败、结果永远弹不出来。
+    """
+    def _show():
+        try:
+            from ui.alert import AlertDialogBuilder
+            from client_utils import get_last_fragment
+            frag = get_last_fragment()
+            ctx = frag.getParentActivity() if frag is not None else None
+            if ctx is None:
+                return False
+            AlertDialogBuilder(ctx).setTitle(title).setMessage(body)\
+                .setPositiveButton("好", None).show()
+            return True
+        except Exception:
             return False
-        AlertDialogBuilder(ctx).setTitle(title).setMessage(body)\
-            .setPositiveButton("好", None).show()
+    try:
+        from android_utils import run_on_ui_thread
+        run_on_ui_thread(_show)
         return True
     except Exception:
-        return False
+        return _show()
 
 
 def _gd__param_args(param):
@@ -12348,12 +12387,27 @@ def _gd__canvas_from_param(param):
 
 
 def _gd__toast(text):
+    # v1.3.10：showSimpleBulletin 并不存在（真名 show_info），
+    # 旧写法每次都抛错被吞，看起来像点了没反应；且须在 UI 线程弹。
+    def _show():
+        try:
+            from ui.bulletin import BulletinHelper
+            BulletinHelper.show_info(text)
+            return True
+        except Exception:
+            pass
+        try:
+            from ui.bulletin import BulletinHelper
+            BulletinHelper.showSimpleBulletin(text)
+            return True
+        except Exception:
+            return False
     try:
-        from ui.bulletin import BulletinHelper
-        BulletinHelper.showSimpleBulletin(text)
+        from android_utils import run_on_ui_thread
+        run_on_ui_thread(_show)
         return True
     except Exception:
-        return False
+        return _show()
 
 
 # ================================================================ 1. 提及文件夹
@@ -13162,7 +13216,13 @@ class _gd_Comp_server_status(_gd__Base):
         if not self.enabled():
             return
         self.menu("DRAWER_MENU", "srv_open", "服务器状态",
-                  lambda ctx=None: self.run_check())
+                  self._on_click)
+
+    def _on_click(self, *args, **kwargs):
+        # 侧边栏点击回调：先给可见反馈，再开测（v1.3.10）
+        self.log("服务器状态入口被点击")
+        _gd__toast("正在测服务器状态，稍等几秒")
+        self.run_check()
 
     def run_check(self):
         def work():
@@ -13196,8 +13256,8 @@ class _gd_Comp_server_status(_gd__Base):
             body = "\n".join(lines)
             self.log(body)
             _gd__safe(lambda: _gd__show_text("服务器状态", body))
-        threading.Thread(target=lambda: _gd__safe(work), daemon=True).start()
         _gd__toast("正在测，稍等几秒")
+        threading.Thread(target=lambda: _gd__safe(work), daemon=True).start()
 
     def settings_rows(self):
         return self._rows([
