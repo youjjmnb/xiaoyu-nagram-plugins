@@ -10,7 +10,7 @@ __id__ = "xiaoyu_safety_pack"
 __name__ = "安全工具合集·小鱼版"
 __description__ = '隐私安全和清理。\n自动归档、清服务消息、独立文件夹、隐藏锁、批量删消息、前台保活、链接下载、隐藏文件夹、网络工具、自动退频道、链接防护、机房测速、聊天存档、详情查看、安静反应、相册防窥、专注模式、实时变声预设、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.29"
+__version__ = "1.3.30"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -737,6 +737,8 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
+        if self.PREFIX and not self._on():  # v1.3.30 关着零挂载, 改开关重载生效
+            return 0
         try:
             from java import jclass
             from base_plugin import MethodHook
@@ -2136,6 +2138,8 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
+        if self.prefix and not self.enabled:  # v1.3.30 关着零挂载, 改开关重载生效
+            return False
         def wrap(fn):
             if fn is None:
                 return None
@@ -2677,7 +2681,14 @@ class _gc__Base(object):
             pass
 
     def _enabled(self):
-        return bool(self._get(self.PREFIX + "enabled", False))
+        # v1.3.30: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
+        _now = time.monotonic()
+        _c = self.__dict__.get("_enabled_cache")
+        if _c is not None and _now - _c[0] < 2.0:
+            return _c[1]
+        _v = bool(self._get(self.PREFIX + "enabled", False))
+        self.__dict__["_enabled_cache"] = (_now, _v)
+        return _v
 
     def _log(self, msg):
         try:
@@ -2688,6 +2699,8 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
+        if self.PREFIX and not self._enabled():  # v1.3.30 关着零挂载, 改开关重载生效
+            return False
         def _wrapped(*args, **kwargs):
             try:
                 if not self._enabled():
@@ -3485,6 +3498,28 @@ class _gc_Comp_spam_collapse(_gc__Base):
         cell = _gc__param_this(param)
         args = _gc__param_args(param)
         msg = args[0] if args else None
+        # v1.3.26 流畅度: 判定按(会话,消息id)缓存。滚动时同一条
+        # 消息反复重绑, 原来每次都反射摸文本/发送者/媒体标识并
+        # 重新计数(还会把重绑误数成重复)。命中缓存直接套结果。
+        _ck = None
+        try:
+            _ck = (int(msg.getDialogId()), int(msg.getId()))
+            if not _ck[1]:
+                _ck = None
+        except Exception:
+            _ck = None
+        _cache = getattr(self, "_spam_decide_cache", None)
+        if _cache is None:
+            _cache = {}
+            self._spam_decide_cache = _cache
+        if _ck is not None and _ck in _cache:
+            if _cache[_ck] and self._get("spam_hide_cell", True) \
+                    and cell is not None:
+                try:
+                    cell.setVisibility(8)
+                except Exception:
+                    pass
+            return None
         text = sender = None
         for attr in ("messageText", "text", "caption"):
             try:
@@ -3503,6 +3538,10 @@ class _gc_Comp_spam_collapse(_gc__Base):
         if not text and not self._get("spam_media", True):
             return None
         collapse, count = self.check_message(sender, text=text, media=msg)
+        if _ck is not None:
+            if len(_cache) > 1024:
+                _cache.clear()
+            _cache[_ck] = bool(collapse)
         if collapse:
             self._log("刷屏折叠：第 %d 次重复「%s」" % (
                 count, (text or "[图片/贴纸]")[:40]))
@@ -5049,6 +5088,8 @@ class _gd__Base(object):
 
     def hook(self, class_name, method_name, before=None, after=None):
         """按类名+方法名反射挂钩；类/方法不存在记日志跳过。返回挂上个数。"""
+        if self.PREFIX and not self.enabled():  # v1.3.30 关着零挂载, 改开关重载生效
+            return 0
         cls = _gd__find_class(class_name)
         if cls is None:
             self.log("找不到类 %s，跳过 %s" % (class_name, method_name))
@@ -7178,6 +7219,8 @@ class _ge__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
+        if self.prefix and not self.enabled:  # v1.3.30 关着零挂载, 改开关重载生效
+            return False
         def wrap(fn):
             if fn is None:
                 return None
@@ -8155,6 +8198,8 @@ class _gh__Base:
         return bool(self._get(self.prefix + "enabled", False))
 
     def _hook(self, class_name, method_name, before=None, after=None):
+        if self.prefix and not self.enabled:  # v1.3.30 关着零挂载, 改开关重载生效
+            return False
         def wrap(fn):
             if fn is None:
                 return None

@@ -100,7 +100,7 @@ __id__ = "xiaoyu_input_pack"
 __name__ = "聊天输入增强·小鱼版"
 __description__ = '打字发送更顺手。\n快速贴纸、第二草稿、长文折叠、转发改字、贴纸表情列数、话题标签、悬浮附件、快捷词、格式化复制、语音转文字、群组@、误发拦截、文本作文件、转发拆帖、贴纸提示、圆形视频、智能书签、剧透发送GIF、JPEG发送质量、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.29"
+__version__ = "1.3.30"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -14545,6 +14545,8 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
+        if self.PREFIX and not self._on():  # v1.3.30 关着零挂载, 改开关重载生效
+            return 0
         try:
             from java import jclass
             from base_plugin import MethodHook
@@ -14990,6 +14992,8 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
+        if self.prefix and not self.enabled:  # v1.3.30 关着零挂载, 改开关重载生效
+            return False
         def wrap(fn):
             if fn is None:
                 return None
@@ -15633,6 +15637,8 @@ class _gd__Base(object):
 
     def hook(self, class_name, method_name, before=None, after=None):
         """按类名+方法名反射挂钩；类/方法不存在记日志跳过。返回挂上个数。"""
+        if self.PREFIX and not self.enabled():  # v1.3.30 关着零挂载, 改开关重载生效
+            return 0
         cls = _gd__find_class(class_name)
         if cls is None:
             self.log("找不到类 %s，跳过 %s" % (class_name, method_name))
@@ -17764,6 +17770,8 @@ class _ge__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
+        if self.prefix and not self.enabled:  # v1.3.30 关着零挂载, 改开关重载生效
+            return False
         def wrap(fn):
             if fn is None:
                 return None
