@@ -10,7 +10,7 @@ __id__ = "xiaoyu_safety_pack"
 __name__ = "安全工具合集·小鱼版"
 __description__ = '隐私安全和清理。\n自动归档、清服务消息、独立文件夹、隐藏锁、批量删消息、前台保活、链接下载、隐藏文件夹、网络工具、自动退频道、链接防护、机房测速、聊天存档、详情查看、安静反应、相册防窥、专注模式、实时变声预设、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.34"
+__version__ = "1.3.35"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -744,7 +744,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.34 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.35 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -2399,7 +2399,7 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.34 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.35 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -2736,7 +2736,7 @@ class _gc__Base(object):
             pass
 
     def _enabled(self):
-        # v1.3.34: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
+        # v1.3.35: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
         _now = time.monotonic()
         _c = self.__dict__.get("_enabled_cache")
         if _c is not None and _now - _c[0] < 2.0:
@@ -2754,7 +2754,7 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
-        if self.PREFIX and not self._enabled():  # v1.3.34 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._enabled():  # v1.3.35 关着零挂载, 改开关重载生效
             return False
         def _wrapped(*args, **kwargs):
             try:
@@ -3320,7 +3320,7 @@ class _gc_Comp_downloader(_gc__Base):
         req = urllib.request.Request(base + "/", data=json.dumps(payload).encode(),
                                      headers=headers)
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            out = json.loads(resp.read().decode("utf-8", "ignore"))
+            out = json.loads(resp.read(8*1024*1024+1).decode("utf-8", "ignore"))
         direct = out.get("url") or ""
         if not direct and out.get("picker"):
             direct = (out["picker"][0] or {}).get("url") or ""
@@ -3961,7 +3961,7 @@ class _gc_Comp_networktools(_gc__Base):
             return "查自己公网 IP 要问外部服务，先在设置里打开「允许查外部接口」"
         with urllib.request.urlopen("https://api.ipify.org",
                                     timeout=self._timeout()) as resp:
-            return "你的公网 IP: " + resp.read().decode().strip()
+            return "你的公网 IP: " + resp.read(8*1024*1024+1).decode().strip()
 
     # --- 本机可算命令（纯逻辑，不联网）---
     @staticmethod
@@ -4405,7 +4405,7 @@ class _gd__Base(object):
 
     def hook(self, class_name, method_name, before=None, after=None):
         """按类名+方法名反射挂钩；类/方法不存在记日志跳过。返回挂上个数。"""
-        if self.PREFIX and not self.enabled():  # v1.3.34 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self.enabled():  # v1.3.35 关着零挂载, 改开关重载生效
             return 0
         cls = _gd__find_class(class_name)
         if cls is None:
@@ -5739,7 +5739,7 @@ class _ge__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.34 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.35 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -5999,7 +5999,7 @@ class _gh__Base:
         return bool(self._get(self.prefix + "enabled", False))
 
     def _hook(self, class_name, method_name, before=None, after=None):
-        if self.prefix and not self.enabled:  # v1.3.34 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.35 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:

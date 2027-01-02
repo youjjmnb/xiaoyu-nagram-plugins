@@ -100,7 +100,7 @@ __id__ = "xiaoyu_input_pack"
 __name__ = "聊天输入增强·小鱼版"
 __description__ = '打字发送更顺手。\n快速贴纸、第二草稿、长文折叠、转发改字、贴纸表情列数、话题标签、悬浮附件、快捷词、格式化复制、语音转文字(音频会上传Groq识别)、群组@、误发拦截、文本作文件、转发拆帖、贴纸提示、圆形视频、智能书签、剧透发送GIF、JPEG发送质量、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.34"
+__version__ = "1.3.35"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -13072,32 +13072,35 @@ class OkGramInputComponent(_Component):
             log("okgram_input hook %s.%s: %s" % (class_name, method_name, ex))
 
     def on_plugin_load(self):
+        # v1.3.35 子开关关着零挂载, 改开关重载生效
         self._sync_settings()
-        self._install(
-            "org.telegram.ui.Components.EmojiView$EmojiGridView",
-            "onMeasure",
-            _OkEmojiMeasureHook(self, "EmojiGridView.onMeasure"),
-            arity=2,
-        )
-        self._install(
-            "androidx.recyclerview.widget.GridLayoutManager",
-            "setSpanCount",
-            _OkSpanCountHook(self, "setSpanCount"),
-            arity=1,
-        )
-        self._install(
-            "org.telegram.ui.Components.EmojiView$StickersGridAdapter",
-            "updateItems",
-            _OkStickersUpdateHook(self, "StickersGridAdapter.updateItems"),
-            arity=0,
-        )
-        self._install(
-            "org.telegram.messenger.ChatObject",
-            "areTabsEnabled",
-            _OkAreTabsEnabledHook(self),
-        )
-        if not self._hooks:
-            raise RuntimeError("输入列数与论坛标签未挂上任何钩子")
+        if self.opt_emoji:
+            self._install(
+                "org.telegram.ui.Components.EmojiView$EmojiGridView",
+                "onMeasure",
+                _OkEmojiMeasureHook(self, "EmojiGridView.onMeasure"),
+                arity=2,
+            )
+        if self.opt_stickers or self.opt_emoji:
+            self._install(
+                "androidx.recyclerview.widget.GridLayoutManager",
+                "setSpanCount",
+                _OkSpanCountHook(self, "setSpanCount"),
+                arity=1,
+            )
+        if self.opt_stickers:
+            self._install(
+                "org.telegram.ui.Components.EmojiView$StickersGridAdapter",
+                "updateItems",
+                _OkStickersUpdateHook(self, "StickersGridAdapter.updateItems"),
+                arity=0,
+            )
+        if self.opt_always_tabs_forums:
+            self._install(
+                "org.telegram.messenger.ChatObject",
+                "areTabsEnabled",
+                _OkAreTabsEnabledHook(self),
+            )
 
     def on_plugin_unload(self):
         self.restore_density(force=True)
@@ -14545,7 +14548,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.34 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.35 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -14992,7 +14995,7 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.34 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.35 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -15006,7 +15009,7 @@ class _gb__Base:
                     return None
             return cb
 
-        # v1.3.34 统一 _gd 反射实现: 字符串签名宿主不认且假报成功
+        # v1.3.35 统一 _gd 反射实现: 字符串签名宿主不认且假报成功
         try:
             cls = _gd__find_class(class_name)
         except Exception:
@@ -15652,7 +15655,7 @@ class _gd__Base(object):
 
     def hook(self, class_name, method_name, before=None, after=None):
         """按类名+方法名反射挂钩；类/方法不存在记日志跳过。返回挂上个数。"""
-        if self.PREFIX and not self.enabled():  # v1.3.34 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self.enabled():  # v1.3.35 关着零挂载, 改开关重载生效
             return 0
         cls = _gd__find_class(class_name)
         if cls is None:
@@ -17410,6 +17413,11 @@ def _gd_grq_transcribe(path, token, model, language="", prompt="", timeout=120):
     import uuid
     if not token:
         raise ValueError("没填 Groq token，先去设置里填你自己的")
+    _ext = os.path.splitext(path)[1].lower()
+    if _ext not in (".ogg", ".oga", ".mp3", ".m4a", ".wav", ".flac", ".opus", ".mp4", ".webm"):
+        raise ValueError("只支持音频文件转文字")
+    if os.path.getsize(path) > 25 * 1024 * 1024:
+        raise ValueError("音频超过25MB, 不上传")
     boundary = "----groupd" + uuid.uuid4().hex
     fields = [("model", model), ("response_format", "text")]
     if language:
@@ -17431,7 +17439,7 @@ def _gd_grq_transcribe(path, token, model, language="", prompt="", timeout=120):
         "Content-Type": "multipart/form-data; boundary=" + boundary,
     })
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read().decode("utf-8", "replace").strip()
+        return resp.read(8*1024*1024+1).decode("utf-8", "replace").strip()
 
 
 def _gd_grq_cache_key(path, model, language="", prompt=""):
@@ -17459,7 +17467,7 @@ def _gd_grq_validate_token(token, timeout=15, _open=None):
     try:
         with opener(req, timeout=timeout) as resp:
             code = int(getattr(resp, "status", 200) or 200)
-            resp.read()
+            resp.read(8*1024*1024+1)
         return (code == 200), ("token 好用" if code == 200
                                 else "Groq 返回 %d" % code)
     except urllib.error.HTTPError as e:
@@ -17785,7 +17793,7 @@ class _ge__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.34 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.35 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -17799,7 +17807,7 @@ class _ge__Base:
                     return None
             return cb
 
-        # v1.3.34 统一 _gd 反射实现: 字符串签名宿主不认且假报成功
+        # v1.3.35 统一 _gd 反射实现: 字符串签名宿主不认且假报成功
         try:
             cls = _gd__find_class(class_name)
         except Exception:
