@@ -120,7 +120,7 @@ __id__ = "xiaoyu_glass_coexist"
 __name__ = "玻璃界面美化·小鱼版"
 __description__ = '界面变玻璃、更好看，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.44"
+__version__ = "1.3.45"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -12803,7 +12803,7 @@ XiaoyuGlassFusion.create_settings = _xy_restart_settings
 # 密钥/联网/危险自动操作的关。只写设置存档，不删用户数据
 # （密码、名单、关键词等输入项不动）。改完弹重启提示，
 # 重启 Nagram 后全部生效；之后想改哪项随时手动改。
-_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'enabled': False, 'theme': 0, 'clear_bubbles': False, 'glass_bottom_bar': False, 'exp_enabled': False, 'exp_title_click_profile': False, 'exp_bubble_enabled': False, 'prof_enabled': False, 'prof_beta_glass_header': False, 'cmp_enabled': False, 'cmp_default_expanded': False, 'mad_enabled': False, 'mad_show_full': False, 'owed_enabled': False, 'xpin_enabled': False, 'men_enabled': False, 'lco_enabled': False, 'lco_show_in_menu': False, 'scam_enabled': True, 'scam_online_update': False, 'scp_enabled': False, 'tpa_enabled': False, 'hes_enabled': False, 'ptn_enabled': False, 'sau_enabled': False, 'sop_enabled': False, 'trm_enabled': False, 'wdp_enabled': False, 'sdp_enabled': False, 'tbo_enabled': False, 'ond_enabled': False, 'olc_enabled': False, 'bbc_enabled': False, 'stp_enabled': False, 'ltg_enabled': False, 'ltg_hide_stars': False, 'ltg_hide_gifts': False, 'ltg_hide_ai': False, 'ltg_hide_premium': False, 'scp_work_mode': 0, 'scp_hide_names': False, 'scp_hide_time': False, 'scp_hide_header': False, 'scp_hide_reply_names': False, 'sop_top_peers': False, 'sop_add_recent': False, 'sop_include_bots': False, 'trm_hide_button': False, 'trm_show_in_menu': False, 'ond_size': 1, 'ond_show_label': False, 'ond_show_offline': False, 'hes_hide_posts': False, 'hes_hide_archive': False, 'sau_show_zero': False, 'mad_copy_on_tap': False}
+_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'enabled': False, 'theme': 0, 'clear_bubbles': False, 'glass_bottom_bar': False, 'exp_enabled': False, 'exp_title_click_profile': False, 'exp_bubble_enabled': False, 'prof_enabled': False, 'prof_beta_glass_header': False, 'cmp_enabled': True, 'cmp_default_expanded': False, 'mad_enabled': True, 'mad_show_full': False, 'owed_enabled': True, 'xpin_enabled': True, 'men_enabled': True, 'lco_enabled': True, 'lco_show_in_menu': True, 'scam_enabled': True, 'scam_online_update': False, 'scp_enabled': False, 'tpa_enabled': False, 'hes_enabled': True, 'ptn_enabled': True, 'sau_enabled': True, 'sop_enabled': True, 'trm_enabled': True, 'wdp_enabled': False, 'sdp_enabled': False, 'tbo_enabled': False, 'ond_enabled': True, 'olc_enabled': False, 'bbc_enabled': False, 'stp_enabled': False, 'ltg_enabled': False, 'ltg_hide_stars': False, 'ltg_hide_gifts': False, 'ltg_hide_ai': False, 'ltg_hide_premium': False, 'scp_work_mode': 0, 'scp_hide_names': False, 'scp_hide_time': False, 'scp_hide_header': False, 'scp_hide_reply_names': False, 'sop_top_peers': False, 'sop_add_recent': False, 'sop_include_bots': False, 'trm_hide_button': False, 'trm_show_in_menu': True, 'ond_size': 1, 'ond_show_label': False, 'ond_show_offline': False, 'hes_hide_posts': True, 'hes_hide_archive': True, 'sau_show_zero': False, 'mad_copy_on_tap': True}
 
 
 def _xy_apply_recommended(self, *args, **kw):

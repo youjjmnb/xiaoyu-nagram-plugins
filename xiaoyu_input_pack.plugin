@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-聊天输入增强·小鱼版 v1.3.44（小鱼合并版）
+聊天输入增强·小鱼版 v1.3.45（小鱼合并版）
 v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 
 把输入相关的 NagramXF 插件合并为一个文件，组件与原作者如下：
@@ -98,7 +98,7 @@ __id__ = "xiaoyu_input_pack"
 __name__ = "聊天输入增强·小鱼版"
 __description__ = '打字发送更顺手，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.44"
+__version__ = "1.3.45"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -18260,7 +18260,7 @@ XiaoyuInputPack.create_settings = _xy_restart_settings
 # 密钥/联网/危险自动操作的关。只写设置存档，不删用户数据
 # （密码、名单、关键词等输入项不动）。改完弹重启提示，
 # 重启 Nagram 后全部生效；之后想改哪项随时手动改。
-_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'qs_enabled': False, 'ds_enabled': False, 'lqa_enabled': False, 'skip_commands': False, 'fp_enabled': False, 'fp_enable_forward_reply': False, 'fp_enable_forward_edit': False, 'fp_auto_open_on_hide': False, 'fp_keep_attach_in_input': False, 'ok_stickers': False, 'ok_emoji': False, 'ok_always_tabs_forums': False, 'fab_enabled': False, 'ezs_enabled': False, 'fmt_enabled': False, 'fmt_timestamp': False, 'fmt_show_forward': False, 'fmt_respect_protected': False, 'grq_enabled': False, 'gm_enabled': False, 'par_enabled': False, 'par_also_slash': False, 'sft_enabled': False, 'sfw_enabled': False, 'sth_enabled': False, 'ulr_enabled': False, 'smb_enabled': False, 'spg_enabled': False, 'jpg_enabled': False, 'jpg_quality': 3, 'ezs_export_readable': False, 'gm_in_groups': False, 'gm_in_private': False, 'gm_case_sensitive': False, 'sth_dynamic': False, 'sth_case_sensitive': False, 'ulr_fallback': False, 'ulr_debug': False}
+_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'qs_enabled': True, 'ds_enabled': True, 'lqa_enabled': True, 'skip_commands': False, 'fp_enabled': True, 'fp_enable_forward_reply': True, 'fp_enable_forward_edit': True, 'fp_auto_open_on_hide': False, 'fp_keep_attach_in_input': True, 'ok_stickers': True, 'ok_emoji': True, 'ok_always_tabs_forums': False, 'fab_enabled': True, 'ezs_enabled': True, 'fmt_enabled': True, 'fmt_timestamp': False, 'fmt_show_forward': False, 'fmt_respect_protected': True, 'grq_enabled': False, 'gm_enabled': True, 'par_enabled': True, 'par_also_slash': False, 'sft_enabled': True, 'sfw_enabled': True, 'sth_enabled': True, 'ulr_enabled': False, 'smb_enabled': True, 'spg_enabled': False, 'jpg_enabled': True, 'jpg_quality': 3, 'ezs_export_readable': False, 'gm_in_groups': True, 'gm_in_private': False, 'gm_case_sensitive': False, 'sth_dynamic': False, 'sth_case_sensitive': False, 'ulr_fallback': False, 'ulr_debug': False}
 
 
 def _xy_recommended_row(self):
