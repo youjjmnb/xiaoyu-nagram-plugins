@@ -107,7 +107,7 @@ __id__ = "xiaoyu_glass_coexist"
 __name__ = "玻璃界面美化·小鱼版"
 __description__ = '界面变玻璃、更好看。\n气泡玻璃、玻璃底栏、页头玻璃、资料页玻璃、折叠介绍、迷你应用域名、未回复提醒、无限置顶、@我的文件夹、本地改名、诈骗标记、截图遮隐私、每账号主题、隐藏空动态、底栏入口、未读徽标、搜索开资料、隐藏话题钮、帖子加宽、侧边菜单、页签排序、在线绿点、一行式列表、底栏自定义、屏幕时间统计、精简界面、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.15"
+__version__ = "1.3.16"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -18405,3 +18405,139 @@ def _xy4_settings(self):
 XiaoyuGlassFusion.on_plugin_load = _xy4_load
 XiaoyuGlassFusion.on_plugin_unload = _xy4_unload
 XiaoyuGlassFusion.create_settings = _xy4_settings
+
+
+# ===== v1.3.16 需要重启的设置：改后弹明显提示 =====
+# 菜单/入口类功能在插件加载时才挂载（总开关关着菜单不显示），
+# 改完不重启看不到变化、容易误以为没生效。这类设置改完立刻
+# 弹框提醒重启 Nagram；能即时生效的（手感原生五组、玻璃页头/
+# 资料引擎、长文引用、语言、变声预设、自动更新等）不弹。
+_XY_RESTART_EXCLUDE = ['exp_copy_log', 'exp_enabled', 'owed_quiet_enabled', 'net_external_enabled', 'prof_enabled', 'pwd_duress_enabled', 'pwd_hidden_enabled', 'upd_enabled']
+_XY_RESTART_EXTRA = ['bbc_labels', 'bbc_style', 'enabled', 'exp_title_click_profile', 'fcm_per_chat', 'glass_bottom_bar', 'lco_show_in_menu', 'msgc_extra_actions', 'trm_show_in_menu']
+_XY_RESTART_PREFIX = ('exp_',)
+
+
+def _xy_restart_dialog(label):
+    """明显提示：优先弹框，弹不出来退提示条，绝不静默。"""
+    title = "⚠ 需要重启 Nagram"
+    body = ("「%s」已保存。\n\n"
+            "这个功能要重启 Nagram 后才生效"
+            "（菜单/入口会在重启后出现或消失）。\n\n"
+            "请完全关闭 Nagram，再重新打开。" % (label or "这个设置"))
+
+    def _ok(builder=None, *_a):
+        try:
+            if builder is not None:
+                builder.dismiss()
+        except Exception:
+            pass
+
+    def _show():
+        try:
+            from ui.alert import AlertDialogBuilder
+            from client_utils import get_last_fragment
+            frag = get_last_fragment()
+            ctx = frag.getParentActivity() if frag is not None else None
+            if ctx is None:
+                raise RuntimeError("no activity")
+            builder = AlertDialogBuilder(ctx)
+            try:
+                builder.set_title(title)
+                builder.set_message(body)
+                builder.set_positive_button("知道了", _ok)
+            except Exception:
+                builder.setTitle(title)
+                builder.setMessage(body)
+                builder.setPositiveButton("知道了", None)
+            builder.show()
+            return True
+        except Exception:
+            pass
+        try:
+            from ui.bulletin import BulletinHelper
+            BulletinHelper.show_info(
+                "⚠ 已保存：重启 Nagram 后生效（完全关闭再打开）")
+            return True
+        except Exception:
+            return False
+
+    try:
+        from android_utils import run_on_ui_thread
+        run_on_ui_thread(_show)
+    except Exception:
+        _show()
+
+
+def _xy_need_restart(key, kind):
+    if not key or key in _XY_RESTART_EXCLUDE:
+        return False
+    if key in _XY_RESTART_EXTRA:
+        return True
+    if kind == "Switch" and (key == "enabled"
+                             or key.endswith("_enabled")):
+        return True
+    if _XY_RESTART_PREFIX and key.startswith(_XY_RESTART_PREFIX):
+        return True
+    return False
+
+
+def _xy_wrap_restart_rows(rows):
+    try:
+        rows = list(rows or [])
+    except Exception:
+        return rows
+    for row in rows:
+        try:
+            if isinstance(row, dict):
+                key = row.get("key")
+                kind = row.get("kind") or "Switch"
+                label = row.get("text") or key
+                if not _xy_need_restart(key, kind):
+                    continue
+                if row.get("_xy_restart_wrapped"):
+                    continue
+                orig = row.get("on_change")
+
+                def _handler(*args, _orig=orig, _label=label, **kw):
+                    try:
+                        if _orig is not None:
+                            _orig(*args, **kw)
+                    finally:
+                        _xy_restart_dialog(_label)
+
+                row["on_change"] = _handler
+                row["_xy_restart_wrapped"] = True
+                continue
+            key = getattr(row, "key", None)
+            kind = getattr(row, "kind", None) or type(row).__name__
+            if kind not in ("Switch", "Selector"):
+                continue
+            if not _xy_need_restart(key, kind):
+                continue
+            if getattr(row, "_xy_restart_wrapped", False):
+                continue
+            label = getattr(row, "text", None) or key
+            orig = getattr(row, "on_change", None)
+
+            def _handler(*args, _orig=orig, _label=label, **kw):
+                try:
+                    if _orig is not None:
+                        _orig(*args, **kw)
+                finally:
+                    _xy_restart_dialog(_label)
+
+            row.on_change = _handler
+            row._xy_restart_wrapped = True
+        except Exception:
+            continue
+    return rows
+
+
+_xy_restart_orig_settings = XiaoyuGlassFusion.create_settings
+
+
+def _xy_restart_settings(self):
+    return _xy_wrap_restart_rows(_xy_restart_orig_settings(self))
+
+
+XiaoyuGlassFusion.create_settings = _xy_restart_settings
