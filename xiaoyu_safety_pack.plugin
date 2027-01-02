@@ -10,7 +10,7 @@ __id__ = "xiaoyu_safety_pack"
 __name__ = "安全工具合集·小鱼版"
 __description__ = '隐私安全和清理。\n自动归档、清服务消息、独立文件夹、隐藏锁、批量删消息、前台保活、链接下载、隐藏文件夹、网络工具、自动退频道、链接防护、机房测速、聊天存档、详情查看、安静反应、相册防窥、专注模式、实时变声预设、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.8"
+__version__ = "1.3.9"
 
 
 def _xy_ensure_master_switch(rows, cls, label):

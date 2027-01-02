@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-玻璃界面美化·小鱼版 v1.2.3（共存合并包）
+玻璃界面美化·小鱼版（共存合并包）
+v1.3.9：原生三层（气泡/页头/资料）+底栏+标题守卫默认全关，
+  一次性迁移把已存的开也关掉；关着零挂载（不装钩子不起引擎），
+  开哪层开完重载插件生效。修设置页右移重复。
 v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 
 合并清单：
@@ -104,7 +107,7 @@ __id__ = "xiaoyu_glass_coexist"
 __name__ = "玻璃界面美化·小鱼版"
 __description__ = '界面变玻璃、更好看。\n气泡玻璃、玻璃底栏、页头玻璃、资料页玻璃、折叠介绍、迷你应用域名、未回复提醒、无限置顶、@我的文件夹、本地改名、诈骗标记、截图遮隐私、每账号主题、隐藏空动态、底栏入口、未读徽标、搜索开资料、隐藏话题钮、帖子加宽、侧边菜单、页签排序、在线绿点、一行式列表、底栏自定义、屏幕时间统计、精简界面、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.8"
+__version__ = "1.3.9"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -1531,7 +1534,7 @@ class XiaoyuGlassFusion(BasePlugin):
             return 0
 
     def _active(self):
-        return self._setting_bool("enabled", True) and self.theme_index() != _THEME_NATIVE
+        return self._setting_bool("enabled", False) and self.theme_index() != _THEME_NATIVE
 
     def _hit(self, name):
         try:
@@ -1673,7 +1676,7 @@ class XiaoyuGlassFusion(BasePlugin):
         try:
             if self._in_alpha or not self._active():
                 return
-            if not self._setting_bool("clear_bubbles", True):
+            if not self._setting_bool("clear_bubbles", False):
                 return
             cap = _BUBBLE_CAPS[self.theme_index()]
             if cap is None:
@@ -1981,8 +1984,8 @@ class XiaoyuGlassFusion(BasePlugin):
     # ---------------- 页头标题点击守卫 ----------------
 
     def _header_fix_enabled(self):
-        return (self._setting_bool("exp_enabled", True)
-                and self._setting_bool("exp_title_click_profile", True))
+        return (self._setting_bool("exp_enabled", False)
+                and self._setting_bool("exp_title_click_profile", False))
 
     @staticmethod
     def _identity(obj):
@@ -2363,16 +2366,31 @@ class XiaoyuGlassFusion(BasePlugin):
                 self.set_setting("diag_mig_120", 1)
         except Exception:
             pass
-        self._install_bubble_hooks()
+        # v1.3.9 一次性迁移：原生层默认开导致设置页右移重复，
+        # 已存的开也一律先关（之后可手动开，开完重载插件生效）。
         try:
-            self._install_bottom_hooks()
-        except Exception as e:
-            _plog("bottom bar install failed: %s" % e)
-        try:
-            self._install_header_hooks()
-        except Exception as e:
-            _plog("header title fix install failed: %s" % e)
-        if self._setting_bool("exp_enabled", True):
+            if not self.get_setting("diag_mig_139"):
+                for _k in ("enabled", "clear_bubbles", "glass_bottom_bar",
+                           "exp_enabled", "exp_title_click_profile",
+                           "prof_enabled"):
+                    self.set_setting(_k, False)
+                self.set_setting("diag_mig_139", 1)
+        except Exception:
+            pass
+        # 关着零挂载：只在对应总开关开着时才装钩子/起引擎。
+        if self._active():
+            self._install_bubble_hooks()
+        if self._bottom_enabled():
+            try:
+                self._install_bottom_hooks()
+            except Exception as e:
+                _plog("bottom bar install failed: %s" % e)
+        if self._header_fix_enabled():
+            try:
+                self._install_header_hooks()
+            except Exception as e:
+                _plog("header title fix install failed: %s" % e)
+        if self._setting_bool("exp_enabled", False):
             if not _exp_engine.start(self):
                 _exp_log("Java engine did not start; the stock header stays")
         else:
@@ -2461,24 +2479,23 @@ class XiaoyuGlassFusion(BasePlugin):
                             default=_exp_int(self.get_setting("exp_" + key, default), default))
 
         return [
-            Header(text=self._t("第二组 · 页头（默认开）", "Group 2 - Header (on)")),
+            Header(text=self._t("第二组 · 页头（默认关）", "Group 2 - Header (off)")),
             Text(text=self._t('聊天气泡玻璃', 'Bubble glass'), subtext=self._t('气泡变半透明、能透出壁纸；液态、水晶、气泡三种风格可选', 'Bubbles turn translucent so your wallpaper shows through; three styles to pick')),
             Text(text=self._t('气泡半透明', 'Clearer bubbles'), subtext=self._t('让气泡更透一点，壁纸看得更清楚', 'Makes bubbles clearer so the wallpaper is easier to see')),
             Text(text=self._t('聊天列表玻璃底栏', 'Glass bottom bar'), subtext=self._t('底栏变紧凑的玻璃条，搜索按钮变正圆，高度能调', 'The chat-list bottom bar becomes a compact glass bar with a round search button')),
             Text(text=self._t('页头玻璃（第二组）', 'Header glass (group 2)'), subtext=self._t('聊天顶部变 iOS 的样子，胶囊和搜索栏可选；点名字照样进群主页', 'The chat top bar gets an iOS look; tapping the name still opens the group page')),
             Text(text=self._t('资料页玻璃（第三组）', 'Profile glass (group 3)'), subtext=self._t('比较重、默认关。个人资料页变仿苹果的样子，背景色跟着头像走，按钮变圆玻璃钮', 'Profile pages get an Apple-like look; background follows the avatar, buttons turn round glass')),
-            Text(text=self._t('默认怎么开', 'Defaults'), subtext=self._t('气泡和页头默认开；资料页比较重、默认关，想用再开', 'Bubbles and header are on by default; the heavier profile layer is off until you enable it')),
+            Text(text=self._t('默认怎么开', 'Defaults'), subtext=self._t('气泡、页头、资料页默认全关，想用哪层开哪层，开完重载插件', 'Bubbles, header and profile are all off by default; enable a layer and reload the plugin')),
             Text(text=self._t("注意", "Note"), subtext=self._t("先关掉单独装的页头插件，别同时开", "Disable the standalone header plugin first")),
             self._switch_row("exp_enabled",
-                             self._t("启用页头层", "Enable header layer"), True,
+                             self._t("启用页头层", "Enable header layer"), False,
                              subtext=self._t("开了：聊天页顶部（名字那一栏）变玻璃样子"
-                                             "（默认开；没变化就重启应用）",
+                                             "（默认关；开完重载插件）",
                                              "Master switch. On: the top bar of a chat turns "
-                                             "into glass (on by default; restart the app if "
-                                             "nothing changes)"),
+                                             "into glass (off by default; reload the plugin)"),
                              on_change=self._exp_toggle),
             self._switch_row("exp_title_click_profile",
-                             self._t("点标题进资料页", "Tap title opens profile"), True,
+                             self._t("点标题进资料页", "Tap title opens profile"), False,
                              subtext=self._t("开了：轻点顶部名字或头像就能进对方主页，"
                                              "长按也不会乱弹菜单",
                                              "On: tap the name or avatar at the top to open "
@@ -2566,11 +2583,11 @@ class XiaoyuGlassFusion(BasePlugin):
                  subtext=self._t("切换后，要重载插件才生效",
                                  "Reload the plugin after switching")),
             Divider(),
-            Header(text=self._t("第一组 · 气泡与底栏（默认开）", "Group 1 - Bubbles (on)")),
+            Header(text=self._t("第一组 · 气泡与底栏（默认关）", "Group 1 - Bubbles (off)")),
             Switch(key="enabled",
                    text=self._t("启用气泡玻璃层", "Enable bubble glass"),
-                   default=True,
-                   subtext=self._t("开了：聊天气泡变半透明玻璃，能透出壁纸；"
+                   default=False,
+                   subtext=self._t("开了：聊天气泡变半透明玻璃，能透出壁纸（默认关，开完重载插件）；"
                                    "关了：气泡恢复原样",
                                    "Master switch. On: chat bubbles turn into translucent "
                                    "glass showing your wallpaper; off: back to normal")),
@@ -2587,7 +2604,7 @@ class XiaoyuGlassFusion(BasePlugin):
                                  "Stops bubbles only; text unaffected")),
             Switch(key="clear_bubbles",
                    text=self._t("气泡半透明", "Translucent bubbles"),
-                   default=True,
+                   default=False,
                    subtext=self._t("开了：气泡更透，壁纸看得更清楚；关了：保持原来的浓淡",
                                    "On: bubbles get clearer so the wallpaper shows through; "
                                    "off: keeps the original opacity")),
