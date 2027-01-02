@@ -38,7 +38,7 @@ v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副
 三层玻璃联调说明：
   第一层 气泡+底栏（本包自有）：enabled/theme/clear_bubbles 管气泡，glass_bottom_bar 管底栏；
          主题选「原生」只停气泡层，不停页头/资料层。设置页底部「触发」计数是钩子实证。
-  第二层 页头（iOS Experience）：exp_enabled 总开关，v1.2.2 起默认开（恢复原版）；
+  第二层 页头（iOS Experience）：exp_enabled 总开关，默认关（v1.3.9 起三层默认全关，掉帧先关它）；
          页头胶囊/折射/搜索栏/选择模式归它。胶囊 exp_bubble_enabled 默认关：
          真机证实 DEX 的 Bubble.drawBubbleBar 绘制胶囊时会把标题容器设为不可点，
          Touch 层又把头像点击改去打开搜索，导致点名字打不开群主页、长按落到
@@ -48,7 +48,7 @@ v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副
   第三层 资料页（iOS Profile V2）：prof_enabled 总开关，默认关（比较重）；资料页玻璃/礼物泡/音乐反应归它。
   联调顺序：先只开第一层看计数与气泡 → 再开第二层看页头 → 再开底栏 → 最后开第三层看资料页。
   设置界面双语：ui_lang 键切换中文/英文，默认中文，切换后重载插件生效。
-  v1.2.2 默认恢复原版：气泡层与页头层（exp_enabled）默认开（装上即有）；
+  现行默认：气泡/页头/资料三层与底栏默认全关（v1.3.9 起），想要哪层手动开哪层；
   底栏、页头胶囊、页头搜索栏、资料淡出、资料层（比较重）仍默认关，
   标题点击守卫默认开；已存设置不受默认值影响（胶囊一次性迁移除外）。
   出问题逐层关定位：关 exp_enabled 页头应回原生；关 prof_enabled 资料页应回原生；
@@ -109,9 +109,9 @@ def _expand_text_rows(rows):
 
 __id__ = "xiaoyu_glass_coexist"
 __name__ = "玻璃界面美化·小鱼版"
-__description__ = '界面变玻璃、更好看。\n气泡玻璃、玻璃底栏、页头玻璃、资料页玻璃、折叠介绍、迷你应用域名、未回复提醒、无限置顶、@我的文件夹、本地改名、诈骗标记、截图遮隐私、每账号主题、隐藏空动态、底栏入口、未读徽标、搜索开资料、隐藏话题钮、帖子加宽、侧边菜单、页签排序、在线绿点、一行式列表、底栏自定义、屏幕时间统计、精简界面、自动更新'
+__description__ = '界面变玻璃、更好看，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.37"
+__version__ = "1.3.38"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -280,7 +280,7 @@ except Exception:
 _EXP_TAG = "iOSExperience"
 _EXP_DEX_SHA1 = "54e0b6cd543f8998f4337988931264be4ec6a2f3"
 _EXP_ENGINE_CLASS = "com.itsrin.iosexp.Bridge"
-_EXP_POLL_SECONDS = 0.4          # settings have no change callback: they are re-read at this interval
+_EXP_POLL_SECONDS = 2.0          # settings have no change callback: they are re-read at this interval
 _EXP_LOG_EVERY = 4               # polls between two checks of the "copy log" switch
 
 def _exp_log(message, error=None):
@@ -6718,7 +6718,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.37 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.38 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -7220,7 +7220,7 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.37 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.38 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -8083,7 +8083,7 @@ class _gc__Base(object):
             pass
 
     def _enabled(self):
-        # v1.3.37: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
+        # v1.3.38: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
         _now = time.monotonic()
         _c = self.__dict__.get("_enabled_cache")
         if _c is not None and _now - _c[0] < 2.0:
@@ -8101,7 +8101,7 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
-        if self.PREFIX and not self._enabled():  # v1.3.37 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._enabled():  # v1.3.38 关着零挂载, 改开关重载生效
             return False
         def _wrapped(*args, **kwargs):
             try:
@@ -8687,7 +8687,7 @@ class _gd__Base(object):
 
     def hook(self, class_name, method_name, before=None, after=None):
         """按类名+方法名反射挂钩；类/方法不存在记日志跳过。返回挂上个数。"""
-        if self.PREFIX and not self.enabled():  # v1.3.37 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self.enabled():  # v1.3.38 关着零挂载, 改开关重载生效
             return 0
         cls = _gd__find_class(class_name)
         if cls is None:
@@ -9795,7 +9795,7 @@ class _gf__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.37 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.38 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -11040,7 +11040,7 @@ class _gg__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.37 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.38 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -13975,7 +13975,7 @@ if _xy_perf_orig_set is not None:
     XiaoyuGlassFusion.set_setting = _xy_perf_set
 XiaoyuGlassFusion.create_settings = _xy_perf_settings
 
-# ===== v1.3.37 流畅优先组合 =====
+# ===== v1.3.38 流畅优先组合 =====
 # 点一下关掉本包真模糊/重绘制项换流畅 (其余设置不动), 重启生效。
 # 必须关全三层真模糊的总开关: 只关 clear_bubbles/glass_bottom_bar
 # 时气泡层 (enabled)、页头层 (exp_enabled)、资料层 (prof_enabled)

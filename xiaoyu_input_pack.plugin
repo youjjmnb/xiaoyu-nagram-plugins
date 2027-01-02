@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-聊天输入增强·小鱼版 v1.2.3（小鱼合并版）
+聊天输入增强·小鱼版 v1.3.38（小鱼合并版）
 v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 
 把输入相关的 NagramXF 插件合并为一个文件，组件与原作者如下：
@@ -98,9 +98,9 @@ Forward Plus 逻辑整包原样搬入，仅改：组件类名/构造、设置键
 
 __id__ = "xiaoyu_input_pack"
 __name__ = "聊天输入增强·小鱼版"
-__description__ = '打字发送更顺手。\n快速贴纸、第二草稿、长文折叠、转发改字、贴纸表情列数、话题标签、悬浮附件、快捷词、格式化复制、语音转文字(音频会上传Groq识别)、群组@、误发拦截、文本作文件、转发拆帖、贴纸提示、圆形视频、智能书签、剧透发送GIF、JPEG发送质量、自动更新'
+__description__ = '打字发送更顺手，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.37"
+__version__ = "1.3.38"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -166,7 +166,13 @@ from bisect import bisect_left, bisect_right
 from collections import OrderedDict, deque
 from contextlib import closing
 
-from base_plugin import BasePlugin, HookResult, HookStrategy, MethodHook
+try:
+    from base_plugin import BasePlugin, HookResult, HookStrategy, MethodHook
+except Exception:
+    BasePlugin = object
+    HookResult = object
+    HookStrategy = object
+    MethodHook = object
 from android_utils import OnClickListener, log, run_on_ui_thread
 from client_utils import RequestCallback, get_last_fragment
 from hook_utils import find_class, get_private_field
@@ -13162,7 +13168,7 @@ class OkGramInputComponent(_Component):
             log("okgram_input hook %s.%s: %s" % (class_name, method_name, ex))
 
     def on_plugin_load(self):
-        # v1.3.37 子开关关着零挂载, 改开关重载生效
+        # v1.3.38 子开关关着零挂载, 改开关重载生效
         self._sync_settings()
         if self.opt_emoji:
             self._install(
@@ -14404,7 +14410,7 @@ class XiaoyuInputPack(BasePlugin):
             Divider(),
             Header(text=_ui("快速贴纸 · 长按速发", "Quick Stickers")),
             Switch(key="qs_enabled",
-                   text=_ui("快速贴纸", "Quick Stickers"), default=True,
+                   text=_ui("快速贴纸", "Quick Stickers"), default=False,
                    subtext=_ui("开了：长按表情/贴纸按钮弹出最近贴纸，"
                                "滑到想发的那张松手就发，不用打开贴纸"
                                "面板慢慢找（改后重启应用生效）",
@@ -14425,7 +14431,7 @@ class XiaoyuInputPack(BasePlugin):
             Divider(),
             Header(text=_ui("第二草稿 · 多存一份草稿", "Second Draft")),
             Switch(key="ds_enabled",
-                   text=_ui("第二草稿", "Second Draft"), default=True,
+                   text=_ui("第二草稿", "Second Draft"), default=False,
                    subtext=_ui("开了：每个聊天输入框上方多一行第二草稿，"
                                "能另存一份没写完的话，还能和正在打的"
                                "一键互换（改后重启应用生效）",
@@ -14454,7 +14460,7 @@ class XiaoyuInputPack(BasePlugin):
             Divider(),
             Header(text=_ui("转发增强 · 转发时改字/回复", "Forward Plus")),
             Switch(key="fp_enabled",
-                   text=_ui("转发增强", "Forward Plus"), default=True,
+                   text=_ui("转发增强", "Forward Plus"), default=False,
                    subtext=_ui("开了：转发消息时能改转发文字、顺带"
                                "回复（下面几项才管用）；默认开，改后"
                                "重启应用生效",
@@ -14607,7 +14613,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.37 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.38 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -15049,7 +15055,7 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.37 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.38 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -15065,7 +15071,7 @@ class _gb__Base:
                     return None
             return cb
 
-        # v1.3.37 统一 _gd 反射实现: 字符串签名宿主不认且假报成功
+        # v1.3.38 统一 _gd 反射实现: 字符串签名宿主不认且假报成功
         try:
             cls = _gd__find_class(class_name)
         except Exception:
@@ -15544,7 +15550,7 @@ class _gd__Base(object):
 
     def hook(self, class_name, method_name, before=None, after=None):
         """按类名+方法名反射挂钩；类/方法不存在记日志跳过。返回挂上个数。"""
-        if self.PREFIX and not self.enabled():  # v1.3.37 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self.enabled():  # v1.3.38 关着零挂载, 改开关重载生效
             return 0
         cls = _gd__find_class(class_name)
         if cls is None:
@@ -16168,7 +16174,7 @@ class _ge__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.37 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.38 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -16184,7 +16190,7 @@ class _ge__Base:
                     return None
             return cb
 
-        # v1.3.37 统一 _gd 反射实现: 字符串签名宿主不认且假报成功
+        # v1.3.38 统一 _gd 反射实现: 字符串签名宿主不认且假报成功
         try:
             cls = _gd__find_class(class_name)
         except Exception:

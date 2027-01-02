@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-实用工具合集·小鱼版 v1.2.3（小鱼合并版，基包 v1.0.0 升小版）
+实用工具合集·小鱼版 v1.3.38（小鱼合并版）
 v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 ================================================
 
@@ -240,9 +240,9 @@ import weakref
 
 __id__ = "xiaoyu_toolbox_pack"
 __name__ = "实用工具合集·小鱼版"
-__description__ = '日常小工具合集。\n侧边栏入口、定位头像、保存文件、内存小组件、媒体工具、迷你悬浮窗、拖放发送、防剧透、话题播放、保存贴纸、图片识字、下载速度、文档查看、刷屏折叠、批量下音乐、时长排序、定时动态、屏幕取色、贴纸克隆、语录图、搜歌下载、礼物搜索、字幕条、快捷入口、音乐快捷控制、曲目信息编辑、音乐均衡器、音频频谱分析、桌面播放组件、按ID搜插件、音量均衡、切歌淡入淡出、一起听歌、自动更新'
+__description__ = '日常小工具合集，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.37"
+__version__ = "1.3.38"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -1045,7 +1045,7 @@ class RAMInfoPlugin:
     def on_plugin_load(self):
         if not self.PillRegistry or not self.PillInfo:
             return
-        if (not self.get_setting("ram_enable_pill", True)
+        if (not self.get_setting("ram_enable_pill", False)
                 and not self.get_setting("ram_enable_battery", False)):
             self._remove_pill_residual()
             return
@@ -1218,7 +1218,7 @@ class RAMInfoPlugin:
 
         def tick():
             if (pill in self.active_pills
-                    and (self.get_setting("ram_enable_pill", True)
+                    and (self.get_setting("ram_enable_pill", False)
                          or self.get_setting("ram_enable_battery", False))):
                 run_on_ui_thread(lambda: self.update_ui(pill))
                 interval = self._ram_interval_ms()
@@ -1294,7 +1294,7 @@ class RAMInfoPlugin:
         return f"{int(mb)} 兆"
 
     def update_ui(self, pill):
-        enable_ram = self.get_setting("ram_enable_pill", True)
+        enable_ram = self.get_setting("ram_enable_pill", False)
         enable_battery = self.get_setting("ram_enable_battery", False)
         if not enable_ram and not enable_battery:
             try:
@@ -1430,7 +1430,7 @@ class RAMInfoPlugin:
         return [
             Header(_t("内存信息小组件")),
             Switch(key="ram_enable_pill", text=_t("显示小组件"),
-                   subtext=_t("开了在小组件栏显示内存占用，拨关立刻移除"), default=True,
+                   subtext=_t("开了在小组件栏显示内存占用，拨关立刻移除"), default=False,
                    on_change=self._on_ram_enable_change),
             Input(key="ram_update_interval", text=_t("刷新间隔（秒）"),
                   default="3",
@@ -10077,11 +10077,11 @@ class AntiSpoilerComponent(_HostComponent):
             Header(text=_t("防剧透（改后重载生效）")),
             Switch(key="spoiler_text", text=_t("展开文字剧透"),
                    subtext=_t("开了带剧透的文字不用点，直接看得见"),
-                   default=True,
+                   default=False,
                    on_change=lambda v: self.set_setting("spoiler_text", v)),
             Switch(key="spoiler_media", text=_t("展开媒体剧透"),
                    subtext=_t("开了带剧透的图片视频不用点，不再模糊"),
-                   default=True,
+                   default=False,
                    on_change=lambda v: self.set_setting("spoiler_media", v)),
         ]
 
@@ -10501,7 +10501,7 @@ class MediaSuiteComponent(_HostComponent):
         messages, index = self._viewer_messages(viewer)
         if not messages:
             return
-        if self.get_setting("ms_fast_viewer", True):
+        if self.get_setting("ms_fast_viewer", False):
             self._preload_neighbors(messages, index)
         if self.get_setting("ms_thumbnails", True):
             self._show_thumb_bar(viewer, messages, index)
@@ -11351,7 +11351,7 @@ class MediaSuiteComponent(_HostComponent):
         sw("ms_counts_wan", _t("万/亿计数"), _t("开了大数字显示成 4.8万 这样，不再一长串"))
         sw("ms_long_names", _t("三行文件名"), _t("开了长文件名最多显示三行，不容易被截断"), default=False)
         rows.append(Header(text=_t("看图与视频")))
-        sw("ms_fast_viewer", _t("相邻媒体预加载"), _t("开了提前加载前后各 2 张，左右滑更跟手"))
+        sw("ms_fast_viewer", _t("相邻媒体预加载"), _t("开了提前加载前后各 2 张，左右滑更跟手"), default=False)
         sw("ms_thumbnails", _t("缩略图轨"), _t("开了看图时底部有一排缩略图，点哪张跳哪张"))
         sw("ms_viewer_toolbar", _t("照片/视频工具栏"), _t("开了查看器多一排工具：保存、定位、倍速、定时"))
         sw("ms_library_prefetch", _t("媒体库预加载"), _t("开了提前加载媒体库下一页，往下翻不用等"))
@@ -12343,7 +12343,7 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.37 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.38 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -13163,7 +13163,7 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
-        if self.PREFIX and not self._enabled():  # v1.3.37 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._enabled():  # v1.3.38 关着零挂载, 改开关重载生效
             return False
         def _wrapped(*args, **kwargs):
             try:
@@ -14188,7 +14188,7 @@ class _gg__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.37 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.38 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -14670,7 +14670,7 @@ class _gh__Base:
         return _v
 
     def _hook(self, class_name, method_name, before=None, after=None):
-        if self.prefix and not self.enabled:  # v1.3.37 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.38 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -17391,7 +17391,7 @@ XiaoyuToolboxPack.create_settings = _xy_restart_settings
 # 密钥/联网/危险自动操作的关。只写设置存档，不删用户数据
 # （密码、名单、关键词等输入项不动）。改完弹重启提示，
 # 重启 Nagram 后全部生效；之后想改哪项随时手动改。
-_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'pack_shortcut_enabled': True, 'pack_avatar_enabled': True, 'pack_ssf_enabled': True, 'pack_ram_enabled': False, 'pack_okgram_enabled': True, 'pack_mini_enabled': False, 'pack_direct_drop_enabled': True, 'pack_spoiler_enabled': True, 'pack_media_enabled': True, 'spoiler_text': True, 'spoiler_media': True, 'ok_images': True, 'ok_status': True, 'ok_join_request_direct_profile': True, 'ok_split_media': True, 'ok_split_voice': True, 'ok_reset_progress': True, 'ms_folder_return': True, 'ms_cache_limit': False, 'ms_counts_wan': True, 'ms_fast_viewer': True, 'ms_thumbnails': True, 'ms_viewer_toolbar': True, 'ms_library_prefetch': True, 'ms_auto_rotate': True, 'ms_background_audio': True, 'ms_system_pip': True, 'ms_media_controls': True, 'ms_bookmarks': True, 'ms_sleep_timer': False, 'sem_enabled': True, 'ocr_enabled': False, 'eta_enabled': True, 'doc_enabled': True, 'spam_enabled': True, 'adl_enabled': False, 'mdu_enabled': True, 'sts_enabled': False, 'cpk_enabled': True, 'usa_enabled': False, 'quo_enabled': True, 'mdl_enabled': False, 'gft_enabled': False, 'sub_enabled': True, 'sct_enabled': True, 'mua_enabled': True, 'mue_enabled': True, 'eqz_enabled': True, 'spk_enabled': True, 'pwi_enabled': False, 'sid_enabled': True, 'vno_enabled': False, 'crf_enabled': False, 'jam_enabled': False, 'mdu_only_video': True, 'cpk_show_label': True, 'sct_allow_pin': False, 'sem_include_stickers': True, 'sem_overwrite': False, 'eta_show_speed': True, 'eta_show_eta': True, 'doc_wrap': True, 'doc_prettyjson': True, 'doc_csv_table': True, 'doc_remember': True, 'quo_show_initial': True}
+_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'pack_shortcut_enabled': True, 'pack_avatar_enabled': True, 'pack_ssf_enabled': True, 'pack_ram_enabled': False, 'pack_okgram_enabled': True, 'pack_mini_enabled': False, 'pack_direct_drop_enabled': True, 'pack_spoiler_enabled': True, 'pack_media_enabled': True, 'spoiler_text': False, 'spoiler_media': False, 'ok_images': True, 'ok_status': True, 'ok_join_request_direct_profile': True, 'ok_split_media': True, 'ok_split_voice': True, 'ok_reset_progress': True, 'ms_folder_return': True, 'ms_cache_limit': False, 'ms_counts_wan': True, 'ms_fast_viewer': False, 'ms_thumbnails': True, 'ms_viewer_toolbar': True, 'ms_library_prefetch': True, 'ms_auto_rotate': True, 'ms_background_audio': True, 'ms_system_pip': True, 'ms_media_controls': True, 'ms_bookmarks': True, 'ms_sleep_timer': False, 'sem_enabled': True, 'ocr_enabled': False, 'eta_enabled': True, 'doc_enabled': True, 'spam_enabled': True, 'adl_enabled': False, 'mdu_enabled': True, 'sts_enabled': False, 'cpk_enabled': True, 'usa_enabled': False, 'quo_enabled': True, 'mdl_enabled': False, 'gft_enabled': False, 'sub_enabled': True, 'sct_enabled': True, 'mua_enabled': True, 'mue_enabled': True, 'eqz_enabled': True, 'spk_enabled': True, 'pwi_enabled': False, 'sid_enabled': True, 'vno_enabled': False, 'crf_enabled': False, 'jam_enabled': False, 'mdu_only_video': True, 'cpk_show_label': True, 'sct_allow_pin': False, 'sem_include_stickers': True, 'sem_overwrite': False, 'eta_show_speed': True, 'eta_show_eta': True, 'doc_wrap': True, 'doc_prettyjson': True, 'doc_csv_table': True, 'doc_remember': True, 'quo_show_initial': True}
 
 
 def _xy_apply_recommended(self, *args, **kw):
@@ -18558,7 +18558,7 @@ if _xy_perf_orig_set is not None:
     XiaoyuToolboxPack.set_setting = _xy_perf_set
 XiaoyuToolboxPack.create_settings = _xy_perf_settings
 
-# ===== v1.3.37 流畅优先组合 =====
+# ===== v1.3.38 流畅优先组合 =====
 # 点一下关掉本包最吃性能的项换流畅(其余设置不动), 重启生效。
 _XY_FLUID = {'ok_images': False, 'ok_status': False}
 _xy_fluid_orig_settings = XiaoyuToolboxPack.create_settings
