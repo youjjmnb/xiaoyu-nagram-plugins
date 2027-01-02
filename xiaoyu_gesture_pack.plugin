@@ -74,7 +74,7 @@ __id__ = "xiaoyu_gesture_pack"
 __name__ = "滑动手感优化·小鱼版"
 __description__ = '滑动手势更跟手。\n动画变速、多选加速、返回手势、橡皮筋滚动、视频手势、不限多选、一键全选、播放续播、选图增强、附件网格、语音书签、快速裁剪、备用麦克风、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.24"
+__version__ = "1.3.25"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -9076,12 +9076,22 @@ class _gi_Comp_voice_chapters(_gg__Base):
         return db, ok
 
     def save_db(self, db, meta=None):
+        self._db_cache = None
         self._set(self._DB_KEY, json.dumps(db, ensure_ascii=False))
         if meta is not None:
             self._set(self._META_KEY, json.dumps(meta, ensure_ascii=False))
 
     def entries_of(self, key, duration=0):
-        db, _ok = self.load_db()
+        # v1.3.25 流畅度: 每条语音绑定都走这里, 原来每次解析
+        # 整个书签 JSON。按原文缓存解析结果(只读使用,
+        # normalize_entries 另建列表, 不污染缓存); 存档时失效。
+        raw = self._get(self._DB_KEY, "")
+        cached = getattr(self, "_db_cache", None)
+        if cached is not None and cached[0] == raw:
+            db = cached[1]
+        else:
+            db, _ok = self.load_db()
+            self._db_cache = (raw, db)
         return self.normalize_entries(db.get(key), duration)
 
     # ---- 消息识别 ----
@@ -9574,7 +9584,11 @@ class _gi_Comp_voice_chapters(_gg__Base):
             if label is None:
                 return
             if not entries:
-                label.setVisibility(8)
+                try:
+                    if int(label.getVisibility()) != 8:
+                        label.setVisibility(8)
+                except Exception:
+                    label.setVisibility(8)
                 return
             try:
                 width = int(cell.getWidth()) or 600
@@ -9583,7 +9597,25 @@ class _gi_Comp_voice_chapters(_gg__Base):
             groups = self.group_marks(entries, duration, max(120, width - 140))
             style = int(self._get("vch_marker_style", 0) or 0)
             mark = "•" if style == 1 else "│"
-            label.setText(" ".join(mark * min(3, len(g[1])) for g in groups))
+            text = " ".join(mark * min(3, len(g[1])) for g in groups)
+            # v1.3.25: 同一条语音+文字没变就不重设(setText
+            # 触发布局/重绘, 也不必每次绑定都新建点击代理);
+            # 格子复用到另一条语音时 key 不同, 照常重绑点击。
+            sig = (key, text)
+            seen = getattr(self, "_marker_sig", None)
+            if seen is None:
+                seen = {}
+                self._marker_sig = seen
+            if seen.get(id(label)) == sig:
+                try:
+                    if int(label.getVisibility()) == 0:
+                        return
+                except Exception:
+                    pass
+            if len(seen) > 256:
+                seen.clear()
+            seen[id(label)] = sig
+            label.setText(text)
             label.setVisibility(0)
             comp = self
 
@@ -11274,3 +11306,66 @@ def _xy_rec23_settings(self):
 
 
 XiaoyuGesturePack.create_settings = _xy_rec23_settings
+
+
+# ===== v1.3.25 流畅度优化: 设置读缓存 =====
+# 主人反馈卡卡掉帧。热钩子(气泡绘制/消息绑定/聊天列表/
+# 输入框)每帧反复 get_setting 读宿主存档, 是 Python 钩子
+# 里最贵的一步。现在主插件层加 1 秒读缓存: 只缓存标量
+# (bool/int/float/str/None), 缓存键带默认值(不同默认值
+# 不串), set_setting 只失效不回填(推荐设置的回读验证
+# 仍读真存档), 打开设置页清缓存。开关改完最多晚 1 秒
+# 被读到, 需重启生效的功能不受影响。
+import time as _xy_perf_time
+_xy_perf_orig_get = getattr(XiaoyuGesturePack, "get_setting", None)
+_xy_perf_orig_set = getattr(XiaoyuGesturePack, "set_setting", None)
+_xy_perf_orig_settings = XiaoyuGesturePack.create_settings
+
+def _xy_perf_get(self, *args, **kwargs):
+    try:
+        key = args[0] if args else kwargs.get("key")
+        default = args[1] if len(args) > 1 else kwargs.get("default")
+        cache = self.__dict__.get("_settings_cache")
+        if cache is None:
+            cache = {}
+            self.__dict__["_settings_cache"] = cache
+        ck = (key, repr(default))
+        hit = cache.get(ck)
+        now = _xy_perf_time.monotonic()
+        if hit is not None and now - hit[0] < 1.0:
+            return hit[1]
+        value = _xy_perf_orig_get(self, *args, **kwargs)
+        if value is None or isinstance(value, (bool, int, float, str)):
+            if len(cache) > 512:
+                cache.clear()
+            cache[ck] = (now, value)
+        return value
+    except Exception:
+        return _xy_perf_orig_get(self, *args, **kwargs)
+
+def _xy_perf_set(self, *args, **kwargs):
+    result = _xy_perf_orig_set(self, *args, **kwargs)
+    try:
+        key = args[0] if args else kwargs.get("key")
+        cache = self.__dict__.get("_settings_cache")
+        if cache:
+            for ck in [c for c in cache if c[0] == key]:
+                cache.pop(ck, None)
+    except Exception:
+        pass
+    return result
+
+def _xy_perf_settings(self, *args, **kwargs):
+    try:
+        cache = self.__dict__.get("_settings_cache")
+        if cache:
+            cache.clear()
+    except Exception:
+        pass
+    return _xy_perf_orig_settings(self, *args, **kwargs)
+
+if _xy_perf_orig_get is not None:
+    XiaoyuGesturePack.get_setting = _xy_perf_get
+if _xy_perf_orig_set is not None:
+    XiaoyuGesturePack.set_setting = _xy_perf_set
+XiaoyuGesturePack.create_settings = _xy_perf_settings
