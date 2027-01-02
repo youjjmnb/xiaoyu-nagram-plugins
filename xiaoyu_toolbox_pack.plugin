@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-实用工具合集·小鱼版 v1.3.42（小鱼合并版）
+实用工具合集·小鱼版 v1.3.43（小鱼合并版）
 v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 ================================================
 
@@ -42,7 +42,7 @@ v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副
        isMediaSpoilersRevealed / isMediaSpoilersRevealedInSharedMedia
        =True、revealingMediaSpoilers=False（另清 messageOwner.media
        .spoiler）。总开关 pack_spoiler_enabled + 分开关
-       spoiler_text/spoiler_media（v1.3.42 起默认关）。
+       spoiler_text/spoiler_media（v1.3.43 起默认关）。
     9) 媒体大包重写         原 id: nagramxf_media_suite      v1.8.19 作者 ztszts777（GPL-3.0-only）
        只作功能参考 clean-room 重写，禁止/未粘贴 GPL 代码段。
        小件已重写：返回原文件夹、缓存上限检查、万/亿计数、三行文件名、
@@ -61,7 +61,7 @@ v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副
        快进退、长按倍速、双指缩放、亮度/音量竖滑、全屏竖滑、方向锁定）、
        聊天列表玻璃底栏、缩略图大小/位置/记忆
        范围设置、振动刻度设置、插件语言切换。
-  v1.3.42 起工具各项默认关：清晰图片/状态动画/拆分标签/切歌从头/
+  v1.3.43 起工具各项默认关：清晰图片/状态动画/拆分标签/切歌从头/
   浮动模式/拖放发送/剧透揭示等，要开去设置页逐个开；缓存自动删（ms_cache_limit）、后台听
   （ms_background_audio）与新件仍默认关；已存设置值不受影响。
 
@@ -524,7 +524,7 @@ __id__ = "xiaoyu_toolbox_pack"
 __name__ = "实用工具合集·小鱼版"
 __description__ = '日常小工具合集，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.42"
+__version__ = "1.3.43"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -10015,7 +10015,7 @@ class ChatActivityViewHook(MethodHook):
                     if et:
                         _bind(et, drag=True, touch=bool(
                             self.plugin.get_setting(
-                                "dd_enable_text_drag", True)))
+                                "dd_enable_text_drag", False)))
                         self.plugin._dd_setup_et = True
                 except Exception as e:
                     self.plugin.log(f"[DirectDrop] Setup error: {e}")
@@ -12625,7 +12625,7 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.42 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.43 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -13445,7 +13445,7 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
-        if self.PREFIX and not self._enabled():  # v1.3.42 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._enabled():  # v1.3.43 关着零挂载, 改开关重载生效
             return False
         def _wrapped(*args, **kwargs):
             try:
@@ -13694,7 +13694,7 @@ class _gc_Comp_save_emoji(_gc__Base):
         limit = self._batch_limit()
         truncated = max(0, len(items) - limit)
         sub = None
-        if self._get("sem_batch_subfolder", True):
+        if self._get("sem_batch_subfolder", False):
             sub = pack_name or ("pack-%s" % time.strftime("%Y%m%d-%H%M%S"))
         saved, failed = [], []
         for item in items[:limit]:
@@ -13916,7 +13916,7 @@ class _gc_Comp_OCR_2_Clip(_gc__Base):
         return text
 
     def _copy(self, text):
-        if not self._get("ocr_copy_clipboard", True):
+        if not self._get("ocr_copy_clipboard", False):
             return False
         try:  # 宿主内才有
             from org.telegram.messenger import AndroidUtilities
@@ -13932,7 +13932,7 @@ class _gc_Comp_OCR_2_Clip(_gc__Base):
         self._set("ocr_last_result", text[:20000])
         copied = self._copy(text)
         shown = False
-        if self._get("ocr_show_popup", True):
+        if self._get("ocr_show_popup", False):
             def _save(edited):
                 self._set("ocr_last_result", str(edited)[:20000])
                 self._copy(str(edited))
@@ -14102,7 +14102,7 @@ class _gc_Comp_spam_collapse(_gc__Base):
         return self._tracker
 
     def _restore(self):
-        if not self._get("spam_persist", True) or self._tracker is None:
+        if not self._get("spam_persist", False) or self._tracker is None:
             return 0
         try:
             rows = json.loads(str(self._get("spam_state_json", "") or "[]"))
@@ -14111,7 +14111,7 @@ class _gc_Comp_spam_collapse(_gc__Base):
             return 0
 
     def _persist(self, force=False):
-        if not self._get("spam_persist", True) or self._tracker is None:
+        if not self._get("spam_persist", False) or self._tracker is None:
             return False
         now = time.time()
         if not force and now - self._last_persist < 2:
@@ -14191,7 +14191,7 @@ class _gc_Comp_spam_collapse(_gc__Base):
         return "media:" + "|".join(parts) if len(parts) >= 2 else None
 
     def check_media(self, sender, media, now=None):
-        if not self._get("spam_media", True):
+        if not self._get("spam_media", False):
             return (False, 0)
         key = media if isinstance(media, str) and media.startswith("media:")\
             else self.media_key_of(media)
@@ -14205,7 +14205,7 @@ class _gc_Comp_spam_collapse(_gc__Base):
 
     def check_message(self, sender, text=None, media=None, now=None):
         """有媒体先按媒体判（图+说明一起重复也算），否则按文本。"""
-        if media is not None and self._get("spam_media", True):
+        if media is not None and self._get("spam_media", False):
             # v1.3.29: 纯文字消息先摸 document/photo 都空就跳过
             # media_key_of 的递归反射摸索(每格绑定都跑)
             _has_media = False
@@ -14266,7 +14266,7 @@ class _gc_Comp_spam_collapse(_gc__Base):
                     and _now < _hit[1]:
                 self._set_cell_visible(
                     cell,
-                    not (_hit[0] and self._get("spam_hide_cell", True)))
+                    not (_hit[0] and self._get("spam_hide_cell", False)))
                 return None
             del _cache[_ck]
         text = sender = None
@@ -14290,7 +14290,7 @@ class _gc_Comp_spam_collapse(_gc__Base):
                 break
             except Exception:
                 pass
-        if not text and not self._get("spam_media", True):
+        if not text and not self._get("spam_media", False):
             self._set_cell_visible(cell, True)
             return None
         collapse, count = self.check_message(sender, text=text, media=msg)
@@ -14312,7 +14312,7 @@ class _gc_Comp_spam_collapse(_gc__Base):
             self._log("刷屏折叠：第 %d 次重复「%s」" % (
                 count, (text or "[图片/贴纸]")[:40]))
         self._set_cell_visible(
-            cell, not (collapse and self._get("spam_hide_cell", True)))
+            cell, not (collapse and self._get("spam_hide_cell", False)))
         return None
 
 
@@ -14470,7 +14470,7 @@ class _gg__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.42 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.43 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -14952,7 +14952,7 @@ class _gh__Base:
         return _v
 
     def _hook(self, class_name, method_name, before=None, after=None):
-        if self.prefix and not self.enabled:  # v1.3.42 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.43 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -15478,7 +15478,7 @@ class _gh_Comp_media_duration(_gh__Base):
         if not self.enabled:
             return []
         if long_first is None:
-            long_first = bool(self._get("mdu_long_first", True))
+            long_first = bool(self._get("mdu_long_first", False))
         self._set("mdu_long_first", bool(long_first))
         items = self._collect_media()
         if not items:
@@ -15699,7 +15699,7 @@ class _gh_Comp_story_scheduler(_gh__Base):
                     else:
                         x["attempts"] = int(x.get("attempts") or 0) + 1
                         if x["attempts"] >= self.MAX_ATTEMPTS\
-                                or not self._get("sts_retry", True):
+                                or not self._get("sts_retry", False):
                             x["status"] = "failed"
                         else:
                             x["scheduled_at"] = time.time() + 60
@@ -18840,7 +18840,7 @@ if _xy_perf_orig_set is not None:
     XiaoyuToolboxPack.set_setting = _xy_perf_set
 XiaoyuToolboxPack.create_settings = _xy_perf_settings
 
-# ===== v1.3.42 流畅优先组合 =====
+# ===== v1.3.43 流畅优先组合 =====
 # 点一下关掉本包最吃性能的项换流畅(其余设置不动), 重启生效。
 _XY_FLUID = {'ok_images': False, 'ok_status': False}
 _xy_fluid_orig_settings = XiaoyuToolboxPack.create_settings

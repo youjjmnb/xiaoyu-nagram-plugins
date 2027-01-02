@@ -120,7 +120,7 @@ __id__ = "xiaoyu_glass_coexist"
 __name__ = "玻璃界面美化·小鱼版"
 __description__ = '界面变玻璃、更好看，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.42"
+__version__ = "1.3.43"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -463,25 +463,25 @@ def _exp_read_settings(plugin):
     """Every value the engine reads (keys are part of the Bridge protocol: do not rename)."""
     get = plugin.get_setting
     values = {
-        "scrolling": bool(get("exp_scrolling_enabled", True)),
+        "scrolling": bool(get("exp_scrolling_enabled", False)),
         "margin": (0, 4, 8, 12, 16, 20, 24)[max(0, min(6, _exp_int(get("exp_safe_margin", 3), 3)))],
         "x_idx": _exp_int(get("exp_x_idx", 3), 3),
         "y_idx": _exp_int(get("exp_y_idx", 4), 4),
         "bubble": bool(get("exp_bubble_enabled", False)),
-        "adaptive": bool(get("exp_bubble_adaptive", True)),
-        "glass": bool(get("exp_bubble_glass", True)),
+        "adaptive": bool(get("exp_bubble_adaptive", False)),
+        "glass": bool(get("exp_bubble_glass", False)),
         "pad_idx": _exp_int(get("exp_bubble_pad_v3", 2), 2),
         "glare": _exp_int(get("exp_glare_v4", 0), 0),
         "liquid": _exp_int(get("exp_liquid_idx", 0), 0),
-        "ios_glass": bool(get("exp_ios_liquid_glass", True)),
+        "ios_glass": bool(get("exp_ios_liquid_glass", False)),
         "ios_str": _exp_int(get("exp_ios_glass_strength", 0), 0),
-        "press_on": bool(get("exp_ios_press", True)),
-        "badge": bool(get("exp_unread_badge", True)),
+        "press_on": bool(get("exp_ios_press", False)),
+        "badge": bool(get("exp_unread_badge", False)),
         "pfade": bool(get("exp_bubble_profile_fade", False)),
         "ios_chat_enter": bool(get("exp_ios_chat_enter", False)),
         "ios_search_bar": bool(get("exp_ios_search_bar", False)),
-        "ios_profile_open": bool(get("exp_ios_profile_open", True)),
-        "ios_selection": bool(get("exp_ios_selection", True)),
+        "ios_profile_open": bool(get("exp_ios_profile_open", False)),
+        "ios_selection": bool(get("exp_ios_selection", False)),
     }
     # 隐藏档位钳制在已核实的表长内（pad 5 档 / liquid 0-3，见 DEX 数组与 applyCfg 钳制）
     values["x_idx"] = max(0, min(6, values["x_idx"]))
@@ -6730,7 +6730,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.42 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.43 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -7042,7 +7042,7 @@ class _ga_Comp_scam_base_writer(_ga__Base):
         found = set(self.known_ids())
         new_details = {}
         # 增量更新：只拉上次见过的最大帖子 id 之后的新帖
-        incremental = bool(self._get("incremental", True))
+        incremental = bool(self._get("incremental", False))
         try:
             last_msg_id = int(self._get("last_msg_id", 0) or 0)
         except Exception:
@@ -7091,7 +7091,7 @@ class _ga_Comp_scam_base_writer(_ga__Base):
                      subtext="名单频道最近这么多条帖子里找 ID"),
             Text(text="现在更新名单", subtext="需先打开上面的联网开关",
                  on_click=lambda *a: self.refresh_online()),
-            Switch(key="scam_incremental", text="增量更新", default=True,
+            Switch(key="scam_incremental", text="增量更新", default=False,
                    subtext="只拉上次更新后的新帖，快很多；关掉则全量重扫"),
             Text(text="本地名单", subtext="已存 %s 个诈骗 ID，上次更新帖子 id %s"
                  % (count, self._get("last_msg_id", 0))),
@@ -7232,7 +7232,7 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.42 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.43 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -7755,7 +7755,7 @@ class _gb_Comp_compact_plugins(_gb__Base):
 
     def _apply_expanded(self, pid, desc, req, btn):
         expanded = pid in self._expanded
-        animate = bool(self._get("cmp_animate", True))
+        animate = bool(self._get("cmp_animate", False))
         for view in (desc, req):
             if view is None:
                 continue
@@ -8095,7 +8095,7 @@ class _gc__Base(object):
             pass
 
     def _enabled(self):
-        # v1.3.42: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
+        # v1.3.43: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
         _now = time.monotonic()
         _c = self.__dict__.get("_enabled_cache")
         if _c is not None and _now - _c[0] < 2.0:
@@ -8113,7 +8113,7 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
-        if self.PREFIX and not self._enabled():  # v1.3.42 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._enabled():  # v1.3.43 关着零挂载, 改开关重载生效
             return False
         def _wrapped(*args, **kwargs):
             try:
@@ -8699,7 +8699,7 @@ class _gd__Base(object):
 
     def hook(self, class_name, method_name, before=None, after=None):
         """按类名+方法名反射挂钩；类/方法不存在记日志跳过。返回挂上个数。"""
-        if self.PREFIX and not self.enabled():  # v1.3.42 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self.enabled():  # v1.3.43 关着零挂载, 改开关重载生效
             return 0
         cls = _gd__find_class(class_name)
         if cls is None:
@@ -9026,7 +9026,7 @@ class _gd_Comp_mentions_folder(_gd__Base):
 
     def _block_sync(self, param):
         try:
-            if not self.enabled() or not bool(self.get("men_block_sync", True)):
+            if not self.enabled() or not bool(self.get("men_block_sync", False)):
                 return
             for arg in _gd__param_args(param):
                 fid = self._filter_id_from_arg(arg)
@@ -9039,7 +9039,7 @@ class _gd_Comp_mentions_folder(_gd__Base):
 
     def _strip_local_from_order(self, param):
         try:
-            if not self.enabled() or not bool(self.get("men_block_sync", True)):
+            if not self.enabled() or not bool(self.get("men_block_sync", False)):
                 return
             args = _gd__param_args(param)
             for i, arg in enumerate(args):
@@ -9091,7 +9091,7 @@ class _gd_Comp_mentions_folder(_gd__Base):
         name = str(self.get("men_folder_name", "提及") or "提及")
         # 签名缓存：提及集合+名字没变就不重扫/重建/通知。
         _sig = (tuple(ids), name,
-                bool(self.get("men_auto_remove", True)))
+                bool(self.get("men_auto_remove", False)))
         if _sig == getattr(self, "_men_last_sig", None):
             return len(ids)
         try:
@@ -9109,7 +9109,7 @@ class _gd_Comp_mentions_folder(_gd__Base):
                 while fid in used:
                     fid += 1
                 self.set("men_filter_id", fid)
-            if not ids and bool(self.get("men_auto_remove", True)):
+            if not ids and bool(self.get("men_auto_remove", False)):
                 self._drop(controller, fid)
                 self._men_last_sig = _sig
                 return 0
@@ -9437,7 +9437,7 @@ class _gd_Comp_owed_plugin(_gd__Base):
                     debts[str(did)] = {
                         "date": date,
                         "factor": _gd_owed_factor(
-                            text, bool(self.get("owed_smart_urgency", True))),
+                            text, bool(self.get("owed_smart_urgency", False))),
                     }
             except Exception:
                 continue
@@ -9538,7 +9538,7 @@ class _gd_Comp_owed_plugin(_gd__Base):
                     end = float(self.get("owed_end_minutes", "1440") or 1440)
                     sweep = 360.0 * max(0.05, min(1.0, minutes / max(1.0, end)))
                 canvas.drawArc(RectF(4, 4, 88, 88), -90, sweep, False, paint)
-            if style in (3, 4) or bool(self.get("owed_show_badge", True)):
+            if style in (3, 4) or bool(self.get("owed_show_badge", False)):
                 paint.setStyle(Paint.Style.FILL)
                 paint.setTextSize(24.0)
                 canvas.drawText(_gd_owed_wait_text(minutes), 60, 100, paint)
@@ -9807,7 +9807,7 @@ class _gf__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.42 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.43 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -10174,7 +10174,7 @@ class _gf_Comp_theme_per_account(_gf__Base):
             if theme is None:
                 self._restore_common()
                 if (binding is not None and uid not in self._warned
-                        and self._get("tpa_warn_unavailable", True)):
+                        and self._get("tpa_warn_unavailable", False)):
                     self._warned.add(uid)
                     _gf__toast("这个账号绑的主题找不到了，去设置里重新选一个", ok=False)
                 return
@@ -10608,7 +10608,7 @@ class _gf_Comp_plugstonav(_gf__Base):
                 return
             cell = TextView(bar.getContext())
             cell.setTag(self._TAG)
-            if self._get("ptn_show_label", True):
+            if self._get("ptn_show_label", False):
                 cell.setText("插件")
             cell.setGravity(17)  # CENTER
             try:
@@ -10625,7 +10625,7 @@ class _gf_Comp_plugstonav(_gf__Base):
                     lambda _v: self.open_plugins()))
             except Exception:
                 pass
-            if self._get("ptn_at_end", True):
+            if self._get("ptn_at_end", False):
                 bar.addView(cell)
             else:
                 bar.addView(cell, 0)
@@ -10665,7 +10665,7 @@ class _gf_Comp_shareui_accountunread(_gf__Base):
     def format_count(self, count):
         """纯逻辑：未读数怎么显示（可离线测）。"""
         n = int(count)
-        if n >= 1000 and self._get("sau_cap_999", True):
+        if n >= 1000 and self._get("sau_cap_999", False):
             return "999+"
         return str(n)
 
@@ -11052,7 +11052,7 @@ class _gg__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.42 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.43 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -11616,7 +11616,7 @@ class _gi_Comp_wide_posts(_gg__Base):
         """把 cell 的气泡宽度字段抬到目标宽，返回改动的字段个数。"""
         if cell is None or not self.enabled:
             return 0
-        if bool(self._get("wdp_channel_only", True)):
+        if bool(self._get("wdp_channel_only", False)):
             msg = _gg__field(cell, "currentMessageObject", "messageObject")
             if not self.looks_like_channel_post(msg):
                 return 0
@@ -11718,7 +11718,7 @@ class _gi_Comp_side_panel(_gg__Base):
 
     def panel_labels(self):
         labels = []
-        if bool(self._get("sdp_show_saved", True)):
+        if bool(self._get("sdp_show_saved", False)):
             labels.append(("收藏夹", "tg://resolve?domain=Telegram"))
         for e in self.entries():
             labels.append((("@" + e) if not e.isdigit() else e,
@@ -11822,7 +11822,7 @@ class _gi_Comp_side_panel(_gg__Base):
         self._panel = None
 
     def _open_link(self, link):
-        if bool(self._get("sdp_close_on_tap", True)):
+        if bool(self._get("sdp_close_on_tap", False)):
             self._hide_panel()
         try:
             from android.content import Intent
@@ -13987,7 +13987,7 @@ if _xy_perf_orig_set is not None:
     XiaoyuGlassFusion.set_setting = _xy_perf_set
 XiaoyuGlassFusion.create_settings = _xy_perf_settings
 
-# ===== v1.3.42 流畅优先组合 =====
+# ===== v1.3.43 流畅优先组合 =====
 # 点一下关掉本包真模糊/重绘制项换流畅 (其余设置不动), 重启生效。
 # 必须关全三层真模糊的总开关: 只关 clear_bubbles/glass_bottom_bar
 # 时气泡层 (enabled)、页头层 (exp_enabled)、资料层 (prof_enabled)

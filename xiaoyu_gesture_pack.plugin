@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-滑动手感优化·小鱼版 v1.3.42（小鱼合并版，版号与 __version__ 同步）
+滑动手感优化·小鱼版 v1.3.43（小鱼合并版，版号与 __version__ 同步）
 v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 ================================
 本文件把下面五个组件合并为一个 NagramXF 插件（唯一入口
@@ -31,7 +31,7 @@ v1.2.0：动画变速防重入（关开不重复挂钩、卸载还原全局动�
 视频手势改挂 PhotoViewer 窗口根视图收触摸、提示浮层挂同一窗口；
 自动更新强制 sha256 且下载地址限 https://raw.githubusercontent.com；
 设置页全汉化；补震动刻度、长按自定义倍速、中央竖滑全屏（默认关）。
-v1.3.42 起手感各项默认关（屏幕过渡/弹簧/自动滚动/边缘加速/动画
+v1.3.43 起手感各项默认关（屏幕过渡/弹簧/自动滚动/边缘加速/动画
 变速/多选加速/返回手势/双指缩放/橡皮筋/视频手势），要开去设置页
 逐个开；已有已存值不受影响，更新不会自动关已开的。
 
@@ -74,7 +74,7 @@ __id__ = "xiaoyu_gesture_pack"
 __name__ = "滑动手感优化·小鱼版"
 __description__ = '滑动手势更跟手，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.42"
+__version__ = "1.3.43"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -3388,7 +3388,7 @@ class VideoGestureComponent(_ComponentBase):
 
     # ---------------- 震动刻度（clean-room 自写） ----------------
     def _tick(self, force=False):
-        if not self._bool("vg_haptic_ticks", True):
+        if not self._bool("vg_haptic_ticks", False):
             return
         now = time.monotonic()
         if not force and now - self._last_tick_t < 0.04:
@@ -3433,7 +3433,7 @@ class VideoGestureComponent(_ComponentBase):
             value = 2.0
         return max(0.25, min(4.0, value))
 
-    # ---------------- 双指缩放（clean-room 自写，v1.3.42 起默认关） ----------------
+    # ---------------- 双指缩放（clean-room 自写，v1.3.43 起默认关） ----------------
     def _find_zoom_target(self, viewer, player):
         for obj, names in (
                 (viewer, ("videoTextureView", "textureView", "videoView",
@@ -3502,7 +3502,7 @@ class VideoGestureComponent(_ComponentBase):
 
     # ---------------- HUD ----------------
     def _show_hud(self, activity, text):
-        if not self._bool("vg_hud", True):
+        if not self._bool("vg_hud", False):
             return
         try:
             from android.widget import TextView
@@ -3656,7 +3656,7 @@ class VideoGestureComponent(_ComponentBase):
             self._session = True
             self._orig_brightness = None
             self._orig_volume = None
-        self._start_sensor()  # v1.3.42 会话期才注册传感器
+        self._start_sensor()  # v1.3.43 会话期才注册传感器
         self._apply_orientation(activity)
 
     def _end_session(self, restore=True):
@@ -3664,7 +3664,7 @@ class VideoGestureComponent(_ComponentBase):
         self._reset_zoom()
         if self._fullscreen:
             self._set_fullscreen(activity, False)
-        if restore and self._bool("vg_restore_adjustments", True) and activity is not None:
+        if restore and self._bool("vg_restore_adjustments", False) and activity is not None:
             if self._orig_brightness is not None:
                 self._set_brightness(activity, self._orig_brightness)
             if self._orig_volume is not None:
@@ -3676,7 +3676,7 @@ class VideoGestureComponent(_ComponentBase):
                 pass
         self._forced_orientation = False
         self._session = False
-        self._stop_sensor()  # v1.3.42 会话结束注销
+        self._stop_sensor()  # v1.3.43 会话结束注销
         self._orig_brightness = None
         self._orig_volume = None
 
@@ -3776,7 +3776,7 @@ class VideoGestureComponent(_ComponentBase):
         def check():
             if token != self._hold_token or self._mode != "maybe" or not self._active:
                 return
-            if not self._bool("vg_hold_enabled", True):
+            if not self._bool("vg_hold_enabled", False):
                 return
             viewer, player = self._viewer_state()
             if viewer is None or player is None:
@@ -3801,7 +3801,7 @@ class VideoGestureComponent(_ComponentBase):
         width = self._width or 1.0
         zone = x / width
         if zone < 1.0 / 3.0 or zone > 2.0 / 3.0:
-            if not self._bool("vg_double_tap", True):
+            if not self._bool("vg_double_tap", False):
                 return
             seconds = self._choice("vg_seek_seconds", _VG_SEEK_CHOICES, 1)
             delta = -seconds * 1000 if zone < 1.0 / 3.0 else seconds * 1000
@@ -3820,7 +3820,7 @@ class VideoGestureComponent(_ComponentBase):
             else:
                 self._log_once("seek", "seekTo 不可用")
             return
-        if not self._bool("vg_center_pause", True):
+        if not self._bool("vg_center_pause", False):
             return
         playing = self._player_playing(player)
         if playing is None:
@@ -3904,8 +3904,8 @@ class VideoGestureComponent(_ComponentBase):
             now = time.monotonic()
             # 双击快进退与双击中央暂停任一开着就认双击；具体动作
             # 再按各自开关分（中央暂停单开也能用，不被快进退门控挡）。
-            if ((self._bool("vg_double_tap", True)
-                    or self._bool("vg_center_pause", True))
+            if ((self._bool("vg_double_tap", False)
+                    or self._bool("vg_center_pause", False))
                     and self._last_tap is not None
                     and now - self._last_tap[2] <= 0.32
                     and abs(x - self._last_tap[0]) <= 80 * self._density
@@ -4615,8 +4615,8 @@ class XiaoyuGesturePack(BasePlugin):
         return {"as": self._as, "fs": self._fs, "qb": self._qb,
                 "os": self._os, "vg": self._vg}[which]
 
-    _MASTER_DEFAULTS = {"as": True, "fs": True, "qb": True,
-                        "os": True, "vg": True}
+    _MASTER_DEFAULTS = {"as": False, "fs": False, "qb": False,
+                        "os": False, "vg": False}
 
     def _wanted(self, which):
         default = self._MASTER_DEFAULTS.get(which, False)
@@ -4854,7 +4854,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.42 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.43 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -4958,7 +4958,7 @@ class _ga_Comp_selall(_ga__Base):
     def _remember(self, param):
         try:
             self._layout = param.thisObject
-            if self._on() and bool(self._get("in_profile_button", True)):
+            if self._on() and bool(self._get("in_profile_button", False)):
                 self._ensure_button(self._layout)
         except Exception:
             pass
@@ -5148,7 +5148,7 @@ class _gc__Base(object):
             pass
 
     def _enabled(self):
-        # v1.3.42: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
+        # v1.3.43: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
         _now = time.monotonic()
         _c = self.__dict__.get("_enabled_cache")
         if _c is not None and _now - _c[0] < 2.0:
@@ -5166,7 +5166,7 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
-        if self.PREFIX and not self._enabled():  # v1.3.42 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._enabled():  # v1.3.43 关着零挂载, 改开关重载生效
             return False
         def _wrapped(*args, **kwargs):
             try:
@@ -5520,7 +5520,7 @@ class _gg__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.42 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.43 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -5858,9 +5858,9 @@ class _gg_Comp_photo_picker_plus(_gg__Base):
                 root.addView(bar)
                 self._bar = bar
             parts = []
-            if bool(self._get("ppp_show_chips", True)):
+            if bool(self._get("ppp_show_chips", False)):
                 parts.append(self.bar_text())
-            if bool(self._get("ppp_show_date_pill", True)):
+            if bool(self._get("ppp_show_date_pill", False)):
                 parts.append(self.date_pill_text())
             self._bar.setText("   ".join(parts))
             self._bar.setVisibility(0 if parts else 8)
@@ -6062,7 +6062,7 @@ class _gg_Comp_player_resume(_gg__Base):
     # ---- 小按钮 UI（尽力而为）----
     def show_pill(self):
         if not self.enabled or not bool(
-                self._get("plr_minimize_on_close", True)):
+                self._get("plr_minimize_on_close", False)):
             return False
         try:
             from android.widget import TextView
@@ -6146,7 +6146,7 @@ class _gg_Comp_player_resume(_gg__Base):
                     continue
         except Exception:
             pass
-        if ok and bool(self._get("plr_restore_paused", True))\
+        if ok and bool(self._get("plr_restore_paused", False))\
                 and self._last.get("paused"):
             try:
                 from org.telegram.messenger import MediaController
@@ -6927,7 +6927,7 @@ class _gi_Comp_attach_gallery_grid(_gg__Base):
             pass
 
     def _maybe_drag_expand(self, view, state, event):
-        if not bool(self._get("agg_drag_expand", True)):
+        if not bool(self._get("agg_drag_expand", False)):
             return
         if "down_y" not in state:
             return
@@ -6952,7 +6952,7 @@ class _gi_Comp_attach_gallery_grid(_gg__Base):
         _key = id(cell)
         _hit = _cache.get(_key)
         if _hit is not None and _hit[0] is cell and _hit[1] == scale:
-            return  # v1.3.42 同格同倍率不重复遍历
+            return  # v1.3.43 同格同倍率不重复遍历
         if len(_cache) > 256:
             _cache.clear()
         _cache[_key] = (cell, scale)
@@ -7341,7 +7341,7 @@ class _gi_Comp_voice_chapters(_gg__Base):
                 self._seek_active(controller, playing, message, second, duration)
                 _gg__toast("跳到 " + self.fmt_time(second))
                 return True
-            if not bool(self._get("vch_auto_play", True)):
+            if not bool(self._get("vch_auto_play", False)):
                 _gg__toast("先播放这条语音，再点标记跳转", ok=False)
                 return False
             controller.playMessage(message)
@@ -7704,7 +7704,7 @@ class _gi_Comp_voice_chapters(_gg__Base):
             return
         try:
             message = self._cell_message(cell)
-            show = (self.enabled and bool(self._get("vch_waveform_marks", True))
+            show = (self.enabled and bool(self._get("vch_waveform_marks", False))
                     and self.is_voice(message))
             entries, duration = [], 0
             if show:
@@ -9373,7 +9373,7 @@ if _xy_perf_orig_set is not None:
     XiaoyuGesturePack.set_setting = _xy_perf_set
 XiaoyuGesturePack.create_settings = _xy_perf_settings
 
-# ===== v1.3.42 流畅优先组合 =====
+# ===== v1.3.43 流畅优先组合 =====
 # 点一下关掉本包最吃性能的项换流畅(其余设置不动), 重启生效。
 _XY_FLUID = {'os_enabled': False, 'springs': False}
 _xy_fluid_orig_settings = XiaoyuGesturePack.create_settings
