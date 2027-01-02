@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-实用工具合集·小鱼版 v1.3.51（小鱼合并版）
+实用工具合集·小鱼版 v1.3.52（小鱼合并版）
 v1.3.51：pending 回写雷已除（点推荐/流畅后重启不复写、手动改动不被盖）；自动检查更新默认关，手动一键更新照常。
 v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 ================================================
@@ -525,7 +525,7 @@ __id__ = "xiaoyu_toolbox_pack"
 __name__ = "实用工具合集·小鱼版"
 __description__ = '日常小工具合集，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.51"
+__version__ = "1.3.52"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -21323,3 +21323,3304 @@ def _xy51_settings(self,*a,**k):
 try:
     XiaoyuToolboxPack.on_plugin_load=_xy51_load; XiaoyuToolboxPack.on_plugin_unload=_xy51_unload; XiaoyuToolboxPack.create_settings=_xy51_settings
 except Exception: pass
+
+# ===== v1.3.52 挖入新件（默认关带开关，关着不加载不进菜单）=====
+def _xy52_load_xy52_tts():
+    __id__ = "listen_message_tts"
+    __name__ = "Прослушать сообщение"
+    __version__ = "1.0"
+    __author__ = "MandreAI CLI"
+    __description__ = "Добавляет пункт в контекстное меню сообщения: Прослушать. Использует системный TextToSpeech (Google, если установлен), без внешних API."
+    __min_version__ = "11.9.0"
+    __icon__ = "exteraPlugins/0"
+
+    from base_plugin import BasePlugin, MenuItemData, MenuItemType
+    from android_utils import run_on_ui_thread, log
+    from hook_utils import find_class
+    from java import dynamic_proxy
+
+    TextUtils = find_class("android.text.TextUtils")
+    TextToSpeech = find_class("android.speech.tts.TextToSpeech")
+    Locale = find_class("java.util.Locale")
+    ApplicationLoader = find_class("org.telegram.messenger.ApplicationLoader")
+
+    GOOGLE_TTS_PKG = "com.google.android.tts"
+
+    class _TTSState:
+        tts = None
+        init_ok = False
+        engine = None
+
+    class ListenMessageTTSPlugin(BasePlugin):
+        def on_plugin_load(self):
+            try:
+                self._menu_id = self.add_menu_item(MenuItemData(
+                    menu_type=MenuItemType.MESSAGE_CONTEXT_MENU,
+                    text="Прослушать",
+                    icon="msg_voice",
+                    on_click=self._on_listen_click,
+                    condition="message != null && ((message.messageText != null && message.messageText.length() > 0) || message.caption != null)",
+                    priority=1000
+                ))
+                self._init_tts_deferred = False
+                log("[TTS] plugin loaded")
+                # Initialize TTS immediately after install/load using application context
+                try:
+                    ctx = getattr(ApplicationLoader, 'applicationContext', None)
+                    if ctx is not None:
+                        self._ensure_tts(ctx)
+                        log("[TTS] requested init on load")
+                    else:
+                        log("[TTS] Application context not available on load")
+                except Exception as e:
+                    log(f"[TTS] init on load error: {e}")
+            except Exception as e:
+                log(f"[TTS] load error: {e}")
+
+        def on_plugin_unload(self):
+            try:
+                if getattr(self, "_menu_id", None):
+                    try:
+                        self.remove_menu_item(self._menu_id)
+                    except Exception:
+                        pass
+                self._shutdown_tts()
+                log("[TTS] plugin unloaded")
+            except Exception as e:
+                log(f"[TTS] unload error: {e}")
+
+        def _ensure_tts(self, ctx):
+            try:
+                if _TTSState.tts is not None and _TTSState.init_ok:
+                    return True
+                if getattr(self, "_init_tts_deferred", False):
+                    return False
+                self._init_tts_deferred = True
+                def init_on_ui():
+                    try:
+                        OnInitListener = find_class("android.speech.tts.TextToSpeech$OnInitListener")
+                        class _OnInit(dynamic_proxy(OnInitListener)):
+                            def __init__(self, cb):
+                                super().__init__()
+                                self.cb = cb
+                            def onInit(self, status):
+                                try:
+                                    self.cb(status)
+                                except Exception as e:
+                                    log(f"[TTS] OnInit error: {e}")
+
+                        def _on_init_cb(status):
+                            try:
+                                _TTSState.init_ok = (status == TextToSpeech.SUCCESS)
+                                if _TTSState.init_ok:
+                                    try:
+                                        _TTSState.tts.setLanguage(Locale.getDefault())
+                                    except Exception:
+                                        pass
+                                else:
+                                    log(f"[TTS] init failed: status={status}")
+                            except Exception as e:
+                                log(f"[TTS] onInit cb error: {e}")
+
+                        listener = _OnInit(_on_init_cb)
+                        try:
+                            _TTSState.tts = TextToSpeech(ctx, listener, GOOGLE_TTS_PKG)
+                            _TTSState.engine = GOOGLE_TTS_PKG
+                        except Exception:
+                            _TTSState.tts = TextToSpeech(ctx, listener)
+                            _TTSState.engine = None
+                    except Exception as e:
+                        log(f"[TTS] init error: {e}")
+                    finally:
+                        self._init_tts_deferred = False
+                run_on_ui_thread(init_on_ui)
+                return False
+            except Exception as e:
+                log(f"[TTS] ensure error: {e}")
+                return False
+
+        def _shutdown_tts(self):
+            try:
+                if _TTSState.tts is not None:
+                    try:
+                        _TTSState.tts.stop()
+                    except Exception:
+                        pass
+                    try:
+                        _TTSState.tts.shutdown()
+                    except Exception:
+                        pass
+                    _TTSState.tts = None
+                    _TTSState.init_ok = False
+            except Exception as e:
+                log(f"[TTS] shutdown error: {e}")
+
+        def _speak_text(self, ctx, text):
+            try:
+                if text is None:
+                    return
+                try:
+                    if TextUtils.isEmpty(text):
+                        return
+                except Exception:
+                    if not text:
+                        return
+                if not (_TTSState.tts is not None and _TTSState.init_ok):
+                    ok = self._ensure_tts(ctx)
+                    if not ok:
+                        log("[TTS] Инициализация синтезатора... Нажмите ещё раз через секунду")
+                        return
+                def speak_on_ui():
+                    try:
+                        try:
+                            _TTSState.tts.speak(text, TextToSpeech.QUEUE_FLUSH, None, "extera_tts_msg")
+                        except Exception:
+                            _TTSState.tts.speak(text, TextToSpeech.QUEUE_FLUSH, None)
+                    except Exception as e:
+                        log(f"[TTS] speak error: {e}")
+                run_on_ui_thread(speak_on_ui)
+            except Exception as e:
+                log(f"[TTS] _speak_text error: {e}")
+
+        def _extract_message_text(self, message_obj):
+            try:
+                if message_obj is None:
+                    return None
+                # Prefer real caption for media messages
+                try:
+                    cap = getattr(message_obj, 'caption', None)
+                    if cap is not None:
+                        cs = str(cap)
+                        if cs and len(cs.strip()) > 0:
+                            return cs
+                except Exception:
+                    pass
+                # If media present and caption empty, avoid reading file name
+                try:
+                    owner = getattr(message_obj, 'messageOwner', None)
+                    media = getattr(owner, 'media', None) if owner is not None else None
+                except Exception:
+                    owner = None
+                    media = None
+                if media is not None:
+                    # Try legacy/fallback caption in owner.message
+                    try:
+                        mt = getattr(owner, 'message', None)
+                        if mt and len(str(mt).strip()) > 0:
+                            return str(mt)
+                    except Exception:
+                        pass
+                    # No caption: return None to avoid speaking file name
+                    return None
+                # Non-media: use messageText or owner.message
+                try:
+                    txt = getattr(message_obj, 'messageText', None)
+                    if txt and len(str(txt).strip()) > 0:
+                        return str(txt)
+                except Exception:
+                    pass
+                try:
+                    mt = getattr(owner, 'message', None) if owner is not None else None
+                    if mt and len(str(mt).strip()) > 0:
+                        return str(mt)
+                except Exception:
+                    pass
+                return None
+            except Exception:
+                return None
+
+        def _on_listen_click(self, context: dict):
+            try:
+                ctx = context.get('context') or (context.get('fragment') and context.get('fragment').getParentActivity())
+                msg = context.get('message')
+                text = self._extract_message_text(msg)
+                if ctx is None:
+                    log("[TTS] Нет Android Context для инициализации TTS")
+                    return
+                if not text:
+                    log("[TTS] Нет текста для озвучивания")
+                    return
+                self._speak_text(ctx, text)
+            except Exception as e:
+                log(f"[TTS] click error: {e}")
+    return ListenMessageTTSPlugin
+_XY52_XY52_TTS=(_xy52_load_xy52_tts,"xy52_tts","朗读消息","长按消息系统TTS朗读；默认关")
+def _xy52_load_xy52_local_pin():
+    """
+        before modify this plugin, please contact me.
+        find bug or want to suggest? let me know: @thrzxd
+
+        if you want to completely remove this plugin, first go to plugin settings, 
+        clear all pinned messages and then clear the local database.
+
+        --------------------------------------------------
+
+        перед тем как изменять этот плагин, напишите мне.
+        нашли баг или хотите что-то предложить? дайте мне знать: @thrzxd
+
+        если хотите полностью удалить этот плагин, сначала перейдите в настройки плагина,
+        удалите все закрепленные сообщения, а затем очистите локальную базу данных.
+    """
+
+    import traceback
+
+    from base_plugin import BasePlugin, MethodHook
+    from client_utils import get_last_fragment
+    from hook_utils import find_class
+    from android_utils import run_on_ui_thread
+    from java import jclass, dynamic_proxy
+    from ui.settings import Header, Divider, Text
+
+    __name__ = "Local Pin"
+    __description__ = "Allows you to pin messages locally, even without pin permissions."
+    __version__ = "1.6.1"
+    __author__ = "@thrzxd • @kotilnya"
+    __id__ = "local_pin"
+    __app_version__ = ">=12.5.1"
+    __icon__ = "fgsfds1/0"
+
+    locales = {
+        "en": {
+            "pin_locally": "Pin locally",
+            "pin_locally_bulletin": "Message pinned locally",
+            "unpin_locally_bulletin": "Message unpinned locally",
+            "settings_header": "Local Pins",
+            "active_pins_title": "Currently pinned: {}",
+            "clear_all_pins_title": "Clear all pins",
+            "all_pins_cleared_bulletin": "All messages unpinned",
+            "storage_header": "Telegram Storage",
+            "storage_settings_title": "Storage Usage",
+            "storage_settings_subtext": "Open Telegram storage settings",
+            "clear_database_info": "Local pins are saved in Telegram's database and plugin settings. To completely clear database cache tap the menu icon in the upper right corner and select Clear database.",
+            "confirm_clear_all_title": "Clear all pinned messages?",
+            "confirm_clear_all_message": "This will remove all locally pinned messages.",
+            "clear_button": "Clear",
+            "cancel_button": "Cancel",
+        },
+        "ru": {
+            "pin_locally": "Закрепить локально",
+            "pin_locally_bulletin": "Сообщение закреплено локально",
+            "unpin_locally_bulletin": "Сообщение откреплено локально",
+            "settings_header": "Локальные закрепленные сообщения",
+            "active_pins_title": "Закреплено сообщений: {}",
+            "clear_all_pins_title": "Очистить закрепленные сообщения",
+            "all_pins_cleared_bulletin": "Все сообщения откреплены",
+            "storage_header": "Память Telegram",
+            "storage_settings_title": "Использование памяти",
+            "storage_settings_subtext": "Открыть настройки памяти Telegram",
+            "clear_database_info": "Данные о закрепленных сообщениях сохраняются в локальной базе данных Telegram и настройках плагина. Для полной очистки нажмите кнопку меню в верхнем правом углу и выберите «Очистить базу данных».",
+            "confirm_clear_all_title": "Очистить список закрепленных сообщений?",
+            "confirm_clear_all_message": "Все закреплённые через плагин сообщения будут откреплены.",
+            "clear_button": "Очистить",
+            "cancel_button": "Отмена",
+        },
+    }
+
+    View = jclass("android.view.View")
+    AlertDialog = jclass("org.telegram.ui.ActionBar.AlertDialog")
+    DialogInterface = jclass("android.content.DialogInterface")
+
+
+    def get_private_field(obj, field_name):
+        """Helper to access private fields on Java objects via reflection if direct getattr returns None."""
+        try:
+            val = getattr(obj, field_name, None)
+            if val is not None:
+                return val
+            cls = obj.getClass()
+            while cls is not None:
+                try:
+                    field = cls.getDeclaredField(field_name)
+                    field.setAccessible(True)
+                    return field.get(obj)
+                except Exception:
+                    cls = cls.getSuperclass()
+        except Exception:
+            pass
+        return None
+
+
+    def is_service_message(message_object):
+        """Check if message_object is a Telegram service message (e.g. user joined, pin notification, topic created)."""
+        if not message_object:
+            return False
+        try:
+            owner = getattr(message_object, "messageOwner", None)
+            if owner is not None:
+                TL_messageService = jclass("org.telegram.tgnet.TLRPC$TL_messageService")
+                if isinstance(owner, TL_messageService):
+                    return True
+                cls_name = owner.getClass().getName()
+                if "messageService" in cls_name or "MessageService" in cls_name:
+                    return True
+        except Exception:
+            pass
+        try:
+            if hasattr(message_object, "isServiceMessage"):
+                fn = getattr(message_object, "isServiceMessage")
+                if callable(fn):
+                    if fn():
+                        return True
+        except Exception:
+            pass
+        return False
+
+
+    class ViewClickListener(dynamic_proxy(View.OnClickListener)):
+        def __init__(self, callback):
+            super().__init__()
+            self.callback = callback
+
+        def onClick(self, view):
+            try:
+                if self.callback:
+                    self.callback(view)
+            except Exception:
+                pass
+
+
+    class DialogClickListener(dynamic_proxy(AlertDialog.OnButtonClickListener)):
+        def __init__(self, callback):
+            super().__init__()
+            self.callback = callback
+
+        def onClick(self, dialog, which):
+            try:
+                if self.callback:
+                    self.callback(dialog, which)
+            except Exception:
+                pass
+
+
+    class DismissListener(dynamic_proxy(DialogInterface.OnDismissListener)):
+        def __init__(self, callback):
+            super().__init__()
+            self.callback = callback
+
+        def onDismiss(self, dialog):
+            try:
+                if self.callback:
+                    self.callback(dialog)
+            except Exception:
+                pass
+
+
+    class UnpinAllMessagesHook(MethodHook):
+        """Hook for intercepting MessagesController.unpinAllMessages calls."""
+        def __init__(self, plugin):
+            self.plugin = plugin
+
+        def before_hooked_method(self, param):
+            try:
+                if not param.args:
+                    return
+                chat = param.args[0] if len(param.args) > 0 else None
+                user = param.args[1] if len(param.args) > 1 else None
+                dialog_id = -chat.id if chat else (user.id if user else 0)
+                if dialog_id != 0:
+                    self.plugin.log(f"unpinAllMessages intercepted for dialog_id={dialog_id}")
+                    self.plugin.clear_local_pins_for_dialog(dialog_id)
+            except Exception as e:
+                self.plugin.log(f"UnpinAllMessagesHook error: {e}")
+
+
+    class UpdatePinnedMessagesHook(MethodHook):
+        """Hook for intercepting MessagesStorage.updatePinnedMessages calls."""
+        def __init__(self, plugin):
+            self.plugin = plugin
+
+        def before_hooked_method(self, param):
+            try:
+                if not param.args or len(param.args) < 3:
+                    return
+                dialog_id = int(param.args[0])
+                ids = param.args[1]
+                pin = bool(param.args[2])
+
+                if not pin:
+                    if ids is None or ids.isEmpty():
+                        self.plugin.log(f"updatePinnedMessages unpin all intercepted for dialog_id={dialog_id}")
+                        self.plugin.clear_local_pins_for_dialog(dialog_id)
+                    else:
+                        for i in range(ids.size()):
+                            mid = int(ids.get(i))
+                            self.plugin.remove_local_pin(dialog_id, mid)
+            except Exception as e:
+                self.plugin.log(f"UpdatePinnedMessagesHook error: {e}")
+
+
+    class FillMessageMenuHook(MethodHook):
+        """Hook to capture MessageObject and append Pin or Unpin option at correct priority position."""
+        def __init__(self, plugin):
+            self.plugin = plugin
+
+        def is_group_message_menu_enabled(self):
+            try:
+                ExteraConfig = jclass("com.exteragram.messenger.ExteraConfig")
+                return bool(ExteraConfig.getGroupMessageMenu())
+            except Exception:
+                return False
+
+        def get_insert_index(self, options):
+            """Find priority position to insert Pin/Unpin option based on ExteraConfig groupMessageMenu setting."""
+            is_group = self.is_group_message_menu_enabled()
+
+            if is_group:
+                before_options = {5, 201, 205, 16, 27}
+                after_options = {28, 29, 21}
+                fallback_before = {0, 4, 10, 2}
+                fallback_after = {3, 1}
+            else:
+                before_options = {0, 4, 10, 2, 5, 201, 205, 16, 27}
+                after_options = {28, 29, 3, 21, 1}
+                fallback_before = set()
+                fallback_after = set()
+
+            last_before = -1
+            first_after = -1
+            last_fallback_before = -1
+            first_fallback_after = -1
+
+            for i in range(options.size()):
+                opt = int(options.get(i))
+                if opt in before_options:
+                    last_before = i
+                elif opt in after_options and first_after == -1:
+                    first_after = i
+                elif opt in fallback_before:
+                    last_fallback_before = i
+                elif opt in fallback_after and first_fallback_after == -1:
+                    first_fallback_after = i
+
+            if last_before != -1:
+                idx = last_before + 1
+            elif first_after != -1:
+                idx = first_after
+            elif last_fallback_before != -1:
+                idx = last_fallback_before + 1
+            elif first_fallback_after != -1:
+                idx = first_fallback_after
+            else:
+                idx = options.size()
+
+            self.plugin.log(f"get_insert_index: is_group={is_group}, insert_index={idx}")
+            return idx
+
+        def before_hooked_method(self, param):
+            try:
+                if param.args and len(param.args) > 0 and param.args[0]:
+                    self.plugin.last_message_object = param.args[0]
+            except Exception:
+                pass
+
+        def after_hooked_method(self, param):
+            try:
+                if not param.args or len(param.args) < 4:
+                    return
+
+                chat_activity = param.thisObject
+                if not chat_activity:
+                    return
+
+                # Skip comments section (isThreadChat and not isTopic)
+                is_thread_chat = False
+                try:
+                    if hasattr(chat_activity, "isThreadChat"):
+                        is_thread_fn = getattr(chat_activity, "isThreadChat")
+                        if callable(is_thread_fn):
+                            is_thread_chat = is_thread_fn()
+                        else:
+                            is_thread_chat = bool(is_thread_fn)
+                except Exception:
+                    pass
+
+                is_topic = getattr(chat_activity, "isTopic", False)
+                if is_thread_chat and not is_topic:
+                    self.plugin.log("fillMessageMenu: Skipped (thread chat and not topic)")
+                    return
+
+                current_user = getattr(chat_activity, "currentUser", None)
+                # Private chats already have native Pin/Unpin buttons
+                if current_user is not None:
+                    self.plugin.log("fillMessageMenu: Skipped (private chat)")
+                    return
+
+                message_object = param.args[0]
+                if not message_object:
+                    return
+
+                mid = message_object.getId()
+
+                options = param.args[3]
+                if not options:
+                    return
+
+                icons = param.args[1]
+                items = param.args[2]
+
+                # Collect indices of any existing Pin (13) or Unpin (14) items
+                existing_indices = []
+                for i in range(options.size()):
+                    opt = int(options.get(i))
+                    if opt in (13, 14):
+                        existing_indices.append(i)
+
+                if is_service_message(message_object):
+                    for idx in reversed(existing_indices):
+                        options.remove(idx)
+                        items.remove(idx)
+                        icons.remove(idx)
+                    self.plugin.log(f"FillMessageMenuHook: Removed Pin/Unpin option for service message mid={mid}")
+                    return
+
+                current_chat = getattr(chat_activity, "currentChat", None)
+                dialog_id = -current_chat.id if current_chat else 0
+
+                Integer = jclass("java.lang.Integer")
+                mid_obj = Integer(mid)
+
+                # 1. Check if message is in Telegram's pinned collections (pinnedMessageObjects / pinnedMessageIds)
+                pinned_message_objects = get_private_field(chat_activity, "pinnedMessageObjects")
+                pinned_message_ids = get_private_field(chat_activity, "pinnedMessageIds")
+
+                is_in_telegram_pins = False
+                if pinned_message_objects:
+                    try:
+                        if pinned_message_objects.containsKey(mid_obj):
+                            is_in_telegram_pins = True
+                    except Exception:
+                        pass
+
+                if not is_in_telegram_pins and pinned_message_ids:
+                    try:
+                        if pinned_message_ids.contains(mid_obj):
+                            is_in_telegram_pins = True
+                    except Exception:
+                        pass
+
+                # 2. Check if message is registered in self.plugin.local_pins
+                is_pinned_locally = (dialog_id, mid) in self.plugin.local_pins
+
+                # 3. Server pin is when Telegram has it in pinned collections and it's NOT a local pin
+                is_server_pinned = is_in_telegram_pins and not is_pinned_locally
+
+                ChatObject = jclass("org.telegram.messenger.ChatObject")
+                can_pin_globally = ChatObject.canPinMessages(current_chat)
+
+                self.plugin.log(f"Message mid={mid} in dialog={dialog_id} -> local={is_pinned_locally}, server_pinned={is_server_pinned}, can_pin={can_pin_globally}")
+
+                LocaleController = jclass("org.telegram.messenger.LocaleController")
+                R = jclass("org.telegram.messenger.R")
+
+                if is_pinned_locally:
+                    # Message is pinned locally by user -> show Unpin (14) at priority position
+                    if existing_indices:
+                        first_idx = existing_indices[0]
+                        options.set(first_idx, Integer(14))
+                        items.set(first_idx, LocaleController.getString(R.string.UnpinMessage))
+                        icons.set(first_idx, Integer(R.drawable.msg_unpin))
+                        for idx in reversed(existing_indices[1:]):
+                            options.remove(idx)
+                            items.remove(idx)
+                            icons.remove(idx)
+                    else:
+                        insert_idx = self.get_insert_index(options)
+                        options.add(insert_idx, Integer(14))
+                        items.add(insert_idx, LocaleController.getString(R.string.UnpinMessage))
+                        icons.add(insert_idx, Integer(R.drawable.msg_unpin))
+                    self.plugin.log(f"Configured Unpin option (14) for mid={mid}")
+                elif not can_pin_globally and is_server_pinned:
+                    # Message is pinned globally by admin on server, but user has NO pin rights -> remove all Pin (13) and Unpin (14)
+                    for idx in reversed(existing_indices):
+                        options.remove(idx)
+                        items.remove(idx)
+                        icons.remove(idx)
+                    self.plugin.log(f"Removed Pin/Unpin option for mid={mid} (pinned by admin on server, no rights)")
+                elif is_server_pinned:
+                    # Message is pinned globally on server by admin, user HAS pin rights -> native Unpin (14) is kept as is
+                    pass
+                else:
+                    # Message is not pinned -> show Pin (13) at priority position
+                    if existing_indices:
+                        first_idx = existing_indices[0]
+                        options.set(first_idx, Integer(13))
+                        items.set(first_idx, LocaleController.getString(R.string.PinMessage))
+                        icons.set(first_idx, Integer(R.drawable.msg_pin))
+                        for idx in reversed(existing_indices[1:]):
+                            options.remove(idx)
+                            items.remove(idx)
+                            icons.remove(idx)
+                    else:
+                        insert_idx = self.get_insert_index(options)
+                        options.add(insert_idx, Integer(13))
+                        items.add(insert_idx, LocaleController.getString(R.string.PinMessage))
+                        icons.add(insert_idx, Integer(R.drawable.msg_pin))
+                    self.plugin.log(f"Configured Pin option (13) for mid={mid}")
+            except Exception as e:
+                self.plugin.log(f"FillMessageMenuHook after error: {e}")
+
+
+    class ProcessSelectedOptionHook(MethodHook):
+        """Hook for intercepting ChatActivity.processSelectedOption calls."""
+        def __init__(self, plugin):
+            self.plugin = plugin
+
+        def before_hooked_method(self, param):
+            try:
+                if not param.args or len(param.args) == 0:
+                    return
+
+                option = int(param.args[0])
+                self.plugin.log(f"processSelectedOption called with option={option}")
+
+                if option not in (13, 14):  # 13: OPTION_PIN, 14: OPTION_UNPIN
+                    return
+
+                chat_activity = param.thisObject
+                if not chat_activity:
+                    return
+
+                # Skip comments section (isThreadChat and not isTopic)
+                is_thread_chat = False
+                try:
+                    if hasattr(chat_activity, "isThreadChat"):
+                        is_thread_fn = getattr(chat_activity, "isThreadChat")
+                        if callable(is_thread_fn):
+                            is_thread_chat = is_thread_fn()
+                        else:
+                            is_thread_chat = bool(is_thread_fn)
+                except Exception:
+                    pass
+
+                is_topic = getattr(chat_activity, "isTopic", False)
+                if is_thread_chat and not is_topic:
+                    self.plugin.log("processSelectedOption: Skipped (thread chat and not topic)")
+                    return
+
+                current_user = getattr(chat_activity, "currentUser", None)
+                if current_user is not None:
+                    # Private chat: let native Telegram handle pin/unpin
+                    self.plugin.log("Private chat: letting native Telegram handle pin/unpin")
+                    return
+
+                current_chat = getattr(chat_activity, "currentChat", None)
+                if not current_chat:
+                    self.plugin.log("currentChat is None")
+                    return
+
+                # Comprehensive context menu dismissal
+                self.plugin.dismiss_context_menu(chat_activity)
+
+                selected_object = getattr(self.plugin, "last_message_object", None)
+                if not selected_object:
+                    selected_object = getattr(chat_activity, "selectedObject", None)
+
+                selected_object_group = getattr(chat_activity, "selectedObjectGroup", None)
+
+                mid = 0
+                if selected_object_group:
+                    try:
+                        msgs = getattr(selected_object_group, "messages", None)
+                        if msgs and not msgs.isEmpty():
+                            mid = msgs.get(0).getId()
+                    except Exception:
+                        pass
+
+                if mid == 0 and selected_object:
+                    try:
+                        mid = selected_object.getId()
+                    except Exception:
+                        try:
+                            mid = int(getattr(selected_object, "id", 0))
+                        except Exception:
+                            pass
+
+                if is_service_message(selected_object):
+                    self.plugin.log(f"ProcessSelectedOptionHook: Ignored service message mid={mid}")
+                    param.setResult(None)
+                    return
+
+                if option == 14:
+                    # OPTION_UNPIN
+                    dialog_id = -current_chat.id if current_chat else 0
+                    is_pinned_locally = (dialog_id, mid) in self.plugin.local_pins
+
+                    ChatObject = jclass("org.telegram.messenger.ChatObject")
+                    can_pin_globally = ChatObject.canPinMessages(current_chat)
+
+                    if is_pinned_locally or not can_pin_globally:
+                        # Message is locally pinned or user has no admin rights -> perform local unpin
+                        if mid != 0:
+                            self.plugin.log(f"Performing local unpin for mid={mid} in chat {dialog_id}")
+                            run_on_ui_thread(lambda: self.plugin.unpin_message_locally(chat_activity, mid))
+                        param.setResult(None)
+                    return
+
+                # option == 13: OPTION_PIN
+                if mid == 0:
+                    self.plugin.log("Could not determine message ID in before_hooked_method")
+                    return
+
+                self.plugin.log(f"Displaying custom pin dialog for mid={mid}")
+
+                # Dispatch UI creation to main thread passing extracted mid
+                run_on_ui_thread(lambda: self.plugin.show_pin_dialog(chat_activity, mid))
+
+                # Suppress native processSelectedOption dialog
+                param.setResult(None)
+            except Exception as e:
+                self.log(f"ProcessSelectedOptionHook error: {e}\n{traceback.format_exc()}")
+
+
+    class LocalPinPlugin(BasePlugin):
+        def __init__(self):
+            super().__init__()
+            self.unhooks = []
+            self.last_message_object = None
+            self.local_pins = set()
+
+        def load_local_pins(self):
+            """Restore local pins set from plugin settings."""
+            try:
+                pins_list = self.get_setting("local_pins", [])
+                self.local_pins = set()
+                if pins_list and isinstance(pins_list, (list, tuple)):
+                    for item in pins_list:
+                        if isinstance(item, str) and ":" in item:
+                            parts = item.split(":", 1)
+                            try:
+                                self.local_pins.add((int(parts[0]), int(parts[1])))
+                            except ValueError:
+                                pass
+                self.log(f"Loaded {len(self.local_pins)} local pins from settings")
+            except Exception as e:
+                self.log(f"load_local_pins error: {e}")
+
+        def save_local_pins(self):
+            """Save local pins set to plugin settings."""
+            try:
+                pins_list = [f"{did}:{mid}" for did, mid in self.local_pins]
+                self.set_setting("local_pins", pins_list, True)
+                self.log(f"Saved {len(pins_list)} local pins to settings")
+            except Exception as e:
+                try:
+                    pins_list = [f"{did}:{mid}" for did, mid in self.local_pins]
+                    self.set_setting("local_pins", pins_list)
+                except Exception:
+                    pass
+                self.log(f"save_local_pins error: {e}")
+
+        def clear_local_pins_for_dialog(self, dialog_id):
+            """Remove all local pins for a specific dialog_id from self.local_pins and save settings."""
+            try:
+                to_remove = [item for item in self.local_pins if item[0] == dialog_id]
+                if to_remove:
+                    for item in to_remove:
+                        self.local_pins.discard(item)
+                    self.save_local_pins()
+                    self.log(f"Cleared {len(to_remove)} local pins for dialog_id={dialog_id}")
+            except Exception as e:
+                self.log(f"clear_local_pins_for_dialog error: {e}")
+
+        def remove_local_pin(self, dialog_id, mid):
+            """Remove a specific local pin (dialog_id, mid) from self.local_pins and save settings."""
+            try:
+                if (dialog_id, mid) in self.local_pins:
+                    self.local_pins.discard((dialog_id, mid))
+                    self.save_local_pins()
+                    self.log(f"Removed local pin for mid={mid} in dialog_id={dialog_id}")
+            except Exception as e:
+                self.log(f"remove_local_pin error: {e}")
+
+        def get_string(self, key):
+            try:
+                LocaleController = jclass("org.telegram.messenger.LocaleController")
+                lang = LocaleController.getInstance().getCurrentLocaleInfo().pluralLangCode
+                if lang and "_" in lang:
+                    lang = lang.split("_")[0]
+            except Exception:
+                lang = "en"
+            lang_dict = locales.get(lang, locales.get("en", {}))
+            return lang_dict.get(key, locales.get("en", {}).get(key, key))
+
+        def open_cache_control(self):
+            """Open native Telegram CacheControlActivity screen to allow user to manage/clear local database."""
+            try:
+                self.log("Opening Telegram CacheControlActivity screen")
+                CacheControlActivity = jclass("org.telegram.ui.CacheControlActivity")
+                fragment = get_last_fragment()
+                if fragment:
+                    fragment.presentFragment(CacheControlActivity())
+            except Exception as e:
+                self.log(f"open_cache_control error: {e}")
+
+        def clear_all_local_pins(self):
+            """Unpin all local pins from SQLite database and clear plugin settings."""
+            try:
+                if not self.local_pins:
+                    self.log("clear_all_local_pins: No local pins to clear")
+                    return
+
+                UserConfig = jclass("org.telegram.messenger.UserConfig")
+                MessagesStorage = jclass("org.telegram.messenger.MessagesStorage")
+                NotificationCenter = jclass("org.telegram.messenger.NotificationCenter")
+                Integer = jclass("java.lang.Integer")
+                Long = jclass("java.lang.Long")
+                ArrayList = jclass("java.util.ArrayList")
+
+                storage = MessagesStorage.getInstance(UserConfig.selectedAccount)
+                notif_center = NotificationCenter.getInstance(UserConfig.selectedAccount)
+
+                dialog_map = {}
+                for did, mid in self.local_pins:
+                    if did not in dialog_map:
+                        dialog_map[did] = ArrayList()
+                    dialog_map[did].add(Integer(mid))
+
+                self.log(f"Starting clear_all_local_pins for {len(self.local_pins)} pins across {len(dialog_map)} dialogs")
+
+                for did, ids in dialog_map.items():
+                    try:
+                        storage.updatePinnedMessages(did, ids, False, -1, 0, False, None)
+                        notif_center.postNotificationName(
+                            NotificationCenter.updateInterfaces,
+                            Integer(0)
+                        )
+                        notif_center.postNotificationName(
+                            NotificationCenter.didLoadPinnedMessages,
+                            Long(did),
+                            ids,
+                            False,
+                            None,
+                            None,
+                            Integer(0),
+                            Integer(0),
+                            True
+                        )
+                        self.log(f"Cleared {ids.size()} local pins in dialog={did}")
+                    except Exception as err:
+                        self.log(f"clear_all_local_pins error for dialog {did}: {err}")
+
+                self.local_pins.clear()
+                self.save_local_pins()
+                self.log("Successfully cleared all local pins")
+
+                fragment = get_last_fragment()
+                if fragment:
+                    parent_activity = fragment.getParentActivity()
+                    if parent_activity:
+                        try:
+                            try:
+                                resource_provider = fragment.getResourceProvider()
+                            except Exception:
+                                resource_provider = None
+
+                            Bulletin = jclass("org.telegram.ui.Components.Bulletin")
+                            R = jclass("org.telegram.messenger.R")
+
+                            layout = Bulletin.LottieLayout(parent_activity, resource_provider)
+                            layout.setAnimation(R.raw.ic_unpin, 28, 28, "Unpin", "Line")
+                            layout.textView.setText(self.get_string("all_pins_cleared_bulletin"))
+                            bulletin = Bulletin.make(fragment, layout, 1500)
+                            bulletin.show()
+                            self.log("Custom unpin bulletin shown successfully")
+                        except Exception as b_err:
+                            self.log(f"Custom bulletin error: {b_err}")
+            except Exception as e:
+                self.log(f"clear_all_local_pins error: {e}\n{traceback.format_exc()}")
+
+        def show_clear_all_confirmation(self):
+            """Show confirmation dialog before unpinning all local pins."""
+            try:
+                fragment = get_last_fragment()
+                activity = fragment.getParentActivity() if fragment else None
+                if not activity:
+                    return
+
+                self.log("Displaying clear_all_pins confirmation dialog")
+
+                try:
+                    resource_provider = fragment.getResourceProvider()
+                except Exception:
+                    resource_provider = None
+
+                AlertDialog = jclass("org.telegram.ui.ActionBar.AlertDialog")
+                builder = AlertDialog.Builder(activity, resource_provider)
+                builder.setTitle(self.get_string("confirm_clear_all_title"))
+                builder.setMessage(self.get_string("confirm_clear_all_message"))
+
+                def on_confirm(dialog, which):
+                    self.log("User confirmed clearing all local pins")
+                    run_on_ui_thread(lambda: self.clear_all_local_pins())
+
+                builder.setPositiveButton(self.get_string("clear_button"), DialogClickListener(on_confirm))
+                builder.setNegativeButton(self.get_string("cancel_button"), None)
+
+                dialog = builder.create()
+                if fragment:
+                    fragment.showDialog(dialog)
+            except Exception as e:
+                self.log(f"show_clear_all_confirmation error: {e}")
+
+        def create_settings(self):
+            self.load_local_pins()
+            count = len(self.local_pins)
+            title_template = self.get_string("active_pins_title")
+            title_str = title_template.format(count) if "{}" in title_template else f"{title_template}: {count}"
+
+            active_pins_item = Text(
+                text=title_str,
+                icon="msg_pin",
+            )
+            setattr(active_pins_item, "value", str(count))
+
+            clear_pins_item = Text(
+                text=self.get_string("clear_all_pins_title"),
+                icon="msg_delete",
+                red=True,
+                on_click=lambda *args: self.show_clear_all_confirmation()
+            )
+
+            return [
+                Header(text=self.get_string("settings_header")),
+                active_pins_item,
+                clear_pins_item,
+                Divider(),
+                Header(text=self.get_string("storage_header")),
+                Text(
+                    text=self.get_string("storage_settings_title"),
+                    subtext=self.get_string("storage_settings_subtext"),
+                    icon="msg_settings",
+                    on_click=lambda *args: self.open_cache_control()
+                ),
+                Divider(text=self.get_string("clear_database_info"))
+            ]
+
+        def dismiss_context_menu(self, chat_activity):
+            """Properly dismiss all context menus, popups and action bar modes before showing dialogs."""
+            try:
+                if hasattr(chat_activity, "closeMenu"):
+                    try:
+                        chat_activity.closeMenu(False)
+                    except Exception:
+                        try:
+                            chat_activity.closeMenu()
+                        except Exception:
+                            pass
+            except Exception:
+                pass
+
+            try:
+                if hasattr(chat_activity, "actionBarPopupWindow"):
+                    popup = getattr(chat_activity, "actionBarPopupWindow", None)
+                    if popup:
+                        popup.dismiss()
+            except Exception:
+                pass
+
+            try:
+                if hasattr(chat_activity, "dismissCurrentDialog"):
+                    chat_activity.dismissCurrentDialog()
+                elif getattr(chat_activity, "visibleDialog", None):
+                    chat_activity.visibleDialog.dismiss()
+            except Exception:
+                pass
+
+            try:
+                if hasattr(chat_activity, "popupMenu"):
+                    popup_menu = getattr(chat_activity, "popupMenu", None)
+                    if popup_menu:
+                        popup_menu.dismiss()
+            except Exception:
+                pass
+
+            try:
+                if hasattr(chat_activity, "itemOptions"):
+                    item_options = getattr(chat_activity, "itemOptions", None)
+                    if item_options and hasattr(item_options, "dismiss"):
+                        item_options.dismiss()
+            except Exception:
+                pass
+
+            try:
+                if hasattr(chat_activity, "hideActionMode"):
+                    chat_activity.hideActionMode()
+                elif hasattr(chat_activity, "finishActionMode"):
+                    chat_activity.finishActionMode()
+            except Exception:
+                pass
+
+            try:
+                ab = chat_activity.getActionBar()
+                if ab and hasattr(ab, "closeSubMenu"):
+                    ab.closeSubMenu()
+            except Exception:
+                pass
+
+        def on_plugin_load(self):
+            """Hook processSelectedOption, fillMessageMenu in ChatActivity, unpinAllMessages in MessagesController, and updatePinnedMessages in MessagesStorage."""
+            try:
+                self.load_local_pins()
+
+                # 1. Hook ChatActivity
+                chat_activity_cls = find_class("org.telegram.ui.ChatActivity")
+                target_cls = getattr(chat_activity_cls, "getClass", lambda: None)() or chat_activity_cls
+
+                if target_cls:
+                    for method in target_cls.getDeclaredMethods():
+                        method_name = method.getName()
+                        param_types = method.getParameterTypes()
+                        if method_name == "processSelectedOption":
+                            if len(param_types) == 1 and param_types[0].getName() == "int":
+                                method.setAccessible(True)
+                                unhook = self.hook_method(method, ProcessSelectedOptionHook(self))
+                                if unhook:
+                                    self.unhooks.append(unhook)
+                                    self.log("Successfully hooked ChatActivity.processSelectedOption")
+                        elif method_name == "fillMessageMenu":
+                            if len(param_types) == 4:
+                                method.setAccessible(True)
+                                unhook = self.hook_method(method, FillMessageMenuHook(self))
+                                if unhook:
+                                    self.unhooks.append(unhook)
+                                    self.log("Successfully hooked ChatActivity.fillMessageMenu")
+
+                # 2. Hook MessagesController.unpinAllMessages
+                try:
+                    mc_cls = find_class("org.telegram.messenger.MessagesController")
+                    target_mc = getattr(mc_cls, "getClass", lambda: None)() or mc_cls
+                    if target_mc:
+                        for method in target_mc.getDeclaredMethods():
+                            if method.getName() == "unpinAllMessages":
+                                param_types = method.getParameterTypes()
+                                if len(param_types) == 2:
+                                    method.setAccessible(True)
+                                    unhook = self.hook_method(method, UnpinAllMessagesHook(self))
+                                    if unhook:
+                                        self.unhooks.append(unhook)
+                                        self.log("Successfully hooked MessagesController.unpinAllMessages")
+                except Exception as mc_err:
+                    self.log(f"Failed to hook MessagesController.unpinAllMessages: {mc_err}")
+
+                # 3. Hook MessagesStorage.updatePinnedMessages
+                try:
+                    ms_cls = find_class("org.telegram.messenger.MessagesStorage")
+                    target_ms = getattr(ms_cls, "getClass", lambda: None)() or ms_cls
+                    if target_ms:
+                        for method in target_ms.getDeclaredMethods():
+                            if method.getName() == "updatePinnedMessages":
+                                param_types = method.getParameterTypes()
+                                if len(param_types) >= 3 and param_types[0].getName() == "long":
+                                    method.setAccessible(True)
+                                    unhook = self.hook_method(method, UpdatePinnedMessagesHook(self))
+                                    if unhook:
+                                        self.unhooks.append(unhook)
+                                        self.log("Successfully hooked MessagesStorage.updatePinnedMessages")
+                except Exception as ms_err:
+                    self.log(f"Failed to hook MessagesStorage.updatePinnedMessages: {ms_err}")
+
+            except Exception as e:
+                self.log(f"Failed to hook methods: {e}\n{traceback.format_exc()}")
+
+        def on_plugin_unload(self):
+            try:
+                for unhook in self.unhooks:
+                    if unhook:
+                        try:
+                            self.unhook_method(unhook)
+                        except Exception:
+                            pass
+                self.unhooks.clear()
+                self.last_message_object = None
+                self.local_pins.clear()
+                self.log("LocalPin plugin unloaded")
+            except Exception as e:
+                self.log(f"Unload error: {e}")
+
+        def unpin_message_locally(self, chat_activity, mid):
+            """Unpin message locally without sending RPC request to Telegram server."""
+            try:
+                current_chat = getattr(chat_activity, "currentChat", None)
+                dialog_id = -current_chat.id if current_chat else 0
+                self.log(f"unpin_message_locally initiated for mid={mid} in dialog={dialog_id}")
+                if dialog_id != 0:
+                    self.remove_local_pin(dialog_id, mid)
+
+                    Integer = jclass("java.lang.Integer")
+                    Long = jclass("java.lang.Long")
+                    ArrayList = jclass("java.util.ArrayList")
+
+                    ids = ArrayList()
+                    mid_obj = Integer(mid)
+                    ids.add(mid_obj)
+
+                    # 1. Update SQLite DB
+                    try:
+                        chat_activity.getMessagesStorage().updatePinnedMessages(dialog_id, ids, False, -1, 0, False, None)
+                        self.log(f"Successfully unpinned local pin for mid={mid} in dialog={dialog_id}")
+                    except Exception as db_err:
+                        self.log(f"updatePinnedMessages unpin error: {db_err}")
+
+                    # 2. Post NotificationCenter events for unpin
+                    try:
+                        NotificationCenter = jclass("org.telegram.messenger.NotificationCenter")
+                        chat_activity.getNotificationCenter().postNotificationName(
+                            NotificationCenter.didLoadPinnedMessages,
+                            Long(dialog_id),
+                            ids,
+                            False,
+                            None,
+                            None,
+                            Integer(0),
+                            Integer(0),
+                            True
+                        )
+                        chat_activity.getNotificationCenter().postNotificationName(
+                            NotificationCenter.updateInterfaces,
+                            Integer(0)
+                        )
+                    except Exception as notif_err:
+                        self.log(f"NotificationCenter unpin error: {notif_err}")
+
+                    # 3. Update ChatActivity in-memory collections
+                    try:
+                        pinned_message_ids = get_private_field(chat_activity, "pinnedMessageIds")
+                        pinned_message_objects = get_private_field(chat_activity, "pinnedMessageObjects")
+
+                        if pinned_message_ids is not None:
+                            pinned_message_ids.remove(mid_obj)
+
+                        if pinned_message_objects is not None:
+                            pinned_message_objects.remove(mid_obj)
+                    except Exception as mem_err:
+                        self.log(f"Memory update unpin error: {mem_err}")
+
+                    # 4. Refresh ChatActivity UI pinned bar & cell
+                    try:
+                        pinned_message_ids = get_private_field(chat_activity, "pinnedMessageIds")
+                        if pinned_message_ids is not None and not pinned_message_ids.isEmpty():
+                            if hasattr(chat_activity, "updateMessagesVisiblePart"):
+                                chat_activity.updateMessagesVisiblePart(False)
+                        else:
+                            if hasattr(chat_activity, "hidePinnedMessageView"):
+                                chat_activity.hidePinnedMessageView(True)
+                        if hasattr(chat_activity, "updatePinnedListButton"):
+                            chat_activity.updatePinnedListButton(True)
+
+                        selected_object = getattr(self, "last_message_object", None)
+                        if not selected_object:
+                            selected_object = getattr(chat_activity, "selectedObject", None)
+
+                        chat_adapter = get_private_field(chat_activity, "chatAdapter")
+                        if chat_adapter is not None and selected_object is not None:
+                            chat_adapter.updateRowWithMessageObject(selected_object, False, False)
+                        self.log(f"Refreshed ChatActivity UI for unpin mid={mid}")
+                    except Exception as ui_err:
+                        self.log(f"UI unpin refresh error: {ui_err}")
+
+                parent_activity = chat_activity.getParentActivity()
+                try:
+                    resource_provider = chat_activity.getResourceProvider()
+                except Exception:
+                    resource_provider = None
+
+                BulletinFactory = jclass("org.telegram.ui.Components.BulletinFactory")
+                bulletin = BulletinFactory.createUnpinMessageBulletin(chat_activity, None, None, resource_provider)
+                bulletin.show()
+                self.log(f"unpin_message_locally finished for mid={mid}")
+            except Exception as e:
+                self.log(f"unpin_message_locally error: {e}\n{traceback.format_exc()}")
+
+        def show_pin_dialog(self, chat_activity, mid):
+            """Build and show pin dialog formatted according to chat type and permissions."""
+            try:
+                parent_activity = chat_activity.getParentActivity()
+                if not parent_activity:
+                    self.log("show_pin_dialog: parentActivity is None")
+                    return
+
+                selected_object = getattr(self, "last_message_object", None)
+                if not selected_object:
+                    selected_object = getattr(chat_activity, "selectedObject", None)
+
+                if is_service_message(selected_object):
+                    self.log(f"show_pin_dialog: Cannot pin service message mid={mid}")
+                    return
+
+                current_user = getattr(chat_activity, "currentUser", None)
+                current_chat = getattr(chat_activity, "currentChat", None)
+                pinned_message_ids = get_private_field(chat_activity, "pinnedMessageIds")
+                is_topic = getattr(chat_activity, "isTopic", False)
+
+                try:
+                    resource_provider = chat_activity.getResourceProvider()
+                except Exception:
+                    resource_provider = None
+
+                LocaleController = jclass("org.telegram.messenger.LocaleController")
+                R = jclass("org.telegram.messenger.R")
+                Theme = jclass("org.telegram.ui.ActionBar.Theme")
+                LayoutHelper = jclass("org.telegram.ui.Components.LayoutHelper")
+                RadioColorCell = jclass("org.telegram.ui.Cells.RadioColorCell")
+                CheckBoxCell = jclass("org.telegram.ui.Cells.CheckBoxCell")
+                AndroidUtilities = jclass("org.telegram.messenger.AndroidUtilities")
+                ChatObject = jclass("org.telegram.messenger.ChatObject")
+                LinearLayout = jclass("android.widget.LinearLayout")
+
+                builder = AlertDialog.Builder(parent_activity, resource_provider)
+                builder.setTitle(LocaleController.getString(R.string.PinMessageAlertTitle))
+
+                try:
+                    setattr(chat_activity, "preserveDim", True)
+                except Exception:
+                    pass
+
+                builder.setDimAlpha(0.5)
+
+                def on_pre_dismiss(di):
+                    try:
+                        dim_fn = getattr(chat_activity, "dimBehindView", None)
+                        if dim_fn:
+                            dim_fn(False)
+                    except Exception:
+                        pass
+
+                builder.setOnPreDismissListener(DismissListener(on_pre_dismiss))
+
+                checks = [False, False]
+
+                can_pin_globally = ChatObject.canPinMessages(current_chat)
+                is_channel_not_megagroup = ChatObject.isChannel(current_chat) and not current_chat.megagroup
+
+                is_old_pin = False
+                if pinned_message_ids:
+                    try:
+                        if not pinned_message_ids.isEmpty() and mid < pinned_message_ids.get(0):
+                            is_old_pin = True
+                    except Exception:
+                        pass
+
+                self.log(f"show_pin_dialog: mid={mid}, can_pin={can_pin_globally}, is_channel={is_channel_not_megagroup}, is_old_pin={is_old_pin}")
+
+                if (ChatObject.isChannel(current_chat) and current_chat.megagroup) or (current_chat is not None and not ChatObject.isChannel(current_chat)):
+                    if is_old_pin:
+                        builder.setMessage(LocaleController.getString(R.string.PinOldMessageAlert))
+                        checks = [False, True]
+                    else:
+                        if is_topic:
+                            builder.setMessage(LocaleController.getString(R.string.PinMessageInTopicAlert))
+                        else:
+                            builder.setMessage(LocaleController.getString(R.string.PinMessageAlert))
+                        checks = [True, True]
+                else:
+                    current_pinned_id = getattr(chat_activity, "currentPinnedMessageId", 0)
+                    if current_pinned_id != 0 and mid < current_pinned_id:
+                        builder.setMessage(LocaleController.getString(R.string.PinOldMessageAlert))
+                    else:
+                        builder.setMessage(LocaleController.getString(R.string.PinMessageAlertChannel))
+                    checks = [False, True]
+
+                container = LinearLayout(parent_activity)
+                container.setOrientation(LinearLayout.VERTICAL)
+
+                is_rtl = LocaleController.isRTL
+                left_pad = 16 if is_rtl else 8
+                right_pad = 8 if is_rtl else 16
+
+                cell_local_checkbox = None
+                cell_notify_radio = None
+                cell_local_radio = None
+
+                notify_selected = [checks[0] if can_pin_globally else False]
+                local_selected = [False]
+
+                if not can_pin_globally:
+                    # Case 2: Group/Channel WITHOUT Admin Pin Rights
+                    # No checkboxes, no radiobuttons. Positive button text set to "Pin locally".
+                    builder.setView(None)
+                    positive_btn_text = self.get_string("pin_locally")
+                elif is_channel_not_megagroup:
+                    # Case 3: Channel WITH Admin Pin Rights
+                    # CheckBoxCell only
+                    cell_local_checkbox = CheckBoxCell(parent_activity, 1, resource_provider)
+                    cell_local_checkbox.setBackgroundDrawable(Theme.getSelectorDrawable(False))
+                    cell_local_checkbox.setText(self.get_string("pin_locally"), "", False, False)
+                    cell_local_checkbox.setPadding(AndroidUtilities.dp(left_pad), 0, AndroidUtilities.dp(right_pad), 0)
+
+                    def on_checkbox_click(v):
+                        try:
+                            cell = v
+                            cell.setChecked(not cell.isChecked(), True)
+                        except Exception as err:
+                            self.log(f"on_checkbox_click error: {err}")
+
+                    cell_local_checkbox.setOnClickListener(ViewClickListener(on_checkbox_click))
+                    container.addView(cell_local_checkbox, LayoutHelper.createLinear(-1, 48))
+
+                    builder.setCustomViewOffset(9)
+                    builder.setView(container)
+                    positive_btn_text = LocaleController.getString(R.string.PinMessage)
+                else:
+                    # Case 4: Group WITH Admin Pin Rights
+                    # RadioColorCells for mutually exclusive "Notify all members" vs "Pin locally"
+                    has_notify_cell = not is_old_pin
+
+                    if has_notify_cell:
+                        cell_notify_radio = RadioColorCell(parent_activity, resource_provider)
+                        UserObject = jclass("org.telegram.messenger.UserObject")
+                        if current_user is not None and not UserObject.isUserSelf(current_user):
+                            notify_text = LocaleController.formatString("PinAlsoFor", R.string.PinAlsoFor, UserObject.getFirstName(current_user))
+                        else:
+                            notify_text = LocaleController.getString(R.string.PinNotify)
+                        cell_notify_radio.setTextAndValue(notify_text, notify_selected[0])
+                        cell_notify_radio.setPadding(AndroidUtilities.dp(left_pad), 0, AndroidUtilities.dp(right_pad), 0)
+
+                        def on_notify_click(v):
+                            try:
+                                if notify_selected[0]:
+                                    notify_selected[0] = False
+                                else:
+                                    notify_selected[0] = True
+                                    local_selected[0] = False
+
+                                cell_notify_radio.setChecked(notify_selected[0], True)
+                                if cell_local_radio:
+                                    cell_local_radio.setChecked(local_selected[0], True)
+                                self.log(f"Radio notify clicked -> notify={notify_selected[0]}, local={local_selected[0]}")
+                            except Exception as err:
+                                self.log(f"on_notify_click error: {err}")
+
+                        cell_notify_radio.setOnClickListener(ViewClickListener(on_notify_click))
+                        container.addView(cell_notify_radio, LayoutHelper.createLinear(-1, 50))
+
+                    cell_local_radio = RadioColorCell(parent_activity, resource_provider)
+                    cell_local_radio.setTextAndValue(self.get_string("pin_locally"), local_selected[0])
+                    cell_local_radio.setPadding(AndroidUtilities.dp(left_pad), 0, AndroidUtilities.dp(right_pad), 0)
+
+                    def on_local_click(v):
+                        try:
+                            if local_selected[0]:
+                                local_selected[0] = False
+                            else:
+                                local_selected[0] = True
+                                notify_selected[0] = False
+
+                            cell_local_radio.setChecked(local_selected[0], True)
+                            if cell_notify_radio:
+                                cell_notify_radio.setChecked(notify_selected[0], True)
+                            self.log(f"Radio local clicked -> local={local_selected[0]}, notify={notify_selected[0]}")
+                        except Exception as err:
+                            self.log(f"on_local_click error: {err}")
+
+                    cell_local_radio.setOnClickListener(ViewClickListener(on_local_click))
+                    container.addView(cell_local_radio, LayoutHelper.createLinear(-1, 50))
+
+                    builder.setCustomViewOffset(9)
+                    builder.setView(container)
+                    positive_btn_text = LocaleController.getString(R.string.PinMessage)
+
+                def on_positive_click(dialog_interface, i):
+                    try:
+                        if not can_pin_globally:
+                            is_one_side = True
+                            notify = False
+                        elif is_channel_not_megagroup:
+                            is_one_side = cell_local_checkbox.isChecked() if cell_local_checkbox else False
+                            notify = False
+                        else:
+                            is_one_side = local_selected[0]
+                            notify = notify_selected[0]
+                        self.log(f"Pin confirming: is_one_side={is_one_side}, notify={notify}")
+
+                        if is_one_side:
+                            # Local pin: update local SQLite database directly without sending RPC request to Telegram server
+                            dialog_id = -current_chat.id if current_chat else (current_user.id if current_user else 0)
+                            if dialog_id != 0:
+                                self.local_pins.add((dialog_id, mid))
+                                self.save_local_pins()
+
+                                Integer = jclass("java.lang.Integer")
+                                Long = jclass("java.lang.Long")
+                                ArrayList = jclass("java.util.ArrayList")
+
+                                ids = ArrayList()
+                                mid_obj = Integer(mid)
+                                ids.add(mid_obj)
+
+                                selected_object = getattr(self, "last_message_object", None)
+                                if not selected_object:
+                                    selected_object = getattr(chat_activity, "selectedObject", None)
+
+                                # 1. Save to SQLite database
+                                try:
+                                    chat_activity.getMessagesStorage().updatePinnedMessages(dialog_id, ids, True, -1, 0, False, None)
+                                    self.log(f"Successfully saved local pin for mid={mid} in dialog={dialog_id}")
+                                except Exception as db_err:
+                                    self.log(f"updatePinnedMessages error: {db_err}")
+
+                                # 2. Clear mid_obj from pinned_message_objects temporarily so didLoadPinnedMessages processes the pin fresh
+                                try:
+                                    pinned_message_objects = get_private_field(chat_activity, "pinnedMessageObjects")
+                                    if pinned_message_objects is not None and pinned_message_objects.containsKey(mid_obj):
+                                        pinned_message_objects.remove(mid_obj)
+                                except Exception:
+                                    pass
+
+                                # 3. Post NotificationCenter events with non-empty objects list
+                                try:
+                                    NotificationCenter = jclass("org.telegram.messenger.NotificationCenter")
+                                    objects = ArrayList()
+                                    if selected_object:
+                                        objects.add(selected_object)
+
+                                    chat_activity.getNotificationCenter().postNotificationName(
+                                        NotificationCenter.didLoadPinnedMessages,
+                                        Long(dialog_id),
+                                        ids,
+                                        True,
+                                        objects,
+                                        None,
+                                        Integer(0),
+                                        Integer(0),
+                                        True
+                                    )
+                                    chat_activity.getNotificationCenter().postNotificationName(
+                                        NotificationCenter.updateInterfaces,
+                                        Integer(0)
+                                    )
+                                except Exception as notif_err:
+                                    self.log(f"NotificationCenter error: {notif_err}\n{traceback.format_exc()}")
+
+                                # 4. Ensure in-memory fields and UI are updated
+                                try:
+                                    pinned_message_ids = get_private_field(chat_activity, "pinnedMessageIds")
+                                    pinned_message_objects = get_private_field(chat_activity, "pinnedMessageObjects")
+
+                                    if pinned_message_ids is not None and not pinned_message_ids.contains(mid_obj):
+                                        pinned_message_ids.add(mid_obj)
+
+                                    if pinned_message_objects is not None and selected_object and not pinned_message_objects.containsKey(mid_obj):
+                                        pinned_message_objects.put(mid_obj, selected_object)
+
+                                    Collections = jclass("java.util.Collections")
+                                    if pinned_message_ids is not None:
+                                        Collections.sort(pinned_message_ids, Collections.reverseOrder())
+                                except Exception as mem_err:
+                                    self.log(f"Memory update pin error: {mem_err}")
+
+                                # 5. Explicitly refresh UI (pinned bar + cell pin icon)
+                                try:
+                                    if hasattr(chat_activity, "updateMessagesVisiblePart"):
+                                        chat_activity.updateMessagesVisiblePart(False)
+                                    if hasattr(chat_activity, "updatePinnedListButton"):
+                                        chat_activity.updatePinnedListButton(True)
+
+                                    chat_adapter = get_private_field(chat_activity, "chatAdapter")
+                                    if chat_adapter is not None and selected_object is not None:
+                                        chat_adapter.updateRowWithMessageObject(selected_object, False, False)
+                                    self.log(f"Refreshed ChatActivity UI for local pin mid={mid}")
+                                except Exception as ui_err:
+                                    self.log(f"UI refresh error: {ui_err}")
+
+                            Bulletin = jclass("org.telegram.ui.Components.Bulletin")
+                            layout = Bulletin.LottieLayout(parent_activity, resource_provider)
+                            layout.setAnimation(R.raw.ic_pin, 28, 28, "Pin", "Line")
+                            layout.textView.setText(self.get_string("pin_locally_bulletin"))
+                            bulletin = Bulletin.make(chat_activity, layout, 1500)
+                            bulletin.show()
+                            self.log(f"Displayed local pin bulletin for mid={mid}")
+                        else:
+                            # Global pin: send request to Telegram server
+                            try:
+                                messages_controller = chat_activity.getMessagesController()
+                                UserObject = jclass("org.telegram.messenger.UserObject")
+                                is_pm = current_user is not None and not UserObject.isUserSelf(current_user)
+                                if is_pm:
+                                    one_side_param = not notify
+                                    notify_param = False
+                                else:
+                                    one_side_param = False
+                                    notify_param = notify
+
+                                self.log(f"Executing global pinMessage: mid={mid}, is_pm={is_pm}, oneSide={one_side_param}, notify={notify_param}")
+                                messages_controller.pinMessage(current_chat, current_user, int(mid), False, bool(one_side_param), bool(notify_param))
+                                self.log("Global pinMessage executed successfully")
+                            except Exception as p_err:
+                                self.log(f"Global pinMessage error: {p_err}\n{traceback.format_exc()}")
+
+                            BulletinFactory = jclass("org.telegram.ui.Components.BulletinFactory")
+                            bulletin = BulletinFactory.createPinMessageBulletin(chat_activity, resource_provider)
+                            bulletin.show()
+                            self.log(f"Displayed global pin bulletin for mid={mid}")
+
+                        try:
+                            view = bulletin.getLayout()
+                            HapticFeedbackConstants = jclass("android.view.HapticFeedbackConstants")
+                            run_on_ui_thread(lambda: view.performHapticFeedback(
+                                HapticFeedbackConstants.KEYBOARD_TAP,
+                                HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
+                            ), delay=550)
+                        except Exception:
+                            pass
+                    except Exception as err:
+                        self.log(f"on_positive_click error: {err}\n{traceback.format_exc()}")
+
+                builder.setPositiveButton(positive_btn_text, DialogClickListener(on_positive_click))
+                builder.setNegativeButton(LocaleController.getString(R.string.Cancel), None)
+
+                dialog = builder.create()
+                chat_activity.showDialog(dialog)
+                self.log("show_pin_dialog: Dialog created and shown successfully")
+            except Exception as e:
+                self.log(f"show_pin_dialog error: {e}\n{traceback.format_exc()}")
+    return LocalPinPlugin
+_XY52_XY52_LOCAL_PIN=(_xy52_load_xy52_local_pin,"xy52_local_pin","本地置顶消息","无权限也能本地置顶；默认关")
+def _xy52_load_xy52_metadata():
+    import datetime
+    import math
+    import os
+    import hashlib
+    import binascii
+    import stat
+    from typing import Dict, List, Tuple
+
+    from android_utils import run_on_ui_thread, log
+    from base_plugin import BasePlugin, MenuItemData, MenuItemType
+    from client_utils import get_last_fragment, get_account_instance, run_on_queue, PLUGINS_QUEUE
+    from ui.alert import AlertDialogBuilder
+    from ui.bulletin import BulletinHelper
+    from ui.settings import Header, Switch
+
+    from org.telegram.messenger import AndroidUtilities, LocaleController, R, MessageObject, FileLoader
+    from org.telegram.tgnet import TLRPC
+    from android.media import MediaMetadataRetriever, ExifInterface
+
+    __id__ = "metadataviewer"
+    __name__ = "Metadata Viewer"
+    __version__ = "1.0"
+    __icon__ = "Auuuuuuuuugh/2"
+    __author__ = "@yzewe"
+    __description__ = "Metadata Inspector. Use button in message. Can extract EXIF."
+    __min_version__ = "11.12.0"
+
+    class MetadataUltimate(BasePlugin):
+        def __init__(self):
+            super().__init__()
+            self.lang = "ru" if LocaleController.getInstance().getCurrentLocaleInfo().shortName == "ru" else "en"
+            self.strings = {
+                "ru": {
+                    "btn": "Метаданные",
+                    "loading": "Сбор данных...",
+                    "no_data": "Данные отсутствуют",
+                    "back": "Назад",
+                    "copy_all": "Копировать всё",
+                    "close": "Закрыть",
+                    "sec_tg_basic": "Telegram: Основное",
+                    "sec_tg_attr": "Telegram: Атрибуты",
+                    "sec_file": "Файловая система",
+                    "sec_hash": "Контрольные суммы",
+                    "sec_exif_ifd0": "1. Изображение (IFD0)",
+                    "sec_exif_sub": "2. Камера (SubIFD)",
+                    "sec_exif_gps": "3. Геолокация (GPS)",
+                    "sec_exif_int": "4. Совместимость",
+                    "sec_exif_maker": "5. Заметки (MakerNotes)",
+                    "sec_av_gen": "AV: Общее",
+                    "sec_av_vid": "AV: Видео поток",
+                    "sec_av_aud": "AV: Аудио поток",
+                    "sec_av_meta": "AV: Теги",
+                    "h_ui": "Интерфейс",
+                    "h_calc": "Вычисления",
+                    "h_tg": "Telegram Данные",
+                    "h_fs": "Файл и Хеши",
+                    "h_exif": "EXIF Группы",
+                    "h_av": "Медиа Данные",
+                    "s_empty": "Показывать пустые поля",
+                    "s_hash_md5": "Считать MD5",
+                    "s_hash_sha1": "Считать SHA-1",
+                    "s_hash_sha256": "Считать SHA-256",
+                    "s_magic": "Magic Bytes (Hex)",
+                    "s_tg_basic": "Показывать ID и Даты",
+                    "s_tg_attr": "Атрибуты документа",
+                    "s_fs_stat": "Статистика файла",
+                    "s_ifd0": "IFD0 (Разрешение, модель)",
+                    "s_subifd": "SubIFD (Выдержка, ISO)",
+                    "s_gps": "GPS Координаты",
+                    "s_maker": "MakerNotes (Binary)",
+                    "s_av_base": "Базовое инфо (MIME, Длит)",
+                    "s_av_vid": "Детали видео (FPS, Rotate)",
+                    "s_av_aud": "Детали аудио (Hz, Channels)",
+                    "s_av_tag": "ID3 Теги (Title, Artist)",
+                    "lbl_dim": "Размеры",
+                    "lbl_dur": "Длительность",
+                    "err_dl": "Файл не загружен"
+                },
+                "en": {
+                    "btn": "Metadata",
+                    "loading": "Collecting data...",
+                    "no_data": "No data available",
+                    "back": "Back",
+                    "copy_all": "Copy All",
+                    "close": "Close",
+                    "sec_tg_basic": "Telegram: Basic",
+                    "sec_tg_attr": "Telegram: Attributes",
+                    "sec_file": "File System",
+                    "sec_hash": "Checksums",
+                    "sec_exif_ifd0": "1. Image (IFD0)",
+                    "sec_exif_sub": "2. Camera (SubIFD)",
+                    "sec_exif_gps": "3. Location (GPS)",
+                    "sec_exif_int": "4. Interop",
+                    "sec_exif_maker": "5. MakerNotes",
+                    "sec_av_gen": "AV: General",
+                    "sec_av_vid": "AV: Video Stream",
+                    "sec_av_aud": "AV: Audio Stream",
+                    "sec_av_meta": "AV: Tags",
+                    "h_ui": "Interface",
+                    "h_calc": "Calculations",
+                    "h_tg": "Telegram Data",
+                    "h_fs": "File & Hashes",
+                    "h_exif": "EXIF Groups",
+                    "h_av": "Media Data",
+                    "s_empty": "Show empty fields",
+                    "s_hash_md5": "Calc MD5",
+                    "s_hash_sha1": "Calc SHA-1",
+                    "s_hash_sha256": "Calc SHA-256",
+                    "s_magic": "Magic Bytes (Hex)",
+                    "s_tg_basic": "Show IDs & Dates",
+                    "s_tg_attr": "Document Attributes",
+                    "s_fs_stat": "File Statistics",
+                    "s_ifd0": "IFD0 (Res, Model)",
+                    "s_subifd": "SubIFD (Exp, ISO)",
+                    "s_gps": "GPS Coordinates",
+                    "s_maker": "MakerNotes (Binary)",
+                    "s_av_base": "Basic Info (MIME, Dur)",
+                    "s_av_vid": "Video Details (FPS, Rotate)",
+                    "s_av_aud": "Audio Details (Hz, Channels)",
+                    "s_av_tag": "ID3 Tags (Title, Artist)",
+                    "lbl_dim": "Dimensions",
+                    "lbl_dur": "Duration",
+                    "err_dl": "File not downloaded"
+                }
+            }
+
+            self.exif_map = {
+                "IFD0": [
+                    "ImageWidth", "ImageLength", "BitsPerSample", "Compression",
+                    "PhotometricInterpretation", "ImageDescription", "Make", "Model",
+                    "StripOffsets", "Orientation", "SamplesPerPixel", "RowsPerStrip",
+                    "StripByteCounts", "XResolution", "YResolution", "PlanarConfiguration",
+                    "ResolutionUnit", "TransferFunction", "Software", "DateTime",
+                    "Artist", "WhitePoint", "PrimaryChromaticities", "YCbCrCoefficients",
+                    "YCbCrSubSampling", "YCbCrPositioning", "ReferenceBlackWhite", "Copyright"
+                ],
+                "SubIFD": [
+                    "ExposureTime", "FNumber", "ExposureProgram", "ISOSpeedRatings",
+                    "SensitivityType", "ExifVersion", "DateTimeOriginal", "DateTimeDigitized",
+                    "ComponentsConfiguration", "CompressedBitsPerPixel", "ShutterSpeedValue",
+                    "ApertureValue", "BrightnessValue", "ExposureBiasValue", "MaxApertureValue",
+                    "SubjectDistance", "MeteringMode", "LightSource", "Flash",
+                    "FocalLength", "SubjectArea", "MakerNote", "UserComment",
+                    "SubSecTime", "SubSecTimeOriginal", "SubSecTimeDigitized",
+                    "FlashpixVersion", "ColorSpace", "PixelXDimension", "PixelYDimension",
+                    "RelatedSoundFile", "FlashEnergy", "SpatialFrequencyResponse",
+                    "FocalPlaneXResolution", "FocalPlaneYResolution", "FocalPlaneResolutionUnit",
+                    "SubjectLocation", "ExposureIndex", "SensingMethod", "FileSource",
+                    "SceneType", "CFAPattern", "CustomRendered", "ExposureMode",
+                    "WhiteBalance", "DigitalZoomRatio", "FocalLengthIn35mmFilm",
+                    "SceneCaptureType", "GainControl", "Contrast", "Saturation",
+                    "Sharpness", "DeviceSettingDescription", "SubjectDistanceRange",
+                    "ImageUniqueID", "LensSpecification", "LensMake", "LensModel", "LensSerialNumber"
+                ],
+                "GPS": [
+                    "GPSVersionID", "GPSLatitudeRef", "GPSLatitude", "GPSLongitudeRef",
+                    "GPSLongitude", "GPSAltitudeRef", "GPSAltitude", "GPSTimeStamp",
+                    "GPSSatellites", "GPSStatus", "GPSMeasureMode", "GPSDOP",
+                    "GPSSpeedRef", "GPSSpeed", "GPSTrackRef", "GPSTrack",
+                    "GPSImgDirectionRef", "GPSImgDirection", "GPSMapDatum",
+                    "GPSDestLatitudeRef", "GPSDestLatitude", "GPSDestLongitudeRef",
+                    "GPSDestLongitude", "GPSDestBearingRef", "GPSDestBearing",
+                    "GPSDestDistanceRef", "GPSDestDistance", "GPSProcessingMethod",
+                    "GPSAreaInformation", "GPSDateStamp", "GPSDifferential"
+                ],
+                "Interop": [
+                    "InteroperabilityIndex", "InteroperabilityVersion"
+                ]
+            }
+
+            self.av_keys = {
+                "General": {
+                    "Title": 7, "MIME Type": 12, "Date": 8, "Duration": 9, 
+                    "Bitrate": 20, "Writer": 11, "Year": 8, "Location": 23
+                },
+                "Audio": {
+                    "Sample Rate": 38, "Channels": 14, "Audio Codec": 12, 
+                    "Bits Per Sample": 39, "Disc Number": 14, "CD Track Number": 0,
+                    "Album": 1, "Artist": 2, "Author": 3, "Composer": 4, 
+                    "Genre": 6, "Compilation": 15
+                },
+                "Video": {
+                    "Width": 18, "Height": 19, "Rotation": 24, "Frame Rate": 25,
+                    "Capture Framerate": 26, "Num Tracks": 10, "Has Audio": 16, 
+                    "Has Video": 17, "Video Codec": 12, "Color Standard": 35,
+                    "Color Transfer": 36, "Color Range": 37
+                }
+            }
+
+        def t(self, key):
+            return self.strings.get(self.lang, self.strings["en"]).get(key, key)
+
+        def on_plugin_load(self):
+            self.add_menu_item(MenuItemData(
+                menu_type=MenuItemType.MESSAGE_CONTEXT_MENU,
+                text=self.t("btn"),
+                icon="msg_info", 
+                on_click=self.on_context_click
+            ))
+
+        def create_settings(self):
+            return [
+                Header(text=self.t("h_ui")),
+                Switch(key="show_empty", text=self.t("s_empty"), default=False),
+            
+                Header(text=self.t("h_calc")),
+                Switch(key="calc_md5", text=self.t("s_hash_md5"), default=True),
+                Switch(key="calc_sha1", text=self.t("s_hash_sha1"), default=False),
+                Switch(key="calc_sha256", text=self.t("s_hash_sha256"), default=False),
+                Switch(key="show_magic", text=self.t("s_magic"), default=True),
+            
+                Header(text=self.t("h_tg")),
+                Switch(key="show_tg_basic", text=self.t("s_tg_basic"), default=True),
+                Switch(key="show_tg_attr", text=self.t("s_tg_attr"), default=True),
+            
+                Header(text=self.t("h_fs")),
+                Switch(key="show_fs_stat", text=self.t("s_fs_stat"), default=True),
+            
+                Header(text=self.t("h_exif")),
+                Switch(key="show_ifd0", text=self.t("s_ifd0"), default=True),
+                Switch(key="show_subifd", text=self.t("s_subifd"), default=True),
+                Switch(key="show_gps", text=self.t("s_gps"), default=True),
+                Switch(key="show_maker", text=self.t("s_maker"), default=False),
+            
+                Header(text=self.t("h_av")),
+                Switch(key="show_av_base", text=self.t("s_av_base"), default=True),
+                Switch(key="show_av_vid", text=self.t("s_av_vid"), default=True),
+                Switch(key="show_av_aud", text=self.t("s_av_aud"), default=True),
+                Switch(key="show_av_tag", text=self.t("s_av_tag"), default=True)
+            ]
+
+        def on_context_click(self, context: dict):
+            msg = context.get("message")
+            if not msg: return
+            BulletinHelper.show_simple(self.t("loading"), R.raw.ic_download)
+            run_on_queue(lambda: self._worker(msg), PLUGINS_QUEUE)
+
+        def _worker(self, msg):
+            try:
+                data = self._collect_data(msg)
+                run_on_ui_thread(lambda: self._ui_main(data))
+            except Exception as e:
+                log(f"MetaUlt Error: {e}")
+
+        def _collect_data(self, msg_obj: MessageObject) -> Dict[str, List[Tuple[str, str]]]:
+            report = {}
+            msg = msg_obj.messageOwner
+        
+            path = self._get_path(msg_obj)
+            is_exist = path and os.path.exists(path)
+
+            if self.get_setting("show_tg_basic", True):
+                tg_basic = []
+                tg_basic.append(("Message ID", str(msg.id)))
+                tg_basic.append(("Date", self._date(msg.date)))
+                if msg.edit_date: tg_basic.append(("Edited", self._date(msg.edit_date)))
+                if msg.peer_id: tg_basic.append(("Chat ID", self._peer(msg.peer_id)))
+                if msg.from_id: tg_basic.append(("Sender ID", self._peer(msg.from_id)))
+                if msg.via_bot_id: tg_basic.append(("Via Bot", str(msg.via_bot_id)))
+                if msg.views: tg_basic.append(("Views", str(msg.views)))
+                if msg.grouped_id: tg_basic.append(("Group ID", str(msg.grouped_id)))
+            
+                if hasattr(msg, "media") and msg.media:
+                    t = msg.media.__class__.__name__.replace("TL_messageMedia", "")
+                    tg_basic.append(("Media Type", t))
+                    if isinstance(msg.media, TLRPC.TL_messageMediaPhoto):
+                         tg_basic.append(("Photo ID", str(msg.media.photo.id)))
+                         tg_basic.append(("Has Stickers", str(msg.media.photo.has_stickers)))
+                    elif isinstance(msg.media, TLRPC.TL_messageMediaDocument):
+                         tg_basic.append(("Doc ID", str(msg.media.document.id)))
+                         tg_basic.append(("DC", str(msg.media.document.dc_id)))
+
+                report[self.t("sec_tg_basic")] = tg_basic
+
+            if self.get_setting("show_tg_attr", True) and hasattr(msg, "media"):
+                 tg_attr = []
+                 m = msg.media
+                 if isinstance(m, TLRPC.TL_messageMediaDocument):
+                     d = m.document
+                     tg_attr.append(("MIME", d.mime_type))
+                     tg_attr.append(("Size (Server)", self._size(d.size)))
+                     if d.attributes:
+                         for i in range(d.attributes.size()):
+                             a = d.attributes.get(i)
+                             if isinstance(a, TLRPC.TL_documentAttributeImageSize):
+                                 tg_attr.append((f"{self.t('lbl_dim')} (Img)", f"{a.w}x{a.h}"))
+                             elif isinstance(a, TLRPC.TL_documentAttributeVideo):
+                                 tg_attr.append((f"{self.t('lbl_dim')} (Vid)", f"{a.w}x{a.h}"))
+                                 tg_attr.append((self.t('lbl_dur'), self._dur(a.duration * 1000)))
+                                 if a.round_message: tg_attr.append(("Type", "Video Note (Round)"))
+                                 if a.supports_streaming: tg_attr.append(("Streaming", "Yes"))
+                                 if a.preload_prefix_size > 0: tg_attr.append(("Preload", f"{a.preload_prefix_size}b"))
+                             elif isinstance(a, TLRPC.TL_documentAttributeAudio):
+                                 tg_attr.append((self.t('lbl_dur'), self._dur(a.duration * 1000)))
+                                 tg_attr.append(("Performer", a.performer if a.performer else "-"))
+                                 tg_attr.append(("Title", a.title if a.title else "-"))
+                                 if a.voice: tg_attr.append(("Type", "Voice Message"))
+                                 if a.waveform: tg_attr.append(("Waveform", f"{len(a.waveform)} bytes"))
+                             elif isinstance(a, TLRPC.TL_documentAttributeSticker):
+                                 tg_attr.append(("Sticker Emoji", a.alt))
+                                 if a.stickerset:
+                                     tg_attr.append(("Set ID", str(a.stickerset.id)))
+                                     tg_attr.append(("Set Hash", str(a.stickerset.access_hash)))
+                                 if a.mask: tg_attr.append(("Type", "Mask"))
+                                 if a.mask_coords: tg_attr.append(("Mask Coords", f"n={a.mask_coords.n}, x={a.mask_coords.x}, y={a.mask_coords.y}, zoom={a.mask_coords.zoom}"))
+                             elif isinstance(a, TLRPC.TL_documentAttributeFilename):
+                                 tg_attr.append(("Filename", a.file_name))
+                             elif isinstance(a, TLRPC.TL_documentAttributeHasStickers):
+                                 tg_attr.append(("Attached Stickers", "Yes"))
+             
+                 if isinstance(m, TLRPC.TL_messageMediaGeo):
+                     tg_attr.append(("Lat", str(m.geo.lat)))
+                     tg_attr.append(("Long", str(m.geo._long)))
+                     tg_attr.append(("Access Hash", str(m.geo.access_hash)))
+
+                 if isinstance(m, TLRPC.TL_messageMediaContact):
+                     tg_attr.append(("Phone", m.phone_number))
+                     tg_attr.append(("Name", f"{m.first_name} {m.last_name}"))
+                     tg_attr.append(("VCard", "Yes" if m.vcard else "No"))
+
+                 if isinstance(m, TLRPC.TL_messageMediaPoll):
+                     p = m.poll
+                     tg_attr.append(("Poll ID", str(p.id)))
+                     tg_attr.append(("Question", p.question))
+                     tg_attr.append(("Closed", str(p.closed)))
+                     tg_attr.append(("Public Voters", str(p.public_voters)))
+                     tg_attr.append(("Multiple Choice", str(p.multiple_choice)))
+                     tg_attr.append(("Quiz", str(p.quiz)))
+                     if m.results:
+                         tg_attr.append(("Total Voters", str(m.results.total_voters)))
+
+                 if tg_attr: report[self.t("sec_tg_attr")] = tg_attr
+
+            if is_exist and self.get_setting("show_fs_stat", True):
+                fs = []
+                try:
+                    st = os.stat(path)
+                    fs.append(("Path", path))
+                    fs.append(("File Size", self._size(st.st_size)))
+                    fs.append(("Permissions", stat.filemode(st.st_mode)))
+                    fs.append(("Modified", self._date(st.st_mtime)))
+                    fs.append(("Created", self._date(st.st_ctime)))
+                    fs.append(("Accessed", self._date(st.st_atime)))
+                    fs.append(("UID / GID", f"{st.st_uid} / {st.st_gid}"))
+                    fs.append(("Inode", str(st.st_ino)))
+                    fs.append(("Device", str(st.st_dev)))
+                except Exception as e: fs.append(("Error", str(e)))
+                report[self.t("sec_file")] = fs
+
+            if is_exist:
+                hashes = []
+                sz = os.path.getsize(path)
+                limit = 300 * 1024 * 1024
+                if sz < limit:
+                    if self.get_setting("show_magic", True):
+                        try:
+                            with open(path, 'rb') as f:
+                                h = f.read(24)
+                                hashes.append(("Magic Bytes", binascii.hexlify(h).decode('utf-8').upper()))
+                        except: pass
+                    if self.get_setting("calc_md5", True): hashes.append(("MD5", self._hash(path, "md5")))
+                    if self.get_setting("calc_sha1", False): hashes.append(("SHA-1", self._hash(path, "sha1")))
+                    if self.get_setting("calc_sha256", False): hashes.append(("SHA-256", self._hash(path, "sha256")))
+                elif sz >= limit and (self.get_setting("calc_md5", True) or self.get_setting("calc_sha1", False)):
+                    hashes.append(("Warning", "File too large for hash"))
+
+                if hashes: report[self.t("sec_hash")] = hashes
+
+            if is_exist:
+                mime = "unknown"
+                if hasattr(msg, "media"):
+                    if isinstance(msg.media, TLRPC.TL_messageMediaDocument):
+                        mime = msg.media.document.mime_type
+                    elif isinstance(msg.media, TLRPC.TL_messageMediaPhoto):
+                        mime = "image/jpeg"
+            
+                is_img = any(x in mime for x in ["image", "jpeg", "png", "webp"]) or path.lower().endswith((".jpg", ".png", ".webp", ".heic", ".dng"))
+                is_av = any(x in mime for x in ["video", "audio", "mp4", "mp3", "ogg", "m4a", "mkv", "wav", "flac"]) or path.lower().endswith((".mp4", ".mp3", ".mkv", ".mov", ".ogg", ".wav", ".opus", ".m4a"))
+
+                if is_img: self._collect_exif(path, report)
+                if is_av: self._collect_av(path, report)
+
+            return report
+
+        def _collect_exif(self, path, report):
+            try:
+                ef = ExifInterface(path)
+                show_empty = self.get_setting("show_empty", False)
+            
+                map_to_sec = {
+                    "IFD0": (self.t("sec_exif_ifd0"), "show_ifd0"),
+                    "SubIFD": (self.t("sec_exif_sub"), "show_subifd"),
+                    "GPS": (self.t("sec_exif_gps"), "show_gps"),
+                    "Interop": (self.t("sec_exif_int"), "show_subifd") 
+                }
+
+                for grp_key, (sec_title, set_key) in map_to_sec.items():
+                    if self.get_setting(set_key, True):
+                        lst = []
+                        tags = self.exif_map.get(grp_key, [])
+                        for tag in tags:
+                            val = ef.getAttribute(tag)
+                            if val or show_empty:
+                                if tag == "MakerNote" and val:
+                                    val = f"Binary Data ({len(val)} bytes)"
+                                lst.append((tag, val if val else "-"))
+                        if lst: report[sec_title] = lst
+            
+                if self.get_setting("show_maker", False):
+                     pass 
+
+            except Exception as e:
+                log(f"EXIF Err: {e}")
+
+        def _collect_av(self, path, report):
+            mmr = MediaMetadataRetriever()
+            try:
+                mmr.setDataSource(path)
+            
+                cats = {
+                    "General": (self.t("sec_av_gen"), "show_av_base"),
+                    "Video": (self.t("sec_av_vid"), "show_av_vid"),
+                    "Audio": (self.t("sec_av_aud"), "show_av_aud")
+                }
+            
+                tags = (self.t("sec_av_meta"), "show_av_tag")
+            
+                for cat, (sec_title, set_key) in cats.items():
+                    if self.get_setting(set_key, True):
+                        lst = []
+                        keys = self.av_keys.get(cat, {})
+                        for label, code in keys.items():
+                            val = mmr.extractMetadata(code)
+                            if val:
+                                if label in ["Duration"]: val = self._dur(float(val))
+                                if label in ["Bitrate"]: val = f"{int(val)//1000} kbps"
+                                if label in ["Sample Rate"]: val = f"{val} Hz"
+                                lst.append((label, val))
+                        if lst: report[sec_title] = lst
+            
+                if self.get_setting("show_av_tag", True):
+                    lst = []
+                    # Explicit check for ID3-like tags that might be in Audio group but logically are tags
+                    for k, c in self.av_keys["Audio"].items():
+                        if k in ["Title", "Artist", "Album", "Genre", "Composer", "Author", "Writer", "Year", "Compilation", "Disc Number", "CD Track Number"]:
+                             val = mmr.extractMetadata(c)
+                             if val: lst.append((k, val))
+                    if lst: report[tags[0]] = lst
+
+            except Exception as e:
+                log(f"AV Err: {e}")
+            finally:
+                try: mmr.release()
+                except: pass
+
+        def _ui_main(self, data):
+            frag = get_last_fragment()
+            if not frag: return
+        
+            cats = list(data.keys())
+            if not cats:
+                BulletinHelper.show(self.t("no_data"))
+                return
+
+            b = AlertDialogBuilder(frag.getParentActivity())
+            b.set_title(self.t("btn"))
+        
+            def _clk(d, i):
+                k = cats[i]
+                self._ui_sec(k, data[k], data)
+
+            b.set_items(cats, _clk)
+            b.set_negative_button(self.t("close"), None)
+            b.show()
+
+        def _ui_sec(self, title, items, all_data):
+            frag = get_last_fragment()
+            if not frag: return
+
+            b = AlertDialogBuilder(frag.getParentActivity())
+            b.set_title(title)
+        
+            disp = [f"{k}: {v}" for k, v in items]
+        
+            def _clk(d, i):
+                self._copy(items[i][1])
+
+            b.set_items(disp, _clk)
+            b.set_positive_button(self.t("back"), lambda _, __: self._ui_main(all_data))
+            b.set_neutral_button(self.t("copy_all"), lambda _, __: self._copy(f"=== {title} ===\n" + "\n".join(disp)))
+            b.show()
+
+        def _copy(self, txt):
+            AndroidUtilities.addToClipboard(txt)
+            BulletinHelper.show_copied_to_clipboard()
+
+        def _get_path(self, msg_obj):
+            try:
+                m = msg_obj.messageOwner
+                if hasattr(m, "attachPath") and m.attachPath and os.path.exists(m.attachPath): return str(m.attachPath)
+                f = FileLoader.getInstance(get_account_instance().getCurrentAccount()).getPathToMessage(m)
+                if f and f.exists(): return str(f.getAbsolutePath())
+            except: pass
+            return None
+
+        def _peer(self, p):
+            if isinstance(p, TLRPC.TL_peerUser): return f"User({p.user_id})"
+            if isinstance(p, TLRPC.TL_peerChat): return f"Chat({p.chat_id})"
+            if isinstance(p, TLRPC.TL_peerChannel): return f"Channel({p.channel_id})"
+            return "Unknown"
+
+        def _hash(self, path, algo):
+            try:
+                h = hashlib.new(algo)
+                with open(path, "rb") as f:
+                    for chunk in iter(lambda: f.read(65536), b""): h.update(chunk)
+                return h.hexdigest()
+            except: return "Error"
+
+        def _date(self, ts):
+            return datetime.datetime.fromtimestamp(ts).strftime('%Y-%m-%d %H:%M:%S')
+
+        def _size(self, s):
+            for u in ['B', 'KB', 'MB', 'GB']:
+                if s < 1024: return f"{s:.2f} {u}"
+                s /= 1024
+            return f"{s:.2f} TB"
+
+        def _dur(self, ms):
+            s = int(ms) // 1000
+            m, s = divmod(s, 60)
+            h, m = divmod(m, 60)
+            return f"{h:02d}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}"
+    return MetadataUltimate
+_XY52_XY52_METADATA=(_xy52_load_xy52_metadata,"xy52_metadata","媒体元数据查看","看EXIF等元数据；默认关")
+def _xy52_load_xy52_unlimited_pins():
+    from typing import Any, List, Dict
+    from base_plugin import BasePlugin, HookResult, HookStrategy, MethodHook
+    from client_utils import get_messages_controller
+    from hook_utils import set_private_field, get_private_field
+    from android_utils import log, run_on_ui_thread
+    from java.lang import Integer
+    from java.lang import Long as JLong, Boolean as JBoolean
+    from java import jclass
+    from org.telegram.messenger import MessagesController, UserConfig
+
+
+    __id__ = "misha_unlimited_pins"
+    __name__ = "Unlimited Pins"
+    __version__ = "1.0.0"
+    __author__ = "@mihailkotovski & @mishabotov"
+    __description__ = "Allows pinning any number of chats."
+    __min_version__ = "12.1.1"
+    __icon__ = "EmojiAnimations/12"
+
+
+    DEFAULT_MAX = 100000
+    PINS_STATE_FILE = "unlimited_pins_state.json"
+    RESTORE_MAX_ATTEMPTS = 20
+
+
+    class UnlimitedPins(BasePlugin):
+
+        def __init__(self):
+            super().__init__()
+            self._original_limits: List[int] = []
+            self._restore_attempts: int = 0
+            self._hook_refs: List[Any] = []
+            self._restored_folders: Dict[str, bool] = {}
+            self._in_restore: bool = False
+            self._save_debounce_pending: bool = False
+
+        def _get_cache_dir(self) -> str:
+            try:
+                from com.exteragram.messenger.plugins import PluginsController
+                plugins_dir = PluginsController.getInstance().pluginsDir.getAbsolutePath()
+                import os
+                cache_dir = os.path.join(plugins_dir, "cache")
+                os.makedirs(cache_dir, exist_ok=True)
+                return cache_dir
+            except Exception:
+                import os
+                fallback = os.path.join(os.getcwd(), "cache")
+                os.makedirs(fallback, exist_ok=True)
+                return fallback
+
+        def _read_json_file(self, file_name: str, default: Any):
+            try:
+                import os, json
+                path = os.path.join(self._get_cache_dir(), file_name)
+                if not os.path.exists(path):
+                    import json as _json
+                    return _json.loads(_json.dumps(default))
+                with open(path, "r", encoding="utf-8") as f:
+                    return json.load(f)
+            except Exception as e:
+                log(f"[UnlimitedPins] JSON read error for {file_name}: {e}")
+                import json as _json
+                return _json.loads(_json.dumps(default))
+
+        def _write_json_file(self, file_name: str, data: Any):
+            try:
+                import os, json
+                path = os.path.join(self._get_cache_dir(), file_name)
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(data, f, ensure_ascii=False)
+            except Exception as e:
+                log(f"[UnlimitedPins] JSON write error for {file_name}: {e}")
+        def _list_active_accounts(self) -> List[int]:
+            accounts: List[int] = []
+            try:
+                for account_id in range(UserConfig.MAX_ACCOUNT_COUNT):
+                    try:
+                        uc = UserConfig.getInstance(account_id)
+                        if uc.isClientActivated():
+                            accounts.append(account_id)
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+            if not accounts:
+                try:
+                    accounts = [UserConfig.selectedAccount]
+                except Exception:
+                    accounts = [0]
+            return accounts
+
+        def _list_folder_ids(self, account_id: int) -> List[int]:
+            folder_ids: List[int] = [0]
+            try:
+                mc = MessagesController.getInstance(account_id)
+                filters = getattr(mc, "dialogFilters", None)
+                if filters is not None:
+                    try:
+                        size = filters.size() if hasattr(filters, "size") else len(filters)
+                        for i in range(size):
+                            try:
+                                folder_id = int(filters.get(i).id if hasattr(filters, "get") else filters[i].id)
+                                if folder_id not in folder_ids:
+                                    folder_ids.append(folder_id)
+                            except Exception:
+                                pass
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+            return folder_ids
+        def _collect_pinned_for_folder(self, account_id: int, folder_id: int) -> List[int]:
+            result: List[int] = []
+            try:
+                mc = MessagesController.getInstance(account_id)
+                dialogs = mc.getDialogs(folder_id)
+                size = dialogs.size() if hasattr(dialogs, "size") else len(dialogs)
+                for i in range(size):
+                    d = dialogs.get(i) if hasattr(dialogs, "get") else dialogs[i]
+                    if getattr(d, "isFolder", False):
+                        continue
+                    if getattr(d, "pinned", False):
+                        try:
+                            result.append(int(d.id))
+                        except Exception:
+                            pass
+                    else:
+                        break
+            except Exception as e:
+                log(f"[UnlimitedPins] collect pinned error a={account_id} f={folder_id}: {e}")
+            return result
+
+        def _collect_all_pins(self) -> Dict[str, Dict[str, List[int]]]:
+            data: Dict[str, Dict[str, List[int]]] = {}
+            try:
+                for acc in self._list_active_accounts():
+                    folders = self._list_folder_ids(acc)
+                    per_acc: Dict[str, List[int]] = {}
+                    for fid in folders:
+                        per_acc[str(fid)] = self._collect_pinned_for_folder(acc, fid)
+                    data[str(acc)] = per_acc
+            except Exception as e:
+                log(f"[UnlimitedPins] collect all pins error: {e}")
+            return data
+
+        def _save_pinned_state(self) -> None:
+            if not self.get_setting("persist_pins", True):
+                return
+            try:
+                state = {
+                    "version": 1,
+                    "accounts": self._collect_all_pins(),
+                }
+                self._write_json_file(PINS_STATE_FILE, state)
+                log("[UnlimitedPins] Saved pinned chats state")
+            except Exception as e:
+                log(f"[UnlimitedPins] save pinned state error: {e}")
+
+        def _schedule_save(self, delay: int = 600) -> None:
+            try:
+                if self._in_restore or not self.get_setting("persist_pins", True):
+                    return
+                if self._save_debounce_pending:
+                    return
+                self._save_debounce_pending = True
+                def _do_save():
+                    try:
+                        self._save_pinned_state()
+                    finally:
+                        self._save_debounce_pending = False
+                run_on_ui_thread(_do_save, delay=delay)
+            except Exception:
+                pass
+
+        def _restore_folder_from_state(self, account_id: int, folder_id: int, desired_ids: List[int]) -> None:
+            try:
+                if len(desired_ids) > 300:
+                    desired_ids = desired_ids[:300]
+
+                mc = MessagesController.getInstance(account_id)
+                current_ids = self._collect_pinned_for_folder(account_id, folder_id)
+                if current_ids == desired_ids:
+                    return
+
+                def _batch_restore():
+                    self._in_restore = True
+                    try:
+                        current_set = set(current_ids)
+                        desired_set = set(desired_ids)
+                        to_unpin = [did for did in current_ids if did not in desired_set]
+                        for did in to_unpin:
+                            try:
+                                mc.pinDialog(JLong(did), False, None, JLong(-1))
+                            except Exception:
+                                try:
+                                    mc.pinDialog(did, False, None, -1)
+                                except Exception:
+                                    pass
+
+                        if [d for d in current_ids if d in desired_set] != [d for d in desired_ids if d in current_set]:
+                            shared = [d for d in current_ids if d in desired_set]
+                            for did in shared:
+                                try:
+                                    mc.pinDialog(JLong(did), False, None, JLong(-1))
+                                except Exception:
+                                    try:
+                                        mc.pinDialog(did, False, None, -1)
+                                    except Exception:
+                                        pass
+
+                        for did in desired_ids:
+                            try:
+                                mc.pinDialog(JLong(did), True, None, JLong(-1))
+                            except Exception:
+                                try:
+                                    mc.pinDialog(did, True, None, -1)
+                                except Exception:
+                                    pass
+                    finally:
+                        self._in_restore = False
+                    log(f"[UnlimitedPins] Restored pinned order for acc={account_id} folder={folder_id} count={len(desired_ids)}")
+
+                run_on_ui_thread(_batch_restore)
+            except Exception as e:
+                log(f"[UnlimitedPins] restore folder error a={account_id} f={folder_id}: {e}")
+
+        def _restore_from_saved_state(self) -> None:
+            try:
+                if not self.get_setting("restore_pins_on_start", True):
+                    return
+                data = self._read_json_file(PINS_STATE_FILE, {"accounts": {}})
+                accounts_map = data.get("accounts", {}) or {}
+                for acc_key, folders_map in accounts_map.items():
+                    try:
+                        acc_id = int(acc_key)
+                    except Exception:
+                        continue
+                    if not isinstance(folders_map, dict):
+                        continue
+                    for folder_key, dialog_ids in folders_map.items():
+                        try:
+                            fid = int(folder_key)
+                            key = f"{acc_id}:{fid}"
+                            if self._restored_folders.get(key):
+                                continue
+                            self._restore_folder_from_state(acc_id, fid, list(dialog_ids or []))
+                            self._restored_folders[key] = True
+                        except Exception:
+                            pass
+            except Exception as e:
+                log(f"[UnlimitedPins] restore pins error: {e}")
+        class _PinDialogHook(MethodHook):
+            def __init__(self, plugin: 'UnlimitedPins'):
+                self.plugin = plugin
+            def after_hooked_method(self, param):
+                try:
+                    if self.plugin.get_setting("persist_pins", True) and not self.plugin._in_restore:
+                        self.plugin._schedule_save()
+                except Exception:
+                    pass
+
+        class _ReorderPinnedHook(MethodHook):
+            def __init__(self, plugin: 'UnlimitedPins'):
+                self.plugin = plugin
+            def after_hooked_method(self, param):
+                try:
+                    if self.plugin.get_setting("persist_pins", True) and not self.plugin._in_restore:
+                        self.plugin._schedule_save()
+                except Exception:
+                    pass
+
+        class _GetDialogsHook(MethodHook):
+            def __init__(self, plugin: 'UnlimitedPins'):
+                self.plugin = plugin
+            def after_hooked_method(self, param):
+                try:
+                    if not self.plugin.get_setting("restore_pins_on_start", True):
+                        return
+                    mc_instance = param.thisObject
+                    try:
+                        account_id = int(get_private_field(mc_instance, "currentAccount"))
+                    except Exception:
+                        account_id = UserConfig.selectedAccount
+                    try:
+                        folder_id = int(param.args[0])
+                    except Exception:
+                        folder_id = 0
+                    key = f"{account_id}:{folder_id}"
+                    if self.plugin._restored_folders.get(key):
+                        return
+                    data = self.plugin._read_json_file(PINS_STATE_FILE, {"accounts": {}})
+                    acc_map = (data.get("accounts", {}) or {}).get(str(account_id)) or {}
+                    desired = acc_map.get(str(folder_id))
+                    if isinstance(desired, list) and desired:
+                        self.plugin._restore_folder_from_state(account_id, folder_id, list(desired))
+                    self.plugin._restored_folders[key] = True
+                except Exception:
+                    pass
+
+        def _install_hooks(self) -> None:
+            try:
+                MC = jclass("org.telegram.messenger.MessagesController")
+                try:
+                    pin_method = MC.getClass().getDeclaredMethod(
+                        "pinDialog",
+                        JLong.TYPE,
+                        JBoolean.TYPE,
+                        jclass("org.telegram.tgnet.TLRPC$InputPeer"),
+                        JLong.TYPE,
+                    )
+                    pin_method.setAccessible(True)
+                    self._hook_refs.append(self.hook_method(pin_method, UnlimitedPins._PinDialogHook(self)))
+                except Exception as e:
+                    log(f"[UnlimitedPins] hook pinDialog failed: {e}")
+
+                try:
+                    reorder_method = MC.getClass().getDeclaredMethod(
+                        "reorderPinnedDialogs",
+                        Integer.TYPE,
+                        jclass("java.util.ArrayList"),
+                        JLong.TYPE,
+                    )
+                    reorder_method.setAccessible(True)
+                    self._hook_refs.append(self.hook_method(reorder_method, UnlimitedPins._ReorderPinnedHook(self)))
+                except Exception as e:
+                    log(f"[UnlimitedPins] hook reorderPinnedDialogs failed: {e}")
+
+                try:
+                    get_dialogs_method = MC.getClass().getDeclaredMethod("getDialogs", Integer.TYPE)
+                    get_dialogs_method.setAccessible(True)
+                    self._hook_refs.append(self.hook_method(get_dialogs_method, UnlimitedPins._GetDialogsHook(self)))
+                except Exception as e:
+                    log(f"[UnlimitedPins] hook getDialogs failed: {e}")
+            except Exception as e:
+                log(f"[UnlimitedPins] install hooks error: {e}")
+        def _read_current_limits(self) -> List[int]:
+            controller = get_messages_controller()
+            if controller is None:
+                return []
+            return [
+                int(getattr(controller, "maxPinnedDialogsCountDefault", 0) or 0),
+                int(getattr(controller, "maxPinnedDialogsCountPremium", 0) or 0),
+                int(getattr(controller, "maxFolderPinnedDialogsCountDefault", 0) or 0),
+                int(getattr(controller, "maxFolderPinnedDialogsCountPremium", 0) or 0),
+                int(getattr(controller, "dialogFiltersPinnedLimitDefault", 0) or 0),
+                int(getattr(controller, "dialogFiltersPinnedLimitPremium", 0) or 0),
+            ]
+
+        def _apply_limits(self, value: int) -> None:
+            controller = get_messages_controller()
+            if controller is None:
+                log("[UnlimitedPins] MessagesController is None, cannot apply limits")
+                return
+
+            try:
+                set_private_field(controller, "maxPinnedDialogsCountDefault", Integer(value))
+                set_private_field(controller, "maxPinnedDialogsCountPremium", Integer(value))
+                set_private_field(controller, "maxFolderPinnedDialogsCountDefault", Integer(value))
+                set_private_field(controller, "maxFolderPinnedDialogsCountPremium", Integer(value))
+                set_private_field(controller, "dialogFiltersPinnedLimitDefault", Integer(value))
+                set_private_field(controller, "dialogFiltersPinnedLimitPremium", Integer(value))
+                log(f"[UnlimitedPins] Applied max pinned limits = {value}")
+            except Exception as e:
+                log(f"[UnlimitedPins] Failed to apply limits: {e}")
+
+        def _restore_limits(self) -> None:
+            if not self._original_limits:
+                return
+
+            controller = get_messages_controller()
+            if controller is None:
+                return
+            try:
+                d_def, d_pre, f_def, f_pre, df_def, df_pre = self._original_limits
+                set_private_field(controller, "maxPinnedDialogsCountDefault", Integer(d_def))
+                set_private_field(controller, "maxPinnedDialogsCountPremium", Integer(d_pre))
+                set_private_field(controller, "maxFolderPinnedDialogsCountDefault", Integer(f_def))
+                set_private_field(controller, "maxFolderPinnedDialogsCountPremium", Integer(f_pre))
+                set_private_field(controller, "dialogFiltersPinnedLimitDefault", Integer(df_def))
+                set_private_field(controller, "dialogFiltersPinnedLimitPremium", Integer(df_pre))
+                log("[UnlimitedPins] Restored original pinned limits")
+            except Exception as e:
+                log(f"[UnlimitedPins] Failed to restore limits: {e}")
+
+        def on_plugin_load(self):
+            try:
+                self._original_limits = self._read_current_limits()
+                max_value = int(self.get_setting("max_value", str(DEFAULT_MAX))) if isinstance(self.get_setting("max_value", DEFAULT_MAX), str) else int(self.get_setting("max_value", DEFAULT_MAX))
+                if self.get_setting("enabled", True):
+                    self._apply_limits(max_value)
+                self._install_hooks()
+                log("[UnlimitedPins] Loaded")
+            except Exception as e:
+                log(f"[UnlimitedPins] on_plugin_load error: {e}")
+
+        def on_plugin_unload(self):
+            try:
+                if self.get_setting("persist_pins", True):
+                    self._save_pinned_state()
+                if self.get_setting("restore_on_unload", True):
+                    self._restore_limits()
+                log("[UnlimitedPins] Unloaded")
+            except Exception as e:
+                log(f"[UnlimitedPins] on_plugin_unload error: {e}")
+
+        def _on_enabled_change(self, new_value: bool):
+            try:
+                if new_value:
+                    max_value = int(self.get_setting("max_value", DEFAULT_MAX))
+                    self._apply_limits(max_value)
+                else:
+                    self._restore_limits()
+            except Exception as e:
+                log(f"[UnlimitedPins] enabled change error: {e}")
+
+        def _on_max_value_change(self, new_value: str):
+            try:
+                value = int(new_value)
+                if value < 1:
+                    value = DEFAULT_MAX
+                if self.get_setting("enabled", True):
+                    self._apply_limits(value)
+            except Exception as e:
+                log(f"[UnlimitedPins] max_value change error: {e}")
+
+        def create_settings(self):
+            return [
+                Header(text="Unlimited Pins"),
+                Switch(
+                    key="enabled",
+                    text="Enable unlimited pinned chats",
+                    icon="msg_pin",
+                    default=True,
+                    on_change=self._on_enabled_change,
+                ),
+                Input(
+                    key="max_value",
+                    text="Custom max pinned count",
+                    icon="msg_stats",
+                    default=str(DEFAULT_MAX),
+                    subtext="Applied to dialogs and folders while plugin enabled",
+                    on_change=self._on_max_value_change,
+                ),
+                Switch(
+                    key="persist_pins",
+                    text="Remember pinned chats and order",
+                    subtext="Save pins per account/folder and restore on start",
+                    icon="msg_pin",
+                    default=True,
+                ),
+                Switch(
+                    key="restore_pins_on_start",
+                    text="Restore pins on app start",
+                    icon="msg_pin",
+                    default=True,
+                ),
+                Switch(
+                    key="block_server_updates",
+                    text="Block server pinned updates",
+                    subtext="Prevents server updates from overriding local unlimited pins",
+                    icon="msg_limit_channels",
+                    default=False,
+                ),
+                Switch(
+                    key="restore_on_unload",
+                    text="Restore original limits on unload",
+                    icon="msg_revert",
+                    default=True,
+                ),
+                Divider(),
+                Text(text="Changes take effect immediately while enabled.", icon="msg_info"),
+                Text(text="Restore pins now", icon="msg_pin", on_click=lambda: self._restore_from_saved_state()),
+            ]
+
+        def on_update_hook(self, update_name: str, account: int, update: Any) -> HookResult:
+            try:
+                if update_name in ("TL_updatePinnedDialogs", "TL_updateDialogPinned"):
+                    if self.get_setting("persist_pins", True) and not self._in_restore:
+                        try:
+                            self._schedule_save()
+                        except Exception:
+                            pass
+                    if self.get_setting("block_server_updates", False):
+                        log(f"[UnlimitedPins] Blocking update {update_name}")
+                        return HookResult(strategy=HookStrategy.CANCEL)
+            except Exception as e:
+                log(f"[UnlimitedPins] on_update_hook error: {e}")
+            return HookResult()
+    return UnlimitedPins
+_XY52_XY52_UNLIMITED_PINS=(_xy52_load_xy52_unlimited_pins,"xy52_unlimited_pins","聊天置顶不限量","突破置顶数量；默认关")
+def _xy52_load_xy52_message_tags():
+    import json
+    import os
+    import time
+    from typing import Any, Dict, List
+
+    from android.view import Gravity
+    from android.widget import LinearLayout
+
+    from org.telegram.messenger import AndroidUtilities, MediaDataController, UserConfig, LocaleController
+    from org.telegram.ui.Components import BackupImageView, LayoutHelper
+
+    from base_plugin import BasePlugin, MenuItemData, MenuItemType
+    from client_utils import get_last_fragment
+    from ui.settings import Header, Text, Custom, SimpleSettingFactory
+    from ui.bulletin import BulletinHelper
+    from ui.alert import AlertDialogBuilder
+
+    __id__ = "message_tags"
+    __name__ = "Local Tags"
+    __description__ = "Add local tags to any message and search them per chat"
+    __author__ = "@venerr"
+    __version__ = "1.0.0"
+    __icon__ = "PusheenFull/37"
+    __min_version__ = "12.5.1"
+
+
+    STRINGS = {
+        "en": {
+            "menu_add_tag": "Add Tag",
+            "menu_add_tag_subtext": "Tag this message",
+            "menu_find_tag": "Find by Tag",
+            "menu_find_tag_subtext": "Search in this chat",
+            "settings_header": "Local Message Tags",
+            "settings_clear": "Clear all tags",
+            "cleared": "All tags cleared.",
+            "err_no_message": "Could not identify the message.",
+            "err_no_ui": "No UI access available.",
+            "add_tag_title": "Add Tag",
+            "new_tag_item": "+ New tag",
+            "cancel": "Cancel",
+            "new_tag_title": "New Tag",
+            "new_tag_hint": "Tag name",
+            "add_button": "Add",
+            "err_no_input": "Could not open text input.",
+            "already_tagged": "Tag “{tag}” is already on this message.",
+            "tag_added": "Tag “{tag}” added.",
+            "err_no_chat": "Could not identify the chat.",
+            "no_tags_in_chat": "No tagged messages in this chat yet.",
+            "find_tag_title": "Find by Tag",
+            "delete_tag_button": "Delete Tag",
+            "delete_tag_title": "Delete Tag",
+            "confirm_delete_title": "Delete this tag?",
+            "confirm_delete_message": "Tag “{tag}” will be removed from all messages in this chat. This cannot be undone.",
+            "delete_button": "Delete",
+            "tag_deleted": "Tag “{tag}” deleted.",
+            "close": "Close",
+            "no_text": "(no text)",
+            "voice": "(voice message)",
+            "round_video": "(video message)",
+            "music": "(music)",
+            "video": "(video)",
+            "sticker": "(sticker)",
+            "gif": "(GIF)",
+            "photo": "(photo)",
+            "document": "(file)",
+            "poll": "(poll)",
+            "location": "(location)",
+            "contact": "(contact)",
+            "open_message_fallback": "Message #{id}: {preview}",
+        },
+        "ru": {
+            "menu_add_tag": "Добавить тег",
+            "menu_add_tag_subtext": "Пометить сообщение",
+            "menu_find_tag": "Найти по тегу",
+            "menu_find_tag_subtext": "Поиск в этом чате",
+            "settings_header": "Локальные теги сообщений",
+            "settings_clear": "Очистить все теги",
+            "cleared": "Все теги удалены.",
+            "err_no_message": "Не удалось определить сообщение.",
+            "err_no_ui": "Нет доступа к интерфейсу.",
+            "add_tag_title": "Добавить тег",
+            "new_tag_item": "+ Новый тег",
+            "cancel": "Отмена",
+            "new_tag_title": "Новый тег",
+            "new_tag_hint": "Название тега",
+            "add_button": "Добавить",
+            "err_no_input": "Не удалось открыть ввод текста.",
+            "already_tagged": "Тег «{tag}» уже стоит на этом сообщении.",
+            "tag_added": "Тег «{tag}» добавлен.",
+            "err_no_chat": "Не удалось определить чат.",
+            "no_tags_in_chat": "В этом чате пока нет тегнутых сообщений.",
+            "find_tag_title": "Найти по тегу",
+            "delete_tag_button": "Удалить тег",
+            "delete_tag_title": "Удалить тег",
+            "confirm_delete_title": "Удалить тег?",
+            "confirm_delete_message": "Тег «{tag}» будет снят со всех сообщений в этом чате. Это действие нельзя отменить.",
+            "delete_button": "Удалить",
+            "tag_deleted": "Тег «{tag}» удалён.",
+            "close": "Закрыть",
+            "no_text": "(без текста)",
+            "voice": "(голосовое)",
+            "round_video": "(видеосообщение)",
+            "music": "(музыка)",
+            "video": "(видео)",
+            "sticker": "(стикер)",
+            "gif": "(гиф)",
+            "photo": "(фото)",
+            "document": "(файл)",
+            "poll": "(опрос)",
+            "location": "(геолокация)",
+            "contact": "(контакт)",
+            "open_message_fallback": "Сообщение #{id}: {preview}",
+        },
+    }
+
+
+    def _current_lang() -> str:
+        try:
+            locale = LocaleController.getInstance().getCurrentLocale()
+            lang = locale.getLanguage()
+            if lang and lang.lower().startswith("ru"):
+                return "ru"
+        except Exception:
+            pass
+        return "en"
+
+
+    def _t(key: str, **kwargs) -> str:
+        lang = _current_lang()
+        template = STRINGS.get(lang, STRINGS["en"]).get(key) or STRINGS["en"].get(key, key)
+        if kwargs:
+            try:
+                return template.format(**kwargs)
+            except Exception:
+                return template
+        return template
+
+
+    def _storage_path() -> str:
+        plugin_dir = os.path.dirname(os.path.abspath(__file__))
+        return os.path.join(plugin_dir, "message_tags_storage.json")
+
+
+    def _load_storage() -> Dict[str, Any]:
+        path = _storage_path()
+        if not os.path.exists(path):
+            return {"tags": [], "entries": []}
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                data.setdefault("tags", [])
+                data.setdefault("entries", [])
+                return data
+        except Exception:
+            return {"tags": [], "entries": []}
+
+
+    def _save_storage(data: Dict[str, Any]) -> None:
+        path = _storage_path()
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+
+
+    def _create_sticker_view(context, list_view, current_account: int, class_guid: int, resources_provider):
+        main_layout = LinearLayout(context)
+        main_layout.setOrientation(LinearLayout.VERTICAL)
+        main_layout.setGravity(Gravity.CENTER)
+        main_layout.setPadding(
+            AndroidUtilities.dp(20),
+            AndroidUtilities.dp(20),
+            AndroidUtilities.dp(20),
+            AndroidUtilities.dp(20),
+        )
+
+        image_view = BackupImageView(context)
+        image_view.setRoundRadius(AndroidUtilities.dp(45))
+        main_layout.addView(image_view, LayoutHelper.createLinear(130, 130, Gravity.CENTER, 0, 0, 0, 16))
+        return main_layout
+
+
+    def _bind_sticker_view(view, item, divider: bool, adapter, list_view):
+        MediaDataController.getInstance(UserConfig.selectedAccount).setPlaceholderImageByIndex(
+            view.getChildAt(0),
+            "PusheenFull",
+            4,
+            "130_130",
+        )
+
+
+    StickerSettingFactory = SimpleSettingFactory(
+        _create_sticker_view,
+        _bind_sticker_view,
+        is_clickable=False,
+        is_shadow=False,
+    )
+
+
+    class MessageTagsPlugin(BasePlugin):
+
+        def on_plugin_load(self):
+            self.tag_item_id = self.add_menu_item(
+                MenuItemData(
+                    menu_type=MenuItemType.MESSAGE_CONTEXT_MENU,
+                    text=_t("menu_add_tag"),
+                    on_click=self.on_add_tag_click,
+                    icon="msg_tag",
+                    subtext=_t("menu_add_tag_subtext"),
+                    priority=5,
+                )
+            )
+            self.search_item_id = self.add_menu_item(
+                MenuItemData(
+                    menu_type=MenuItemType.CHAT_ACTION_MENU,
+                    text=_t("menu_find_tag"),
+                    on_click=self.on_search_tag_click,
+                    icon="msg_tag",
+                    subtext=_t("menu_find_tag_subtext"),
+                    priority=5,
+                )
+            )
+            self.log("MessageTagsPlugin loaded")
+
+        def on_plugin_unload(self):
+            if getattr(self, "tag_item_id", None):
+                self.remove_menu_item(self.tag_item_id)
+            if getattr(self, "search_item_id", None):
+                self.remove_menu_item(self.search_item_id)
+
+        def create_settings(self) -> List[Any]:
+            return [
+                Custom(factory=StickerSettingFactory.instance.java),
+                Header(text=_t("settings_header")),
+                Text(
+                    text=_t("settings_clear"),
+                    icon="msg_delete",
+                    on_click=lambda view: self._clear_all_tags(),
+                ),
+            ]
+
+        def _clear_all_tags(self):
+            _save_storage({"tags": [], "entries": []})
+            BulletinHelper.show_success(_t("cleared"))
+
+        def on_add_tag_click(self, context: Dict[str, Any]):
+            message = context.get("message")
+            dialog_id = context.get("dialog_id")
+
+            if message is None or dialog_id is None:
+                BulletinHelper.show_error(_t("err_no_message"))
+                return
+
+            fragment = get_last_fragment()
+            activity = fragment.getParentActivity() if fragment else None
+            if activity is None:
+                BulletinHelper.show_error(_t("err_no_ui"))
+                return
+
+            storage = _load_storage()
+            existing_tags = storage.get("tags", [])
+
+            builder = AlertDialogBuilder(activity)
+            builder.set_title(_t("add_tag_title"))
+
+            items = list(existing_tags) + [_t("new_tag_item")]
+
+            def on_item_click(bld, which):
+                bld.dismiss()
+                if which == len(items) - 1:
+                    self._prompt_new_tag(activity, message, dialog_id)
+                else:
+                    tag_name = existing_tags[which]
+                    self._save_tag(tag_name, message, dialog_id)
+
+            if items:
+                builder.set_items(items, on_item_click)
+            else:
+                builder.dismiss()
+                self._prompt_new_tag(activity, message, dialog_id)
+                return
+
+            builder.set_negative_button(_t("cancel"), lambda bld, which: bld.dismiss())
+            builder.show()
+
+        def _prompt_new_tag(self, activity, message, dialog_id):
+            builder = AlertDialogBuilder(activity)
+            builder.set_title(_t("new_tag_title"))
+
+            try:
+                from android.widget import EditText
+                from android.graphics import Color
+
+                edit_text = EditText(activity)
+                edit_text.setHint(_t("new_tag_hint"))
+                try:
+                    edit_text.setTextColor(Color.WHITE)
+                    edit_text.setHintTextColor(Color.GRAY)
+                except Exception:
+                    pass
+                builder.set_view(edit_text)
+
+                def on_confirm(bld, which):
+                    tag_name = str(edit_text.getText()).strip()
+                    bld.dismiss()
+                    if tag_name:
+                        self._save_tag(tag_name, message, dialog_id)
+
+                builder.set_positive_button(_t("add_button"), on_confirm)
+                builder.set_negative_button(_t("cancel"), lambda bld, which: bld.dismiss())
+                builder.show()
+            except Exception as e:
+                self.log(f"Failed to show text input dialog: {e}")
+                BulletinHelper.show_error(_t("err_no_input"))
+
+        def _save_tag(self, tag_name: str, message, dialog_id: int):
+            tag_name = tag_name.strip()
+            if not tag_name:
+                return
+
+            try:
+                message_id = message.getId()
+            except Exception:
+                message_id = getattr(message, "id", None)
+
+            storage = _load_storage()
+            tags = storage.setdefault("tags", [])
+            entries = storage.setdefault("entries", [])
+
+            for e in entries:
+                if (
+                    e.get("tag") == tag_name
+                    and e.get("dialog_id") == dialog_id
+                    and e.get("message_id") == message_id
+                ):
+                    BulletinHelper.show_info(_t("already_tagged", tag=tag_name))
+                    return
+
+            if tag_name not in tags:
+                tags.append(tag_name)
+
+            preview = self._build_preview(message)
+
+            entries.append({
+                "tag": tag_name,
+                "dialog_id": dialog_id,
+                "message_id": message_id,
+                "preview": str(preview),
+                "date": int(time.time()),
+            })
+
+            _save_storage(storage)
+            BulletinHelper.show_success(_t("tag_added", tag=tag_name))
+
+        def _build_preview(self, message) -> str:
+            try:
+                text = (message.messageText or "").strip()
+            except Exception:
+                text = ""
+
+            if text:
+                return text[:80]
+
+            checks = [
+                ("isVoice", _t("voice")),
+                ("isRoundVideo", _t("round_video")),
+                ("isMusic", _t("music")),
+                ("isVideo", _t("video")),
+                ("isSticker", _t("sticker")),
+                ("isAnimatedSticker", _t("sticker")),
+                ("isGif", _t("gif")),
+                ("isPhoto", _t("photo")),
+                ("isDocument", _t("document")),
+                ("isPoll", _t("poll")),
+                ("isLocation", _t("location")),
+                ("isContact", _t("contact")),
+            ]
+
+            for method_name, label in checks:
+                try:
+                    method = getattr(message, method_name, None)
+                    if method is not None and callable(method) and method():
+                        return label
+                except Exception:
+                    continue
+
+            return _t("no_text")
+
+        def on_search_tag_click(self, context: Dict[str, Any]):
+            dialog_id = context.get("dialog_id")
+            if dialog_id is None:
+                BulletinHelper.show_error(_t("err_no_chat"))
+                return
+
+            fragment = get_last_fragment()
+            activity = fragment.getParentActivity() if fragment else None
+            if activity is None:
+                BulletinHelper.show_error(_t("err_no_ui"))
+                return
+
+            self._show_tag_picker(activity, dialog_id)
+
+        def _show_tag_picker(self, activity, dialog_id: int):
+            storage = _load_storage()
+            entries = [
+                e for e in storage.get("entries", [])
+                if e.get("dialog_id") == dialog_id
+            ]
+
+            if not entries:
+                BulletinHelper.show_info(_t("no_tags_in_chat"))
+                return
+
+            tags_in_chat = sorted(set(e["tag"] for e in entries))
+
+            builder = AlertDialogBuilder(activity)
+            builder.set_title(_t("find_tag_title"))
+
+            def on_tag_click(bld, which):
+                bld.dismiss()
+                selected_tag = tags_in_chat[which]
+                self._show_tagged_messages(activity, selected_tag, entries, dialog_id)
+
+            builder.set_items(tags_in_chat, on_tag_click)
+            builder.set_negative_button(_t("cancel"), lambda bld, which: bld.dismiss())
+            builder.set_neutral_button(
+                _t("delete_tag_button"),
+                lambda bld, which: self._show_tag_delete_picker(activity, dialog_id, tags_in_chat, bld),
+            )
+            builder.show()
+
+        def _show_tag_delete_picker(self, activity, dialog_id, tags_in_chat, parent_bld):
+            parent_bld.dismiss()
+
+            builder = AlertDialogBuilder(activity)
+            builder.set_title(_t("delete_tag_title"))
+
+            def on_tag_click(bld, which):
+                bld.dismiss()
+                tag_name = tags_in_chat[which]
+                self._confirm_delete_tag(activity, dialog_id, tag_name)
+
+            builder.set_items(tags_in_chat, on_tag_click)
+            builder.set_negative_button(_t("cancel"), lambda bld, which: bld.dismiss())
+            builder.show()
+
+        def _confirm_delete_tag(self, activity, dialog_id, tag_name):
+            builder = AlertDialogBuilder(activity)
+            builder.set_title(_t("confirm_delete_title"))
+            builder.set_message(_t("confirm_delete_message", tag=tag_name))
+
+            def on_confirm(bld, which):
+                bld.dismiss()
+                self._delete_tag(dialog_id, tag_name)
+
+            builder.set_positive_button(_t("delete_button"), on_confirm)
+            builder.set_negative_button(_t("cancel"), lambda bld, which: bld.dismiss())
+            try:
+                builder.make_button_red(AlertDialogBuilder.BUTTON_POSITIVE)
+            except Exception:
+                pass
+            builder.show()
+
+        def _delete_tag(self, dialog_id, tag_name):
+            storage = _load_storage()
+            entries = storage.get("entries", [])
+
+            remaining = [
+                e for e in entries
+                if not (e.get("dialog_id") == dialog_id and e.get("tag") == tag_name)
+            ]
+            storage["entries"] = remaining
+
+            if not any(e.get("tag") == tag_name for e in remaining):
+                tags = storage.get("tags", [])
+                storage["tags"] = [t for t in tags if t != tag_name]
+
+            _save_storage(storage)
+            BulletinHelper.show_success(_t("tag_deleted", tag=tag_name))
+
+        def _show_tagged_messages(self, activity, tag: str, entries: List[Dict[str, Any]], dialog_id: int):
+            matching = [e for e in entries if e["tag"] == tag]
+            matching.sort(key=lambda e: e.get("date", 0), reverse=True)
+
+            labels = []
+            for e in matching:
+                preview = e.get("preview") or _t("no_text")
+                labels.append(preview)
+
+            builder = AlertDialogBuilder(activity)
+            builder.set_title(f"{_t('find_tag_title')}: {tag} ({len(matching)})")
+
+            def on_message_click(bld, which):
+                bld.dismiss()
+                self._open_message(matching[which])
+
+            builder.set_items(labels, on_message_click)
+            builder.set_negative_button(_t("close"), lambda bld, which: bld.dismiss())
+            builder.show()
+
+        def _open_message(self, entry: Dict[str, Any]):
+            dialog_id = entry.get("dialog_id")
+            message_id = entry.get("message_id")
+
+            try:
+                from org.telegram.ui import ChatActivity
+                from android.os import Bundle
+
+                fragment = get_last_fragment()
+                if fragment is None:
+                    raise RuntimeError("no current fragment")
+
+                bundle = Bundle()
+                if dialog_id is not None and dialog_id > 0:
+                    bundle.putLong("user_id", int(dialog_id))
+                elif dialog_id is not None:
+                    bundle.putLong("chat_id", int(-dialog_id))
+                if message_id is not None:
+                    bundle.putInt("message_id", int(message_id))
+
+                chat_activity = ChatActivity(bundle)
+                fragment.presentFragment(chat_activity)
+            except Exception as e:
+                self.log(f"Failed to open message directly, falling back: {e}")
+                BulletinHelper.show_info(
+                    _t("open_message_fallback", id=message_id, preview=entry.get("preview"))
+                )
+    return MessageTagsPlugin
+_XY52_XY52_MESSAGE_TAGS=(_xy52_load_xy52_message_tags,"xy52_message_tags","消息本地标签","给消息打标签搜索；默认关")
+def _xy52_load_xy52_log_viewer():
+    from base_plugin import BasePlugin, MethodHook
+    from client_utils import get_last_fragment
+    from ui.alert import AlertDialogBuilder
+    from hook_utils import find_class
+    from ui.bulletin import BulletinHelper
+    from java.lang import String, Throwable
+    from java.util import Locale
+    from ui.settings import Text, Input, Switch
+    from collections import deque
+    from datetime import datetime
+
+    __id__ = "log-viewer"
+    __name__ = "Log Viewer"
+    __description__ = "Saves logs and lets you view them"
+    __author__ = "@PESSDES"
+    __min_version__ = "11.12.0"
+    __icon__ = "FluentEmoji5/28"
+    __version__ = "1.0"
+
+    def show_alert(message:str, title: str):
+                current_fragment = get_last_fragment()
+                current_activity = current_fragment.getParentActivity()
+
+                progress_dialog_builder = AlertDialogBuilder(
+                    current_activity,
+                    AlertDialogBuilder.ALERT_TYPE_MESSAGE
+                )
+                progress_dialog_builder.set_message(message=message)
+                progress_dialog_builder.set_title(title=title)
+                progress_dialog_builder.show()
+                progress_dialog_builder.set_cancelable(True)
+
+    class Localization:
+        def __init__(self):
+            self.language = Locale.getDefault().getLanguage()
+            self.language = self.language if self.language in self._get_supported_languages() else "en"
+        
+        def get_string(self, string_key):
+            return self.strings[self.language].get(string_key, self.strings["en"].get(string_key, string_key))
+
+        def _get_supported_languages(self):
+            return self.strings.keys() 
+    
+        def __getitem__(self, key):
+            return self.get_string(key)
+    
+        strings = {
+            "ru": {
+                "APP_UTILS_CLASS_NOT_FOUND": "Не удалось найти класс AppUtils",
+                "LOG_INTERNAL_METHOD_NOT_FOUND": "Не удалось найти метод logInternal",
+                "HOOK_FAILED": "Не удалось хукнуть метод logInternal",
+                "SHOW_LOGS": "Показать логи",
+                "MAX_LOGS": "Максимальное количество логов",
+                "MAX_LOGS_SUBTEXT": "Определяет максимальную длину массива логов. Только числа.",
+                "SHOW_DATE": "Показывать дату логов",
+                "CLEAR_LOGS": "Очистить буффер логов",
+            },
+            "en": {
+                "APP_UTILS_CLASS_NOT_FOUND": "AppUtils class not found",
+                "LOG_INTERNAL_METHOD_NOT_FOUND": "logInternal method not found",
+                "HOOK_FAILED": "Hook failed",
+                "SHOW_LOGS": "View logs",
+                "MAX_LOGS": "Max logs count",
+                "MAX_LOGS_SUBTEXT": "Determines the maximum length of the log array. Only numbers.",
+                "SHOW_DATE": "Show date",
+                "CLEAR_LOGS": "Clear logs"
+            }
+        }
+
+    strings = Localization()
+
+    max_len = 100
+    logs = deque(maxlen=max_len)
+
+    class LogViewerPlugin(BasePlugin):
+        def on_plugin_load(self):
+            AppUtils = find_class("com.exteragram.messenger.utils.AppUtils")
+            if not AppUtils:
+                error = strings["APP_UTILS_CLASS_NOT_FOUND"]
+                self.log(error)
+                BulletinHelper.show_error(f'[Log Viewer] f{error}')
+                return
+            try:
+                IntegerType = find_class("java.lang.Integer").TYPE
+
+                method_to_hook = AppUtils.getClass().getDeclaredMethod("logInternal", String, Throwable, IntegerType)
+                method_to_hook.setAccessible(True)
+            except Exception as e:
+                error = strings["LOG_INTERNAL_METHOD_NOT_FOUND"]
+                self.log(f'{error}: {e}')
+                BulletinHelper.show_error(f'[Log Viewer] {error}: {e}')
+        
+            handler_instance = LogHooker(self)
+            unhook_obj = self.hook_method(method_to_hook, handler_instance, 10)
+        
+            if not unhook_obj:
+                error = strings["HOOK_FAILED"]
+                self.log(error)
+                BulletinHelper.show_error(f'[Log Viewer] {error}')
+    
+        def create_settings(self):
+             return [
+                 Text(
+                     text=f"{strings['SHOW_LOGS']} ({f'{logs.maxlen}+' if logs.__len__() > logs.maxlen else logs.__len__().__str__()})", 
+                     icon="filled_views",
+                     on_click=self.show_logs),
+                 Input(
+                     key="max_len",
+                     text=strings["MAX_LOGS"], 
+                     default=100, 
+                     subtext=strings["MAX_LOGS_SUBTEXT"],
+                     on_change=self.on_maxlen_change
+                 ),
+                 Switch(
+                     key="show_date",
+                     text=strings["SHOW_DATE"],
+                     default=True,
+                     icon="input_calendar1"
+                 ),
+                 Text(
+                     text=strings["CLEAR_LOGS"],
+                     icon="msg_clearcache",
+                     red = True,
+                     on_click=self.clear_logs
+                 )
+             ]
+         
+        def on_maxlen_change(self, value: str):
+            if value.isdigit():
+                max_len = int(value)
+                logs = deque(logs, maxlen=max_len)
+            else:
+                self.set_setting("max_len", max_len.__str__())
+      
+        def clear_logs(self, view):
+            logs.clear()
+      
+        def show_logs(self, view):
+            str_logs = "\n".join(map(lambda x: f'[{x.date}] {x.message}' if self.get_setting("show_date", True) else x.message, logs))
+            show_alert(str_logs, "Login Viewer")
+
+    class Log:
+        def __init__(self, message):
+            self.message = message
+            self.date = datetime.now().time()
+    
+   
+    class LogHooker(MethodHook):
+    
+        def __init__(self, plugin):
+            self.plugin = plugin
+        
+        def before_hooked_method(self, param):
+            logs.append(Log(param.args[0]))
+    return LogViewerPlugin
+_XY52_XY52_LOG_VIEWER=(_xy52_load_xy52_log_viewer,"xy52_log_viewer","日志查看","保存查看日志；默认关")
+_XY52_ITEMS=[_XY52_XY52_TTS,_XY52_XY52_LOCAL_PIN,_XY52_XY52_METADATA,_XY52_XY52_UNLIMITED_PINS,_XY52_XY52_MESSAGE_TAGS,_XY52_XY52_LOG_VIEWER]
+
+_xy52_orig_load=getattr(XiaoyuToolboxPack,"on_plugin_load",None)
+_xy52_orig_unload=getattr(XiaoyuToolboxPack,"on_plugin_unload",None)
+_xy52_orig_settings=XiaoyuToolboxPack.create_settings
+def _xy52_load(self,*a,**k):
+    r=_xy52_orig_load(self,*a,**k) if _xy52_orig_load else None
+    self._xy52_subs=[]
+    for _loader,_key,_zh,_desc in _XY52_ITEMS:
+        try:
+            if not self.get_setting(_key,False): continue
+            _sub=_loader()()
+            try:
+                _sub.get_setting=self.get_setting; _sub.set_setting=self.set_setting
+            except Exception: pass
+            _sub.on_plugin_load(); self._xy52_subs.append(_sub)
+        except Exception: pass
+    return r
+def _xy52_unload(self,*a,**k):
+    for _sub in getattr(self,"_xy52_subs",[]):
+        try: _sub.on_plugin_unload()
+        except Exception: pass
+    self._xy52_subs=[]
+    return _xy52_orig_unload(self,*a,**k) if _xy52_orig_unload else None
+def _xy52_settings(self,*a,**k):
+    rows=list(_xy52_orig_settings(self,*a,**k))
+    try:
+        from ui.settings import Header,Switch
+        rows.append(Header(text="v1.3.52 新挖入（默认关）"))
+        for _loader,_key,_zh,_desc in _XY52_ITEMS:
+            rows.append(Switch(key=_key,text=_zh,subtext=_desc,default=False))
+    except Exception: pass
+    return rows
+try:
+    XiaoyuToolboxPack.on_plugin_load=_xy52_load; XiaoyuToolboxPack.on_plugin_unload=_xy52_unload; XiaoyuToolboxPack.create_settings=_xy52_settings
+except Exception: pass
+

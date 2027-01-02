@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-安全工具合集·小鱼版 v1.3.51
+安全工具合集·小鱼版 v1.3.52
 v1.3.51：pending 回写雷已除；补流畅优先行与英文设置；长按菜单变体新装默认关（菜单短）；推荐不再开服务消息清理；自动检查更新默认关。
 13 件 clean-room 重写合并（原插件无许可证，只按功能规格重写简化替代，
 原作者署名见各组件组头；作者引流已删，联网项默认关/自备）。
@@ -11,7 +11,7 @@ __id__ = "xiaoyu_safety_pack"
 __name__ = "安全工具合集·小鱼版"
 __description__ = '隐私安全和清理，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.51"
+__version__ = "1.3.52"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -10639,4 +10639,1128 @@ try:
     XiaoyuSafetyPack.create_settings = _xy50_settings
 except Exception:
     pass
+
+# ===== v1.3.52 挖入新件（默认关带开关，关着不加载不进菜单）=====
+def _xy52_load_xy52_metadata_stripper():
+    import os
+    import shutil
+    import uuid
+    import zipfile
+    from typing import Any, Dict, Iterable, Optional, Set
+
+    from PIL import Image
+    from android.media import ExifInterface
+    from android.widget import Toast
+    from org.telegram.messenger import ApplicationLoader
+
+    from android_utils import log, run_on_ui_thread
+    from base_plugin import BasePlugin, HookResult, HookStrategy
+
+    __id__ = "metadata_stripper_pro"
+    __name__ = "Metadata Stripper"
+    __description__ = "Removes metadata from photos, videos, and document files before sending."
+    __author__ = "@QefozizPlug"
+    __version__ = "1.1.0"
+    __icon__ = "exteraPlugins/1"
+    __min_version__ = "11.12.0"
+
+    IMAGE_EXTENSIONS = {"jpg", "jpeg", "png", "webp", "heic", "heif"}
+    OPENXML_EXTENSIONS = {
+        "docx", "docm", "dotx", "dotm",
+        "xlsx", "xlsm", "xltx", "xltm",
+        "pptx", "pptm", "potx", "potm",
+    }
+    ODF_EXTENSIONS = {"odt", "ott", "ods", "ots", "odp", "otp", "odg", "otg", "odf"}
+
+    DIRECT_PATH_FIELDS = {
+        "path",
+        "imagePath",
+        "videoPath",
+        "documentPath",
+        "filePath",
+        "audioPath",
+        "attachPath",
+    }
+    COLLECTION_FIELDS = {
+        "photoPathsArray",
+        "videoPathsArray",
+        "documentPathsArray",
+        "mediaPathsArray",
+        "paths",
+    }
+    INNER_MEDIA_FIELDS = {"path", "imagePath", "videoPath", "filePath", "documentPath", "audioPath"}
+
+    EXIF_TAGS_TO_CLEAR = [
+        ExifInterface.TAG_GPS_LATITUDE,
+        ExifInterface.TAG_GPS_LONGITUDE,
+        ExifInterface.TAG_GPS_ALTITUDE,
+        ExifInterface.TAG_GPS_LATITUDE_REF,
+        ExifInterface.TAG_GPS_LONGITUDE_REF,
+        ExifInterface.TAG_GPS_DATESTAMP,
+        ExifInterface.TAG_GPS_TIMESTAMP,
+        ExifInterface.TAG_DATETIME,
+        ExifInterface.TAG_DATETIME_ORIGINAL,
+        ExifInterface.TAG_DATETIME_DIGITIZED,
+        ExifInterface.TAG_MAKE,
+        ExifInterface.TAG_MODEL,
+        ExifInterface.TAG_SOFTWARE,
+        ExifInterface.TAG_ARTIST,
+        ExifInterface.TAG_COPYRIGHT,
+        ExifInterface.TAG_IMAGE_DESCRIPTION,
+        ExifInterface.TAG_USER_COMMENT,
+    ]
+
+
+    def _copy_without_fs_metadata(input_path: str, output_path: str) -> None:
+        with open(input_path, "rb") as src, open(output_path, "wb") as dst:
+            shutil.copyfileobj(src, dst)
+
+
+    def _strip_image_metadata(input_path: str, output_path: str) -> None:
+        with Image.open(input_path) as img:
+            image_to_save = img
+            fmt = img.format
+            if fmt == "JPEG" and img.mode not in {"RGB", "L"}:
+                image_to_save = img.convert("RGB")
+            image_to_save.save(output_path, format=fmt)
+
+
+    def _strip_zip_document_metadata(input_path: str, output_path: str, ext: str) -> None:
+        remove_names = set()
+        if ext in OPENXML_EXTENSIONS:
+            remove_names.update({"docProps/core.xml", "docProps/app.xml", "docProps/custom.xml"})
+        if ext in ODF_EXTENSIONS:
+            remove_names.add("meta.xml")
+
+        with zipfile.ZipFile(input_path, "r") as zin, zipfile.ZipFile(output_path, "w") as zout:
+            for item in zin.infolist():
+                if item.filename in remove_names:
+                    continue
+
+                data = zin.read(item.filename)
+                clean_info = zipfile.ZipInfo(item.filename, date_time=(1980, 1, 1, 0, 0, 0))
+                clean_info.compress_type = item.compress_type
+                clean_info.external_attr = item.external_attr
+                clean_info.internal_attr = item.internal_attr
+                clean_info.create_system = item.create_system
+                clean_info.extra = b""
+                clean_info.comment = b""
+                zout.writestr(clean_info, data)
+
+
+    def _try_clear_exif_metadata(path: str) -> None:
+        try:
+            exif = ExifInterface(path)
+            changed = False
+            for tag in EXIF_TAGS_TO_CLEAR:
+                if exif.getAttribute(tag) is not None:
+                    exif.setAttribute(tag, None)
+                    changed = True
+            if changed:
+                exif.saveAttributes()
+        except Exception:
+            # Not all formats support ExifInterface.
+            pass
+
+
+    def clean_media_file(input_path: str, output_path: str) -> bool:
+        try:
+            ext = os.path.splitext(input_path)[1].lower().lstrip(".")
+
+            if ext in IMAGE_EXTENSIONS:
+                _strip_image_metadata(input_path, output_path)
+            elif ext in OPENXML_EXTENSIONS or ext in ODF_EXTENSIONS:
+                _strip_zip_document_metadata(input_path, output_path, ext)
+            else:
+                _copy_without_fs_metadata(input_path, output_path)
+
+            _try_clear_exif_metadata(output_path)
+            return True
+        except Exception as exc:
+            log("[metadata_stripper_pro] Failed to clean file '{0}': {1}".format(input_path, exc))
+            try:
+                if os.path.exists(output_path):
+                    os.remove(output_path)
+            except Exception:
+                pass
+            return False
+
+
+    def _is_existing_file(path: Any) -> bool:
+        return isinstance(path, str) and bool(path) and os.path.isfile(path)
+
+
+    def _set_collection_item(collection: Any, index: int, value: str) -> bool:
+        try:
+            collection[index] = value
+            return True
+        except Exception:
+            pass
+
+        try:
+            collection.set(index, value)
+            return True
+        except Exception:
+            return False
+
+
+    def _iter_collection(collection: Any) -> Iterable[Any]:
+        if collection is None or isinstance(collection, (str, bytes)):
+            return []
+        try:
+            return list(collection)
+        except Exception:
+            return []
+
+
+    class MetadataStripperPlugin(BasePlugin):
+        def on_plugin_load(self):
+            self.add_on_send_message_hook(priority=100)
+            self.log("MetadataStripper loaded")
+
+        def _candidate_path_fields(self, obj: Any) -> Set[str]:
+            fields = set(DIRECT_PATH_FIELDS)
+            try:
+                for name in dir(obj):
+                    low = name.lower()
+                    if low.endswith("path") or low.endswith("filepath"):
+                        fields.add(name)
+            except Exception:
+                pass
+            return fields
+
+        def _candidate_collection_fields(self, obj: Any) -> Set[str]:
+            fields = set(COLLECTION_FIELDS)
+            try:
+                for name in dir(obj):
+                    low = name.lower()
+                    if low.endswith("paths") or low.endswith("array"):
+                        fields.add(name)
+            except Exception:
+                pass
+            return fields
+
+        def on_send_message_hook(self, account: int, params: Any) -> HookResult:
+            cache_dir = ApplicationLoader.applicationContext.getCacheDir().getAbsolutePath()
+            cleaned_cache = {}  # type: Dict[str, str]
+            replaced_count = 0
+
+            def get_cleaned_path(original_path: str) -> Optional[str]:
+                if original_path in cleaned_cache:
+                    cached = cleaned_cache[original_path]
+                    return cached or None
+
+                ext = os.path.splitext(original_path)[1]
+                clean_name = "clean_{0}{1}".format(uuid.uuid4().hex, ext)
+                clean_path = os.path.join(cache_dir, clean_name)
+
+                if clean_media_file(original_path, clean_path):
+                    cleaned_cache[original_path] = clean_path
+                    return clean_path
+
+                cleaned_cache[original_path] = ""
+                return None
+
+            for field_name in self._candidate_path_fields(params):
+                try:
+                    current_value = getattr(params, field_name, None)
+                except Exception:
+                    continue
+
+                if not _is_existing_file(current_value):
+                    continue
+
+                cleaned = get_cleaned_path(current_value)
+                if cleaned and cleaned != current_value:
+                    try:
+                        setattr(params, field_name, cleaned)
+                        replaced_count += 1
+                    except Exception:
+                        pass
+
+            for collection_field in self._candidate_collection_fields(params):
+                try:
+                    collection = getattr(params, collection_field, None)
+                except Exception:
+                    continue
+
+                if not collection:
+                    continue
+
+                for index, item in enumerate(_iter_collection(collection)):
+                    if _is_existing_file(item):
+                        cleaned = get_cleaned_path(item)
+                        if cleaned and cleaned != item and _set_collection_item(collection, index, cleaned):
+                            replaced_count += 1
+                        continue
+
+                    for inner_field in INNER_MEDIA_FIELDS:
+                        try:
+                            inner_value = getattr(item, inner_field, None)
+                        except Exception:
+                            continue
+
+                        if not _is_existing_file(inner_value):
+                            continue
+
+                        cleaned = get_cleaned_path(inner_value)
+                        if cleaned and cleaned != inner_value:
+                            try:
+                                setattr(item, inner_field, cleaned)
+                                replaced_count += 1
+                            except Exception:
+                                pass
+
+            if replaced_count > 0:
+                self.log("Metadata stripped for {0} media path(s)".format(replaced_count))
+
+                def show_toast():
+                    Toast.makeText(
+                        ApplicationLoader.applicationContext,
+                        "Metadata removed: {0}".format(replaced_count),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+
+                run_on_ui_thread(show_toast)
+                return HookResult(strategy=HookStrategy.MODIFY, params=params)
+
+            return HookResult(strategy=HookStrategy.DEFAULT)
+    return MetadataStripperPlugin
+_XY52_XY52_METADATA_STRIPPER=(_xy52_load_xy52_metadata_stripper,"xy52_metadata_stripper","发送前去元数据","照片视频文件去元数据；默认关")
+def _xy52_load_xy52_mute_person():
+    __id__ = "mute_person"
+    __name__ = "Mute Person"
+    __description__ = "Отключает уведомления от конкретного человека в чате, группе или канале - при этом уведомления от остальных участников продолжают приходить как обычно."
+    __version__ = "2.0"
+    __author__ = "@van1lLove"
+    __min_version__ = "11.12.0"
+
+    import json
+    import time
+    import traceback
+
+    from base_plugin import BasePlugin, MenuItemData, MenuItemType, MethodHook
+    from ui.bulletin import BulletinHelper
+    from ui.settings import Header, Switch, Text
+    from client_utils import get_last_fragment
+    from android_utils import OnClickListener
+    from java import dynamic_proxy
+
+    from java.util import ArrayList
+    from java.util.concurrent import CountDownLatch
+    from java.lang import Boolean, Long as JLong
+
+    from android.widget import LinearLayout, TextView
+    from android.view import Gravity
+    from android.graphics import Typeface
+
+    from org.telegram.messenger import NotificationsController, MessagesController, UserConfig, AndroidUtilities
+    from org.telegram.ui.ActionBar import AlertDialog, Theme
+    from org.telegram.ui import ChatActivity
+    from android.os import Bundle
+
+    jbool = Boolean.TYPE
+
+    ICON_MUTE = "msg_mute"
+    ICON_UNMUTE = "msg_unmute"
+
+    DURATION_PRESETS = (
+        ("На 8 часов", 8 * 3600),
+        ("Навсегда", 0),
+    )
+
+
+    # ---------------------------------------------------------------------------
+    # Хранилище: два словаря {key: until_timestamp}.
+    #   everywhere -> {"user_id": until, ...}             глобальный мьют
+    #   here       -> {"dialog_id:user_id": until, ...}    мьют только в этом чате
+    #   until == 0 значит "навсегда", иначе — unix-время истечения мьюта.
+    # ---------------------------------------------------------------------------
+    class MuteStore:
+        def __init__(self, plugin):
+            self.plugin = plugin
+            try:
+                data = json.loads(self.plugin.get_setting("mute_data", "{}"))
+            except Exception:
+                data = {}
+            self.everywhere = self._normalize(data.get("everywhere", []))
+            self.here = self._normalize(data.get("here", []))
+
+        def _normalize(self, raw):
+            if isinstance(raw, list):
+                return {str(k): 0 for k in raw}
+            return {str(k): int(v) for k, v in raw.items()}
+
+        def _save(self):
+            self.plugin.set_setting("mute_data", json.dumps({
+                "everywhere": self.everywhere, "here": self.here}))
+
+        def _key(self, dialog_id, user_id):
+            return f"{dialog_id}:{user_id}"
+
+        def _active(self, store, key):
+            if key not in store:
+                return False
+            until = store[key]
+            if until and until < int(time.time()):
+                store.pop(key, None)
+                self._save()
+                return False
+            return True
+
+        def is_muted(self, dialog_id, user_id):
+            return self._active(self.everywhere, str(user_id)) or self._active(self.here, self._key(dialog_id, user_id))
+
+        def mute_everywhere(self, user_id, until=0):
+            self.everywhere[str(user_id)] = until
+            self._save()
+
+        def mute_here(self, dialog_id, user_id, until=0):
+            self.here[self._key(dialog_id, user_id)] = until
+            self._save()
+
+        def unmute(self, dialog_id, user_id):
+            self.everywhere.pop(str(user_id), None)
+            self.here.pop(self._key(dialog_id, user_id), None)
+            self._save()
+
+        def list_entries(self):
+            now = int(time.time())
+            changed = False
+            result = []
+            for key, until in list(self.everywhere.items()):
+                if until and until < now:
+                    self.everywhere.pop(key, None)
+                    changed = True
+                    continue
+                result.append(("everywhere", 0, int(key), until))
+            for key, until in list(self.here.items()):
+                if until and until < now:
+                    self.here.pop(key, None)
+                    changed = True
+                    continue
+                dlg_str, uid_str = key.split(":", 1)
+                result.append(("here", int(dlg_str), int(uid_str), until))
+            if changed:
+                self._save()
+            return result
+
+
+    # ---------------------------------------------------------------------------
+    # Фильтр push-уведомлений: processNewMessages получает список ДО принятия
+    # решения о показе пуша — просто выкидываем сообщения заглушённых людей.
+    # ---------------------------------------------------------------------------
+    class ProcessNewMessagesHook(MethodHook):
+        def __init__(self, plugin):
+            self.plugin = plugin
+
+        def before_hooked_method(self, param):
+            try:
+                if not self.plugin.get_setting("enabled", True):
+                    return
+                messages = param.args[0]
+                if messages is None:
+                    return
+                skip_mentions = self.plugin.get_setting("notify_mentions", True)
+                for i in range(messages.size() - 1, -1, -1):
+                    msg = messages.get(i)
+                    try:
+                        sender_id = int(msg.getSenderId())
+                        dialog_id = int(msg.getDialogId())
+                    except Exception:
+                        continue
+                    if not self.plugin.store.is_muted(dialog_id, sender_id):
+                        continue
+                    if skip_mentions:
+                        try:
+                            if bool(msg.messageOwner.mentioned):
+                                continue
+                        except Exception:
+                            pass
+                    messages.remove(i)
+            except Exception as e:
+                self.plugin.log(f"[MuteSender] filter error: {e}\n{traceback.format_exc()}")
+
+
+    def dlg_listener(fn):
+        class _L(dynamic_proxy(AlertDialog.OnButtonClickListener)):
+            def onClick(self, d, w):
+                try:
+                    fn()
+                except Exception:
+                    traceback.print_exc()
+        return _L()
+
+
+    class MuteSenderPlugin(BasePlugin):
+        def __init__(self):
+            super().__init__()
+            self.hook_notify = None
+            self.store = None
+
+        def create_settings(self):
+            return [
+                Header("Mute Person"),
+                Switch(key="enabled", text="Включено",
+                       subtext="Управление — долгим тапом по сообщению человека в чате -> "
+                               "«Уведомления от этого человека» -> выберите действие в диалоге.",
+                       default=True),
+                Text(text="Заглушённые", on_click=self._on_list_click),
+                Switch(key="notify_mentions", text="Не заглушать упоминания и ответы", default=True),
+            ]
+
+        def _get_activity(self):
+            try:
+                f = get_last_fragment()
+                return f.getParentActivity() if f is not None else None
+            except Exception:
+                return None
+
+        def _own_id(self):
+            try:
+                return int(UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId())
+            except Exception:
+                return 0
+
+        def _ids(self, context):
+            try:
+                message = context.get("message")
+                dialog_id = int(context.get("dialog_id") or 0)
+                sender_id = int(message.getSenderId()) if message is not None else 0
+                return dialog_id, sender_id
+            except Exception as e:
+                self.log(f"[MuteSender] _ids error: {e}\n{traceback.format_exc()}")
+                return 0, 0
+
+        def handle_menu_click(self, context):
+            try:
+                dialog_id, sender_id = self._ids(context)
+                if sender_id == 0:
+                    BulletinHelper.show_success("Mute Sender: не удалось определить отправителя", get_last_fragment())
+                    return
+
+                if sender_id == self._own_id():
+                    BulletinHelper.show_success("Нельзя заглушить самого себя", get_last_fragment())
+                    return
+
+                activity = self._get_activity()
+                if activity is None:
+                    return
+
+                builder = AlertDialog.Builder(activity)
+
+                if self.store.is_muted(dialog_id, sender_id):
+                    builder.setTitle("Уведомления от этого человека")
+                    builder.setMessage("Сейчас заглушены. Включить обратно?")
+                    builder.setPositiveButton("Включить", dlg_listener(
+                        lambda: self._do_unmute(dialog_id, sender_id)))
+                    builder.setNegativeButton("Отмена", None)
+                else:
+                    builder.setTitle("Отключить уведомления от этого человека")
+                    builder.setNeutralButton("Отмена", None)
+                    builder.setNegativeButton("Везде", dlg_listener(
+                        lambda: self._ask_duration(dialog_id, sender_id, True)))
+                    builder.setPositiveButton("Здесь", dlg_listener(
+                        lambda: self._ask_duration(dialog_id, sender_id, False)))
+
+                builder.show()
+            except Exception as e:
+                self.log(f"[MuteSender] handle_menu_click error: {e}\n{traceback.format_exc()}")
+
+        def _ask_duration(self, dialog_id, sender_id, everywhere):
+            try:
+                activity = self._get_activity()
+                if activity is None:
+                    return
+                builder = AlertDialog.Builder(activity)
+                builder.setTitle("На какой срок?")
+                builder.setNeutralButton("Отмена", None)
+                builder.setNegativeButton(DURATION_PRESETS[0][0], dlg_listener(
+                    lambda: self._do_mute(dialog_id, sender_id, everywhere, DURATION_PRESETS[0][1])))
+                builder.setPositiveButton(DURATION_PRESETS[1][0], dlg_listener(
+                    lambda: self._do_mute(dialog_id, sender_id, everywhere, DURATION_PRESETS[1][1])))
+                builder.show()
+            except Exception as e:
+                self.log(f"[MuteSender] ask duration error: {e}\n{traceback.format_exc()}")
+
+        def _do_mute(self, dialog_id, sender_id, everywhere, duration_sec):
+            until = int(time.time()) + duration_sec if duration_sec else 0
+            if everywhere:
+                self.store.mute_everywhere(sender_id, until)
+            else:
+                self.store.mute_here(dialog_id, sender_id, until)
+            scope_text = " везде" if everywhere else " в этом чате"
+            duration_text = "" if duration_sec == 0 else f" на {self._format_duration(duration_sec)}"
+            BulletinHelper.show_success(
+                f"Уведомления от этого человека отключены{scope_text}{duration_text}", get_last_fragment())
+
+        def _do_unmute(self, dialog_id, sender_id):
+            self.store.unmute(dialog_id, sender_id)
+            BulletinHelper.show_success("Уведомления от этого человека снова включены", get_last_fragment())
+
+        def _format_duration(self, seconds):
+            hours = seconds // 3600
+            if hours >= 1:
+                return f"{hours} ч"
+            minutes = max(1, seconds // 60)
+            return f"{minutes} мин"
+
+        def _format_remaining(self, until):
+            if not until:
+                return "навсегда"
+            remaining = until - int(time.time())
+            if remaining <= 0:
+                return "истекает"
+            return f"ещё {self._format_duration(remaining)}"
+
+        # ---- экран настроек -> «Заглушённые» --------------------------------
+
+        def _get_user_name(self, account, user_id):
+            try:
+                mc = MessagesController.getInstance(account)
+                user = mc.getUser(JLong.valueOf(user_id))
+                if user is not None:
+                    name = f"{user.first_name or ''} {user.last_name or ''}".strip()
+                    return name or str(user_id)
+            except Exception:
+                pass
+            return str(user_id)
+
+        def _get_dialog_title(self, account, dialog_id):
+            try:
+                mc = MessagesController.getInstance(account)
+                if dialog_id > 0:
+                    user = mc.getUser(JLong.valueOf(dialog_id))
+                    if user is not None:
+                        return f"{user.first_name or ''} {user.last_name or ''}".strip() or str(dialog_id)
+                else:
+                    chat = mc.getChat(JLong.valueOf(-dialog_id))
+                    if chat is not None:
+                        return chat.title
+            except Exception:
+                pass
+            return str(dialog_id)
+
+        def _on_list_click(self, view):
+            try:
+                activity = self._get_activity()
+                if activity is None:
+                    return
+
+                entries = self.store.list_entries()
+                account = UserConfig.selectedAccount
+
+                builder = AlertDialog.Builder(activity)
+                builder.setTitle("Заглушённые")
+
+                container = LinearLayout(activity)
+                container.setOrientation(LinearLayout.VERTICAL)
+                pad = AndroidUtilities.dp(8)
+                container.setPadding(pad, pad, pad, pad)
+
+                dialog_ref = []
+                if not entries:
+                    self._add_empty_row(container)
+                else:
+                    for scope, dialog_id, user_id, until in entries:
+                        row = self._build_list_row(activity, account, scope, dialog_id, user_id, until, container, dialog_ref)
+                        container.addView(row)
+
+                builder.setView(container)
+                builder.setPositiveButton("Закрыть", None)
+                dialog = builder.show()
+                dialog_ref.append(dialog)
+            except Exception as e:
+                self.log(f"[MuteSender] list screen error: {e}\n{traceback.format_exc()}")
+
+        def _add_empty_row(self, container):
+            empty_tv = TextView(container.getContext())
+            empty_tv.setText("Список пуст")
+            empty_tv.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText))
+            empty_tv.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(8),
+                                 AndroidUtilities.dp(8), AndroidUtilities.dp(8))
+            container.addView(empty_tv)
+
+        def _build_list_row(self, activity, account, scope, dialog_id, user_id, until, container, dialog_ref):
+            row = LinearLayout(activity)
+            row.setOrientation(LinearLayout.HORIZONTAL)
+            row.setGravity(Gravity.CENTER_VERTICAL)
+            row.setPadding(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(8))
+
+            text_col = LinearLayout(activity)
+            text_col.setOrientation(LinearLayout.VERTICAL)
+            text_col_params = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0)
+            text_col_params.setMargins(0, 0, AndroidUtilities.dp(10), 0)
+
+            name_tv = TextView(activity)
+            name_tv.setText(self._get_user_name(account, user_id))
+            name_tv.setTypeface(Typeface.DEFAULT_BOLD)
+            name_tv.setTextSize(1, 15.0)
+            name_tv.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText))
+            text_col.addView(name_tv)
+
+            scope_text = "везде" if scope == "everywhere" else f"в чате «{self._get_dialog_title(account, dialog_id)}»"
+            sub_tv = TextView(activity)
+            sub_tv.setText(f"{scope_text} · {self._format_remaining(until)}")
+            sub_tv.setTextSize(1, 13.0)
+            sub_tv.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText))
+            text_col.addView(sub_tv)
+
+            row.addView(text_col, text_col_params)
+
+            target_dialog_id = dialog_id if scope == "here" else user_id
+            text_col.setOnClickListener(OnClickListener(
+                lambda *_: self._open_chat_from_list(target_dialog_id, dialog_ref)))
+
+            unmute_tv = TextView(activity)
+            unmute_tv.setText("Снять")
+            try:
+                unmute_tv.setTextColor(Theme.getColor(Theme.key_text_RedRegular))
+            except Exception:
+                pass
+            unmute_tv.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(8),
+                                  AndroidUtilities.dp(8), AndroidUtilities.dp(8))
+            row_dialog_id = dialog_id if scope == "here" else 0
+            unmute_tv.setOnClickListener(OnClickListener(
+                lambda *_: self._unmute_from_list(row_dialog_id, user_id, row, container)))
+            row.addView(unmute_tv)
+
+            return row
+
+        def _unmute_from_list(self, dialog_id, user_id, row, container):
+            try:
+                self.store.unmute(dialog_id, user_id)
+                container.removeView(row)
+                if container.getChildCount() == 0:
+                    self._add_empty_row(container)
+                BulletinHelper.show_success("Уведомления снова включены", get_last_fragment())
+            except Exception as e:
+                self.log(f"[MuteSender] unmute from list error: {e}\n{traceback.format_exc()}")
+
+        def _open_chat_from_list(self, dialog_id, dialog_ref):
+            try:
+                if dialog_ref:
+                    try:
+                        dialog_ref[0].dismiss()
+                    except Exception:
+                        pass
+                fragment = get_last_fragment()
+                if fragment is None:
+                    return
+                args = Bundle()
+                if dialog_id > 0:
+                    args.putLong("user_id", dialog_id)
+                else:
+                    args.putLong("chat_id", -dialog_id)
+                fragment.presentFragment(ChatActivity(args))
+            except Exception as e:
+                self.log(f"[MuteSender] open chat error: {e}\n{traceback.format_exc()}")
+
+        # ---- загрузка / выгрузка -------------------------------------------
+
+        def on_plugin_load(self):
+            self.store = MuteStore(self)
+            try:
+                self.add_menu_item(MenuItemData(
+                    menu_type=MenuItemType.MESSAGE_CONTEXT_MENU,
+                    text="Уведомления от этого человека",
+                    icon=ICON_MUTE,
+                    on_click=self.handle_menu_click,
+                    priority=100,
+                ))
+            except Exception as e:
+                self.log(f"[MuteSender] add_menu_item error: {e}\n{traceback.format_exc()}")
+
+            try:
+                notify_method = NotificationsController.getClass().getDeclaredMethod(
+                    "processNewMessages", ArrayList, jbool, jbool, CountDownLatch
+                )
+                self.hook_notify = self.hook_method(notify_method, ProcessNewMessagesHook(self))
+            except Exception as e:
+                self.log(f"[MuteSender] hook processNewMessages error: {e}\n{traceback.format_exc()}")
+
+        def on_plugin_unload(self):
+            if self.hook_notify:
+                try:
+                    self.unhook_method(self.hook_notify)
+                except Exception:
+                    pass
+                self.hook_notify = None
+    return MuteSenderPlugin
+_XY52_XY52_MUTE_PERSON=(_xy52_load_xy52_mute_person,"xy52_mute_person","静音某人通知","关某人通知不退群；默认关")
+def _xy52_load_xy52_mention_blocker():
+    __id__          = "mention_blocker"
+    __name__        = "Mention Blocker"
+    __version__     = "1.8.0"
+    __description__ = "Блокирует уведомления при упоминании пользователями из ЧС, включая защиту от извлечения упоминаний из базы данных. Добавление в ЧС через три точки в профиле."
+    __author__      = "@chestertech & @useful_plugins"
+    __icon__        = "ic_ab_other"
+    __min_version__ = "11.0.0"
+    __settings__    = True
+
+    import json
+    import time
+
+    from java.io import File
+    from java.util import ArrayList
+    from java.lang import Long, Class
+    from java.util.concurrent import CountDownLatch
+    from java import jclass
+
+    from android.widget import EditText, LinearLayout
+    from android.view import ViewGroup
+    from android.text import InputType
+    from android.content import Context
+
+    from base_plugin import BasePlugin, MethodHook, MenuItemData, MenuItemType
+    from ui.settings import Header, Text, Divider
+    from ui.alert import AlertDialogBuilder
+    from ui.bulletin import BulletinHelper
+    from client_utils import get_last_fragment
+
+    MessagesController = jclass('org.telegram.messenger.MessagesController')
+    UserObject = jclass('org.telegram.messenger.UserObject')
+    ApplicationLoader = jclass('org.telegram.messenger.ApplicationLoader')
+    UserConfig = jclass('org.telegram.messenger.UserConfig')
+    MessageObject = jclass('org.telegram.messenger.MessageObject')
+
+    class BlacklistManager:
+        def __init__(self, context):
+            self.context = context
+            self.data_dir = File(context.getFilesDir(), "plugins_data")
+            if not self.data_dir.exists():
+                self.data_dir.mkdirs()
+            self.data_file = File(self.data_dir, "MentionBlockerBlacklist.json")
+            self.blacklist = set()
+            self.load()
+
+        def load(self):
+            if self.data_file.exists():
+                try:
+                    with open(self.data_file.getAbsolutePath(), 'r') as f:
+                        data = json.load(f)
+                        self.blacklist = set(int(uid) for uid in data.get("blacklist", []))
+                except Exception:
+                    self.blacklist = set()
+            else:
+                self.blacklist = set()
+                self.save()
+
+        def save(self):
+            try:
+                with open(self.data_file.getAbsolutePath(), 'w') as f:
+                    json.dump({"blacklist": [str(uid) for uid in self.blacklist]}, f, indent=4)
+            except Exception:
+                pass
+
+        def add(self, user_id):
+            self.blacklist.add(user_id)
+            self.save()
+
+        def remove(self, user_id):
+            self.blacklist.discard(user_id)
+            self.save()
+
+        def contains(self, user_id):
+            return user_id in self.blacklist
+
+        def get_all(self):
+            return self.blacklist.copy()
+
+        def clear(self):
+            self.blacklist.clear()
+            self.save()
+
+    class ProcessNewMessagesHook(MethodHook):
+        def __init__(self, plugin):
+            self.plugin = plugin
+
+        def before_hooked_method(self, param):
+            message_objects = param.args[0]
+            if self.plugin.blacklist is None or not message_objects:
+                return
+
+            removed_any = False
+            for i in range(message_objects.size() - 1, -1, -1):
+                msg_obj = message_objects.get(i)
+                from_id_obj = getattr(msg_obj.messageOwner, 'from_id', None)
+                sender_id = getattr(from_id_obj, 'user_id', 0) if from_id_obj else 0
+
+                if sender_id != 0 and self.plugin.blacklist.contains(sender_id):
+                    message_objects.remove(i)
+                    removed_any = True
+
+            if removed_any:
+                self.plugin.recent_blocked_time = time.time()
+
+    class ShowNotificationHook(MethodHook):
+        def __init__(self, plugin):
+            self.plugin = plugin
+
+        def before_hooked_method(self, param):
+            controller = param.thisObject
+            try:
+                field_push = controller.getClass().getDeclaredField("pushMessages")
+                field_push.setAccessible(True)
+                push_messages = field_push.get(controller)
+            except Exception:
+                return
+
+            blocked_recently = hasattr(self.plugin, 'recent_blocked_time') and (time.time() - self.plugin.recent_blocked_time < 2)
+
+            if (not push_messages or push_messages.size() == 0) and blocked_recently:
+                return
+
+            if push_messages and push_messages.size() > 0:
+                removed_any = False
+                for i in range(push_messages.size() - 1, -1, -1):
+                    msg_obj = push_messages.get(i)
+                    from_id_obj = getattr(msg_obj.messageOwner, 'from_id', None)
+                    sender_id = getattr(from_id_obj, 'user_id', 0) if from_id_obj else 0
+                
+                    if sender_id != 0 and self.plugin.blacklist.contains(sender_id):
+                        push_messages.remove(i)
+                        removed_any = True
+            
+    class Plugin(BasePlugin):
+        def __init__(self):
+            super().__init__()
+            self.blacklist = None
+            self.hooks = []
+            self.recent_blocked_time = 0
+
+        def on_plugin_load(self):
+            context = ApplicationLoader.applicationContext
+            if context:
+                self.blacklist = BlacklistManager(context)
+            self._setup_hooks()
+            self._setup_profile_menu()
+
+        def on_plugin_unload(self):
+            for hook in self.hooks:
+                try: hook.unhook()
+                except: pass
+            self.hooks.clear()
+
+        def _setup_hooks(self):
+            try:
+                ctrl_class = Class.forName("org.telegram.messenger.NotificationsController")
+            
+                p_list = Class.forName("java.util.ArrayList")
+                p_bool = jclass('java.lang.Boolean').TYPE
+                p_latch = Class.forName("java.util.concurrent.CountDownLatch")
+                m1 = ctrl_class.getDeclaredMethod("processNewMessages", [p_list, p_bool, p_bool, p_latch])
+                m1.setAccessible(True)
+                self.hooks.append(self.hook_method(m1, ProcessNewMessagesHook(self)))
+
+                m2 = ctrl_class.getDeclaredMethod("showOrUpdateNotification", [p_bool])
+                m2.setAccessible(True)
+                self.hooks.append(self.hook_method(m2, ShowNotificationHook(self)))
+            
+            except Exception:
+                pass
+
+        def _setup_profile_menu(self):
+            try:
+                self.add_menu_item(MenuItemData(
+                    menu_type=MenuItemType.PROFILE_ACTION_MENU,
+                    text="Добавить/Удалить в/из ЧС",
+                    icon="msg_block",
+                    on_click=self._menu_add_to_blacklist,
+                    priority=1000
+                ))
+            except Exception:
+                pass
+
+        def _menu_add_to_blacklist(self, ctx):
+            try:
+                if self.blacklist is None:
+                    return
+                fragment = ctx.get("fragment")
+                uid = self._get_profile_user_id(ctx, fragment)
+                if not uid:
+                    BulletinHelper.show("Не удалось определить ID пользователя")
+                    return
+                if self.blacklist.contains(uid):
+                    self._ask_remove_from_blacklist(uid, fragment)
+                    return
+                self.blacklist.add(uid)
+                BulletinHelper.show_success(f"{self._get_user_name(uid)} добавлен в ЧС", fragment or get_last_fragment())
+                self.reload_settings()
+            except Exception:
+                pass
+
+        def _ask_remove_from_blacklist(self, uid, fragment):
+            try:
+                parent = fragment.getParentActivity() if fragment else None
+                if parent is None:
+                    return
+                builder = AlertDialogBuilder(parent)
+                builder.set_title("Mention Blocker")
+                builder.set_message(f"{self._get_user_name(uid)} уже в чёрном списке. Убрать?")
+                builder.set_positive_button("Убрать", lambda d, w: self._remove_from_blacklist(uid, fragment))
+                builder.set_negative_button("Отмена", None)
+                builder.show()
+            except Exception:
+                pass
+
+        def _remove_from_blacklist(self, uid, fragment):
+            try:
+                self.blacklist.remove(uid)
+                BulletinHelper.show_success(f"{self._get_user_name(uid)} удалён из ЧС", fragment or get_last_fragment())
+                self.reload_settings()
+            except Exception:
+                pass
+
+        def _get_profile_user_id(self, ctx, fragment):
+            try:
+                uid = ctx.get("userId")
+                if uid and int(uid) > 0:
+                    return int(uid)
+            except Exception:
+                pass
+            try:
+                user = ctx.get("user")
+                if user is not None:
+                    uid = int(getattr(user, "id", 0) or 0)
+                    if uid > 0:
+                        return uid
+            except Exception:
+                pass
+            if fragment is not None:
+                try:
+                    cls = fragment.getClass()
+                    for name in ("userId", "user_id"):
+                        try:
+                            f = cls.getDeclaredField(name)
+                            f.setAccessible(True)
+                            val = f.get(fragment)
+                            if val is not None and int(val) > 0:
+                                return int(val)
+                        except Exception:
+                            pass
+                    try:
+                        m = cls.getDeclaredMethod("getDialogId")
+                        m.setAccessible(True)
+                        val = m.invoke(fragment)
+                        if val is not None and int(val) > 0:
+                            return int(val)
+                    except Exception:
+                        pass
+                    for name in ("dialogId", "dialog_id"):
+                        try:
+                            f = cls.getDeclaredField(name)
+                            f.setAccessible(True)
+                            val = f.get(fragment)
+                            if val is not None and int(val) > 0:
+                                return int(val)
+                        except Exception:
+                            pass
+                except Exception:
+                    pass
+            return 0
+
+        def _get_user_name(self, user_id):
+            try:
+                user = MessagesController.getInstance(UserConfig.selectedAccount).getUser(Long(user_id))
+                return UserObject.getUserName(user) if user else f"ID: {user_id}"
+            except:
+                return f"ID: {user_id}"
+
+        def create_settings(self):
+            return [
+                Header("Mention Blocker"),
+                Text("📋 Черный список", icon="msg_list", create_sub_fragment=self._create_blacklist_subpage),
+                Divider(),
+                Text(f"Версия: {__version__}", icon="msg_info")
+            ]
+
+        def _create_blacklist_subpage(self):
+            items = [Header("Управление ID"), Divider()]
+            if self.blacklist and self.blacklist.get_all():
+                for uid in sorted(self.blacklist.get_all()):
+                    items.append(Text(self._get_user_name(uid), icon="msg_user", 
+                                 on_click=lambda v, u=uid: self._confirm_remove(u)))
+            else:
+                items.append(Text("Список пуст", icon="msg_info"))
+        
+            items.extend([
+                Divider(),
+                Text("Добавить ID", icon="msg_add", on_click=self._show_add_dialog),
+                Text("Очистить всё", icon="msg_delete", on_click=self._confirm_clear)
+            ])
+            return items
+
+        def _show_add_dialog(self, _):
+            fragment = get_last_fragment()
+            if not fragment:
+                return
+            ctx = fragment.getParentActivity()
+            if not ctx:
+                return
+        
+            et = EditText(ctx)
+            et.setHint("ID пользователя")
+            et.setInputType(InputType.TYPE_CLASS_NUMBER)
+        
+            builder = AlertDialogBuilder(ctx)
+            builder.set_title("Добавить в ЧС")
+            builder.set_view(et)
+            builder.set_positive_button("OK", lambda d, w: self._add_id(et.getText().toString()))
+            builder.show()
+
+        def _add_id(self, val):
+            if val.isdigit():
+                self.blacklist.add(int(val))
+                BulletinHelper.show_success("Добавлено", get_last_fragment())
+                self.reload_settings()
+
+        def _confirm_remove(self, uid):
+            self.blacklist.remove(uid)
+            self.reload_settings()
+
+        def _confirm_clear(self, _):
+            self.blacklist.clear()
+            self.reload_settings()
+
+    def create_plugin():
+        return Plugin()
+    return Plugin
+_XY52_XY52_MENTION_BLOCKER=(_xy52_load_xy52_mention_blocker,"xy52_mention_blocker","黑名单@通知拦截","拦截黑名单提及通知；默认关")
+_XY52_ITEMS=[_XY52_XY52_METADATA_STRIPPER,_XY52_XY52_MUTE_PERSON,_XY52_XY52_MENTION_BLOCKER]
+
+_xy52_orig_load=getattr(XiaoyuSafetyPack,"on_plugin_load",None)
+_xy52_orig_unload=getattr(XiaoyuSafetyPack,"on_plugin_unload",None)
+_xy52_orig_settings=XiaoyuSafetyPack.create_settings
+def _xy52_load(self,*a,**k):
+    r=_xy52_orig_load(self,*a,**k) if _xy52_orig_load else None
+    self._xy52_subs=[]
+    for _loader,_key,_zh,_desc in _XY52_ITEMS:
+        try:
+            if not self.get_setting(_key,False): continue
+            _sub=_loader()()
+            try:
+                _sub.get_setting=self.get_setting; _sub.set_setting=self.set_setting
+            except Exception: pass
+            _sub.on_plugin_load(); self._xy52_subs.append(_sub)
+        except Exception: pass
+    return r
+def _xy52_unload(self,*a,**k):
+    for _sub in getattr(self,"_xy52_subs",[]):
+        try: _sub.on_plugin_unload()
+        except Exception: pass
+    self._xy52_subs=[]
+    return _xy52_orig_unload(self,*a,**k) if _xy52_orig_unload else None
+def _xy52_settings(self,*a,**k):
+    rows=list(_xy52_orig_settings(self,*a,**k))
+    try:
+        from ui.settings import Header,Switch
+        rows.append(Header(text="v1.3.52 新挖入（默认关）"))
+        for _loader,_key,_zh,_desc in _XY52_ITEMS:
+            rows.append(Switch(key=_key,text=_zh,subtext=_desc,default=False))
+    except Exception: pass
+    return rows
+try:
+    XiaoyuSafetyPack.on_plugin_load=_xy52_load; XiaoyuSafetyPack.on_plugin_unload=_xy52_unload; XiaoyuSafetyPack.create_settings=_xy52_settings
+except Exception: pass
 
