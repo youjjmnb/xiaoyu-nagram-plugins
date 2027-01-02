@@ -120,7 +120,7 @@ __id__ = "xiaoyu_glass_coexist"
 __name__ = "玻璃界面美化·小鱼版"
 __description__ = '界面变玻璃、更好看，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.41"
+__version__ = "1.3.42"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -576,28 +576,28 @@ def _prof_read_config(plugin, overrides=None):
             return overrides[key]
         return plugin.get_setting(key, default)
 
-    glass_on = bool(get("prof_liquid_glass", True))
-    gifts_on = bool(get("prof_floating_gift_bubbles", True))
-    music_on = bool(get("prof_dancing_music_sync", True))
+    glass_on = bool(get("prof_liquid_glass", False))
+    gifts_on = bool(get("prof_floating_gift_bubbles", False))
+    music_on = bool(get("prof_dancing_music_sync", False))
     classic = 1 if _prof_int(get("prof_ui_style", 0), 0) == 1 else 0
     return {
         "enabled": 1 if bool(get("prof_enabled", False)) else 0,
-        "avatar_color": 1 if bool(get("prof_adaptive_avatar_color", True)) else 0,
-        "circle_btns": 1 if bool(get("prof_circular_action_buttons", True)) else 0,
+        "avatar_color": 1 if bool(get("prof_adaptive_avatar_color", False)) else 0,
+        "circle_btns": 1 if bool(get("prof_circular_action_buttons", False)) else 0,
         "liquid_glass": 1 if glass_on else 0,
         "gift_bubbles": 1 if gifts_on else 0,
-        "bubble_drag": 1 if (gifts_on and bool(get("prof_interactive_bubbles", True))) else 0,
+        "bubble_drag": 1 if (gifts_on and bool(get("prof_interactive_bubbles", False))) else 0,
         "music_dance": 1 if music_on else 0,
-        "sys_music": 1 if (music_on and bool(get("prof_system_music_fallback", True))) else 0,
-        "glass_cards": 1 if bool(get("prof_glass_cards", True)) else 0,
-        "nav_pills": 1 if (glass_on and bool(get("prof_glass_nav_pills", True))) else 0,
+        "sys_music": 1 if (music_on and bool(get("prof_system_music_fallback", False))) else 0,
+        "glass_cards": 1 if bool(get("prof_glass_cards", False)) else 0,
+        "nav_pills": 1 if (glass_on and bool(get("prof_glass_nav_pills", False))) else 0,
         "media_tabs": classic,
-        "exp_fade": 1 if bool(get("prof_seamless_expanded_fade", True)) else 0,
-        "exp_center": 1 if bool(get("prof_center_expanded_title", True)) else 0,
-        "lower_labels": 1 if bool(get("prof_lowercase_labels", True)) else 0,
-        "press_swell": 1 if bool(get("prof_liquid_press_swell", True)) else 0,
-        "gpu_glass": 1 if (glass_on and bool(get("prof_gpu_liquid_glass", True))) else 0,
-        "gift_patterns": 1 if (gifts_on and bool(get("prof_gift_real_patterns", True))) else 0,
+        "exp_fade": 1 if bool(get("prof_seamless_expanded_fade", False)) else 0,
+        "exp_center": 1 if bool(get("prof_center_expanded_title", False)) else 0,
+        "lower_labels": 1 if bool(get("prof_lowercase_labels", False)) else 0,
+        "press_swell": 1 if bool(get("prof_liquid_press_swell", False)) else 0,
+        "gpu_glass": 1 if (glass_on and bool(get("prof_gpu_liquid_glass", False))) else 0,
+        "gift_patterns": 1 if (gifts_on and bool(get("prof_gift_real_patterns", False))) else 0,
         "classic_style": classic,
         "palette": _prof_int(get("prof_palette_style", 0), 0),
         "glass_str": _prof_int(get("prof_glass_intensity", 0), 0),
@@ -3289,7 +3289,7 @@ class XiaoyuGlassFusion(BasePlugin):
 
     def _prof_fine_tuning_settings(self):
         t = _prof_texts(self)
-        sw = lambda key, default=True: self._prof_make_switch(t, key, default)
+        sw = lambda key, default=False: self._prof_make_switch(t, key, default)
         sel = lambda key, items_key, default=0: self._prof_make_selector(t, key, items_key, default)
         return _expand_text_rows([
             Header(text=t["sub_music"]),
@@ -3297,7 +3297,7 @@ class XiaoyuGlassFusion(BasePlugin):
             sel("beat_sensitivity", "beat_sens_items", 1),
             sel("beat_sync_offset", "beat_off_items", 0),
             sel("avatar_pulse_strength", "av_pulses", 2),
-            sw("system_music_fallback", True),
+            sw("system_music_fallback", False),
             Divider(),
             Header(text=t["sub_gifts"]),
             sel("bubble_size", "bub_sizes", 1),
@@ -3307,25 +3307,25 @@ class XiaoyuGlassFusion(BasePlugin):
             sel("bubble_bounce_strength", "bounces", 1),
             sel("avatar_rim_mode", "av_rims", 0),
             sel("avatar_rim_color", "av_rim_cols", 0),
-            sw("gift_real_patterns", True),
-            sw("interactive_bubbles", True),
+            sw("gift_real_patterns", False),
+            sw("interactive_bubbles", False),
             Divider(),
             Header(text=t["sub_ui"]),
             sel("header_align_mode", "hdr_aligns", 0),
             sel("glass_intensity", "intensities", 0),
             sel("rim_style", "rims", 0),
-            sw("gpu_liquid_glass", True),
-            sw("glass_nav_pills", True),
-            sw("lowercase_labels", True),
-            sw("liquid_press_swell", True),
-            sw("seamless_expanded_fade", True),
-            sw("center_expanded_title", True),
+            sw("gpu_liquid_glass", False),
+            sw("glass_nav_pills", False),
+            sw("lowercase_labels", False),
+            sw("liquid_press_swell", False),
+            sw("seamless_expanded_fade", False),
+            sw("center_expanded_title", False),
         ])
 
     def _prof_settings_rows(self):
         _prof_engine.push_settings(self)
         t = _prof_texts(self)
-        sw = lambda key, default=True: self._prof_make_switch(t, key, default)
+        sw = lambda key, default=False: self._prof_make_switch(t, key, default)
         sel = lambda key, items_key, default=0: self._prof_make_selector(t, key, items_key, default)
 
         ft_title, ft_sub = t["fine_tuning"]
@@ -3359,19 +3359,19 @@ class XiaoyuGlassFusion(BasePlugin):
                                  "Keep it off when Group 2 header is on")),
             Header(text=t["sec_main"]),
             sw("enabled", False),
-            sw("adaptive_avatar_color", True),
+            sw("adaptive_avatar_color", False),
             sel("palette_style", "palettes", 0),
             Divider(),
             Header(text=t["sec_glass"]),
             sel("ui_style", "ui_styles", 0),
-            sw("circular_action_buttons", True),
-            sw("liquid_glass", True),
-            sw("glass_cards", True),
+            sw("circular_action_buttons", False),
+            sw("liquid_glass", False),
+            sw("glass_cards", False),
             sw("beta_glass_header", False),
             Divider(),
             Header(text=t["sec_motion"]),
-            sw("floating_gift_bubbles", True),
-            sw("dancing_music_sync", True),
+            sw("floating_gift_bubbles", False),
+            sw("dancing_music_sync", False),
             Divider(),
             fine_row,
             Divider(text=t["about"] % _PROF_VERSION),
@@ -6730,7 +6730,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.41 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.42 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -7232,7 +7232,7 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.41 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.42 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -8095,7 +8095,7 @@ class _gc__Base(object):
             pass
 
     def _enabled(self):
-        # v1.3.41: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
+        # v1.3.42: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
         _now = time.monotonic()
         _c = self.__dict__.get("_enabled_cache")
         if _c is not None and _now - _c[0] < 2.0:
@@ -8113,7 +8113,7 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
-        if self.PREFIX and not self._enabled():  # v1.3.41 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._enabled():  # v1.3.42 关着零挂载, 改开关重载生效
             return False
         def _wrapped(*args, **kwargs):
             try:
@@ -8699,7 +8699,7 @@ class _gd__Base(object):
 
     def hook(self, class_name, method_name, before=None, after=None):
         """按类名+方法名反射挂钩；类/方法不存在记日志跳过。返回挂上个数。"""
-        if self.PREFIX and not self.enabled():  # v1.3.41 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self.enabled():  # v1.3.42 关着零挂载, 改开关重载生效
             return 0
         cls = _gd__find_class(class_name)
         if cls is None:
@@ -9807,7 +9807,7 @@ class _gf__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.41 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.42 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -11052,7 +11052,7 @@ class _gg__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.41 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.42 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -13987,7 +13987,7 @@ if _xy_perf_orig_set is not None:
     XiaoyuGlassFusion.set_setting = _xy_perf_set
 XiaoyuGlassFusion.create_settings = _xy_perf_settings
 
-# ===== v1.3.41 流畅优先组合 =====
+# ===== v1.3.42 流畅优先组合 =====
 # 点一下关掉本包真模糊/重绘制项换流畅 (其余设置不动), 重启生效。
 # 必须关全三层真模糊的总开关: 只关 clear_bubbles/glass_bottom_bar
 # 时气泡层 (enabled)、页头层 (exp_enabled)、资料层 (prof_enabled)

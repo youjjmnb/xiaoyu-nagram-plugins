@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-聊天输入增强·小鱼版 v1.3.41（小鱼合并版）
+聊天输入增强·小鱼版 v1.3.42（小鱼合并版）
 v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 
 把输入相关的 NagramXF 插件合并为一个文件，组件与原作者如下：
@@ -66,7 +66,7 @@ long_quote_auto / forward_plus / okgram / floating_attach_button）不能
 在同 id 下可继承），请在本插件设置页重新选一次。
 总开关 qs_enabled / ds_enabled / fp_enabled / fab_enabled 在插件加载时
 读取，切换后重启应用生效；其余开关即时或按原版方式读取。
-输入各项功能默认关（快速贴纸/第二草稿/转发增强/长文引用/OkGram列数/悬浮附件/格式化复制，v1.3.41 起一键推荐同步不打开）；已有已存值不受影响。
+输入各项功能默认关（快速贴纸/第二草稿/转发增强/长文引用/OkGram列数/悬浮附件/格式化复制，v1.3.42 起一键推荐同步不打开）；已有已存值不受影响。
 fp_keep_attach_in_input 保持默认关（与悬浮附件二选一，见下）。
 
 【钩子冲突处理】
@@ -98,7 +98,7 @@ __id__ = "xiaoyu_input_pack"
 __name__ = "聊天输入增强·小鱼版"
 __description__ = '打字发送更顺手，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.41"
+__version__ = "1.3.42"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -13253,7 +13253,7 @@ class OkGramInputComponent(_Component):
             log("okgram_input hook %s.%s: %s" % (class_name, method_name, ex))
 
     def on_plugin_load(self):
-        # v1.3.41 子开关关着零挂载, 改开关重载生效
+        # v1.3.42 子开关关着零挂载, 改开关重载生效
         self._sync_settings()
         if self.opt_emoji:
             self._install(
@@ -14360,7 +14360,7 @@ class XiaoyuInputPack(BasePlugin):
         self._ensure_components()
         if getattr(self, "_loaded", None):
             return
-        # (设置键, 无已存值时的默认, 组件)；v1.3.41 起默认关、一键推荐不打开，
+        # (设置键, 无已存值时的默认, 组件)；v1.3.42 起默认关、一键推荐不打开，
         # 已有已存值不受默认影响。
         plan = (
             ("qs_enabled", False, self._qs),
@@ -14698,7 +14698,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.41 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.42 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -15140,7 +15140,7 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.41 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.42 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -15156,7 +15156,7 @@ class _gb__Base:
                     return None
             return cb
 
-        # v1.3.41 统一 _gd 反射实现: 字符串签名宿主不认且假报成功
+        # v1.3.42 统一 _gd 反射实现: 字符串签名宿主不认且假报成功
         try:
             cls = _gd__find_class(class_name)
         except Exception:
@@ -15635,7 +15635,7 @@ class _gd__Base(object):
 
     def hook(self, class_name, method_name, before=None, after=None):
         """按类名+方法名反射挂钩；类/方法不存在记日志跳过。返回挂上个数。"""
-        if self.PREFIX and not self.enabled():  # v1.3.41 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self.enabled():  # v1.3.42 关着零挂载, 改开关重载生效
             return 0
         cls = _gd__find_class(class_name)
         if cls is None:
@@ -16259,7 +16259,7 @@ class _ge__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.41 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.42 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -16275,7 +16275,7 @@ class _ge__Base:
                     return None
             return cb
 
-        # v1.3.41 统一 _gd 反射实现: 字符串签名宿主不认且假报成功
+        # v1.3.42 统一 _gd 反射实现: 字符串签名宿主不认且假报成功
         try:
             cls = _gd__find_class(class_name)
         except Exception:
@@ -18260,7 +18260,7 @@ XiaoyuInputPack.create_settings = _xy_restart_settings
 # 密钥/联网/危险自动操作的关。只写设置存档，不删用户数据
 # （密码、名单、关键词等输入项不动）。改完弹重启提示，
 # 重启 Nagram 后全部生效；之后想改哪项随时手动改。
-_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'qs_enabled': False, 'ds_enabled': False, 'lqa_enabled': False, 'skip_commands': False, 'fp_enabled': False, 'fp_enable_forward_reply': False, 'fp_enable_forward_edit': False, 'fp_auto_open_on_hide': False, 'fp_keep_attach_in_input': False, 'ok_stickers': False, 'ok_emoji': False, 'ok_always_tabs_forums': False, 'fab_enabled': False, 'ezs_enabled': True, 'fmt_enabled': False, 'fmt_timestamp': False, 'fmt_show_forward': False, 'fmt_respect_protected': False, 'grq_enabled': False, 'gm_enabled': True, 'par_enabled': True, 'par_also_slash': False, 'sft_enabled': True, 'sfw_enabled': False, 'sth_enabled': False, 'ulr_enabled': False, 'smb_enabled': True, 'spg_enabled': True, 'jpg_enabled': True, 'jpg_quality': 3, 'ezs_export_readable': True, 'gm_in_groups': True, 'gm_in_private': False, 'gm_case_sensitive': False, 'sth_dynamic': True, 'sth_case_sensitive': False, 'ulr_fallback': True, 'ulr_debug': False}
+_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'qs_enabled': False, 'ds_enabled': False, 'lqa_enabled': False, 'skip_commands': False, 'fp_enabled': False, 'fp_enable_forward_reply': False, 'fp_enable_forward_edit': False, 'fp_auto_open_on_hide': False, 'fp_keep_attach_in_input': False, 'ok_stickers': False, 'ok_emoji': False, 'ok_always_tabs_forums': False, 'fab_enabled': False, 'ezs_enabled': False, 'fmt_enabled': False, 'fmt_timestamp': False, 'fmt_show_forward': False, 'fmt_respect_protected': False, 'grq_enabled': False, 'gm_enabled': False, 'par_enabled': False, 'par_also_slash': False, 'sft_enabled': False, 'sfw_enabled': False, 'sth_enabled': False, 'ulr_enabled': False, 'smb_enabled': False, 'spg_enabled': False, 'jpg_enabled': False, 'jpg_quality': 3, 'ezs_export_readable': False, 'gm_in_groups': False, 'gm_in_private': False, 'gm_case_sensitive': False, 'sth_dynamic': False, 'sth_case_sensitive': False, 'ulr_fallback': False, 'ulr_debug': False}
 
 
 def _xy_recommended_row(self):
