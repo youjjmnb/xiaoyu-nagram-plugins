@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-实用工具合集·小鱼版 v1.3.47（小鱼合并版）
+实用工具合集·小鱼版 v1.3.48（小鱼合并版）
+v1.3.48：pending 回写雷已除（点推荐/流畅后重启不复写、手动改动不被盖）；自动检查更新默认关，手动一键更新照常。
 v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 ================================================
 
@@ -524,7 +525,7 @@ __id__ = "xiaoyu_toolbox_pack"
 __name__ = "实用工具合集·小鱼版"
 __description__ = '日常小工具合集，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.47"
+__version__ = "1.3.48"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -554,7 +555,7 @@ def _xy_ensure_master_switch(rows, cls, label):
     except Exception:
         pass
     return rows
-__min_version__ = "12.9.0"
+__min_version__ = "13.1.1"
 __app_version__ = ">=13.1.1"
 __category__ = ["tools", "chats", "media"]
 __icon__ = "AnimatedEmojies/519"
@@ -703,10 +704,10 @@ _UI_TEXT_EN = {
     '睡眠定时（分钟）': 'Sleep timer (minutes)',
     '自动更新': 'Auto update',
     '自动检查更新': 'Check for updates',
-    '开了启动时自动查新版，有新版弹窗提示': 'Checks on start and prompts if a new version exists',
+    '默认关。开了启动时自动查新版，有新版弹窗提示；关着也能手动点下面一键更新': 'Off by default. On: checks on start and prompts if a new version exists; manual Update all below still works',
     '检查并下载更新': 'Check & download update',
     '一键更新全部': 'Update all',
-    '四包有新版全部下载校验并直接覆盖，重启应用生效': 'Download, verify and directly overwrite all four packs if newer; restart to apply',
+    '五包有新版全部下载校验并直接覆盖，重启应用生效': 'Download, verify and directly overwrite all five packs if newer; restart to apply',
     '下载校验后直接覆盖本包，重启应用生效，不用手动导入': 'Downloads, verifies and directly overwrites this pack; restart to apply, no manual import',
     '当前版本 v': 'Current version v',
     '总开关（改后重载插件生效）': 'Master switches (reload to apply)',
@@ -11916,7 +11917,7 @@ class _UpdateChecker:
                 return default
 
     def _enabled(self):
-        return bool(self._get("upd_enabled", True))
+        return bool(self._get("upd_enabled", False))
 
     def _notify(self, text, error=False):
         def show():
@@ -12000,7 +12001,7 @@ class _UpdateChecker:
             worker()
 
     def check_and_update_all(self, view=None):
-        """设置页「一键更新全部」：查四包，有新版全部下载校验并直接覆盖。"""
+        """设置页「一键更新全部」：查五包，有新版全部下载校验并直接覆盖。"""
         if _UPDATE_BUSY[0]:
             self._notify("更新检查进行中，请稍等")
             return
@@ -12013,7 +12014,7 @@ class _UpdateChecker:
         self._run_async(lambda: self._check_all(manual=True), manual=True)
 
     def _updates_from_manifest(self, data):
-        """四包与本包同版发布，以本包版本为基准挑出有新版的包。"""
+        """五包与本包同版发布，以本包版本为基准挑出有新版的包。"""
         updates = []
         if not isinstance(data, dict):
             return updates
@@ -12123,7 +12124,7 @@ class _UpdateChecker:
 
     def _check(self, download, manual):
         if not download:
-            # 启动检查：四包任一有新版就弹窗一键更新全部
+            # 启动检查：五包任一有新版就弹窗一键更新全部
             updates = self._updates_from_manifest(
                 _upd_fetch_manifest_all())
             if updates:
@@ -12268,13 +12269,13 @@ class _UpdateChecker:
         rows = [
             Divider(),
             Header(text=_t("自动更新")),
-            Switch(key="upd_enabled", text=_t("自动检查更新"), default=True,
-                   subtext=_t("开了启动时自动查新版，有新版弹窗提示")),
+            Switch(key="upd_enabled", text=_t("自动检查更新"), default=False,
+                   subtext=_t("默认关。开了启动时自动查新版，有新版弹窗提示；关着也能手动点下面一键更新")),
             Text(text=_t("检查并下载更新"),
                  subtext=_t("下载校验后直接覆盖本包，重启应用生效，不用手动导入"),
                  on_click=self.check_and_download),
             Text(text=_t("一键更新全部"),
-                 subtext=_t("四包有新版全部下载校验并直接覆盖，重启应用生效"),
+                 subtext=_t("五包有新版全部下载校验并直接覆盖，重启应用生效"),
                  on_click=self.check_and_update_all),
             Text(text=_t("当前版本 v") + __version__,
                  subtext=_t("这是现在装的版本")),
@@ -17673,7 +17674,7 @@ XiaoyuToolboxPack.create_settings = _xy_restart_settings
 # 密钥/联网/危险自动操作的关。只写设置存档，不删用户数据
 # （密码、名单、关键词等输入项不动）。改完弹重启提示，
 # 重启 Nagram 后全部生效；之后想改哪项随时手动改。
-_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'pack_shortcut_enabled': True, 'pack_avatar_enabled': True, 'pack_ssf_enabled': True, 'pack_ram_enabled': False, 'pack_okgram_enabled': True, 'pack_mini_enabled': False, 'pack_direct_drop_enabled': False, 'pack_spoiler_enabled': True, 'pack_media_enabled': True, 'spoiler_text': True, 'spoiler_media': True, 'ok_images': True, 'ok_status': False, 'ok_join_request_direct_profile': False, 'ok_split_media': True, 'ok_split_voice': True, 'ok_reset_progress': False, 'ms_folder_return': True, 'ms_cache_limit': True, 'ms_counts_wan': True, 'ms_fast_viewer': False, 'ms_thumbnails': True, 'ms_viewer_toolbar': True, 'ms_library_prefetch': False, 'ms_auto_rotate': False, 'ms_background_audio': False, 'ms_system_pip': False, 'ms_media_controls': False, 'ms_bookmarks': True, 'ms_sleep_timer': False, 'sem_enabled': True, 'ocr_enabled': False, 'eta_enabled': True, 'doc_enabled': True, 'spam_enabled': False, 'adl_enabled': False, 'mdu_enabled': False, 'sts_enabled': False, 'cpk_enabled': False, 'usa_enabled': False, 'quo_enabled': True, 'mdl_enabled': False, 'gft_enabled': False, 'sub_enabled': False, 'sct_enabled': True, 'mua_enabled': False, 'mue_enabled': False, 'eqz_enabled': False, 'spk_enabled': False, 'pwi_enabled': False, 'sid_enabled': False, 'vno_enabled': False, 'crf_enabled': False, 'jam_enabled': False, 'mdu_only_video': False, 'cpk_show_label': False, 'sct_allow_pin': False, 'sem_include_stickers': False, 'sem_overwrite': False, 'eta_show_speed': True, 'eta_show_eta': True, 'doc_wrap': True, 'doc_prettyjson': False, 'doc_csv_table': False, 'doc_remember': True, 'quo_show_initial': True}
+_XY_RECOMMENDED = {'upd_enabled': False, 'pack_shortcut_enabled': True, 'pack_avatar_enabled': True, 'pack_ssf_enabled': True, 'pack_ram_enabled': False, 'pack_okgram_enabled': True, 'pack_mini_enabled': False, 'pack_direct_drop_enabled': False, 'pack_spoiler_enabled': True, 'pack_media_enabled': True, 'spoiler_text': True, 'spoiler_media': True, 'ok_images': True, 'ok_status': False, 'ok_join_request_direct_profile': False, 'ok_split_media': True, 'ok_split_voice': True, 'ok_reset_progress': False, 'ms_folder_return': True, 'ms_cache_limit': True, 'ms_counts_wan': True, 'ms_fast_viewer': False, 'ms_thumbnails': True, 'ms_viewer_toolbar': True, 'ms_library_prefetch': False, 'ms_auto_rotate': False, 'ms_background_audio': False, 'ms_system_pip': False, 'ms_media_controls': False, 'ms_bookmarks': True, 'ms_sleep_timer': False, 'sem_enabled': True, 'ocr_enabled': False, 'eta_enabled': True, 'doc_enabled': True, 'spam_enabled': False, 'adl_enabled': False, 'mdu_enabled': False, 'sts_enabled': False, 'cpk_enabled': False, 'usa_enabled': False, 'quo_enabled': True, 'mdl_enabled': False, 'gft_enabled': False, 'sub_enabled': False, 'sct_enabled': True, 'mua_enabled': False, 'mue_enabled': False, 'eqz_enabled': False, 'spk_enabled': False, 'pwi_enabled': False, 'sid_enabled': False, 'vno_enabled': False, 'crf_enabled': False, 'jam_enabled': False, 'mdu_only_video': False, 'cpk_show_label': False, 'sct_allow_pin': False, 'sem_include_stickers': False, 'sem_overwrite': False, 'eta_show_speed': True, 'eta_show_eta': True, 'doc_wrap': True, 'doc_prettyjson': False, 'doc_csv_table': False, 'doc_remember': True, 'quo_show_initial': True}
 
 
 def _xy_apply_recommended(self, *args, **kw):
@@ -18899,11 +18900,15 @@ def _xy_apply_values_safe46(self, values, label):
                 done += 1
             except Exception:
                 continue
-        try:
-            import time as _t46
-            self.set_setting("_xy_rec_pending_until", int(_t46.time()) + 600, reload_settings=False)
-        except Exception:
-            pass
+        # v1.3.48: 不再写 pending 标记 (旧加载包装会按推荐全表
+        # 复写, 撤销流畅优先/手动改动)。同步写存档即最终值,
+        # 只清掉旧版可能残留的标记, 重启不复写。
+        for _pk, _pv in (("_xy_rec_pending_until", 0),
+                         ("_xy_rec_pending_values", "")):
+            try:
+                self.set_setting(_pk, _pv, reload_settings=False)
+            except Exception:
+                pass
         for _cn in ("_setting_cache", "_settings_cache", "_cache"):
             try:
                 getattr(self, _cn).clear()
@@ -18971,5 +18976,112 @@ def _xy46_settings(self, *a, **k):
     return rows
 try:
     XiaoyuToolboxPack.create_settings = _xy46_settings
+except Exception:
+    pass
+
+
+# ===== v1.3.48 全修: pending 回写雷 / 语言 / 流畅优先补齐 =====
+# P0: 旧版点一键推荐/流畅优先后写 10 分钟 pending 标记, 重启时
+# 旧加载包装把推荐全表复写一遍 -- 流畅优先被撤销、手动改动被
+# 盖回。v1.3.48 安全版只同步写存档即最终值, 不再写 pending
+# (见 _xy_apply_values_safe46), 并在此失效旧回写机制:
+# 1) _xy_rec_reassert / _xy_rec_install_guard 改为无操作, 旧守卫
+#    线程/设置页包装/加载包装再调用也不复写、不拦截手动写入;
+# 2) 加载包装先清残留 pending 标记再进旧加载链, 升级前旧版
+#    留下的标记也不会在首次重启时复写推荐值。
+# 推荐表已去掉 ui_lang (英文用户点推荐不再被切回中文), 自动
+# 更新默认关 (手动一键更新全部照常), 五包都有流畅优先行。
+def _xy_rec_reassert(self, *a, **k):
+    return 0
+
+
+def _xy_rec_install_guard(self, *a, **k):
+    return None
+
+
+_xy48_orig_load = getattr(XiaoyuToolboxPack, "on_plugin_load", None)
+
+
+def _xy48_load(self, *a, **k):
+    for _pk, _pv in (("_xy_rec_pending_until", 0),
+                     ("_xy_rec_pending_values", "")):
+        try:
+            self.set_setting(_pk, _pv, reload_settings=False)
+        except Exception:
+            pass
+    try:
+        self._xy_rec_guard = None
+    except Exception:
+        pass
+    if _xy48_orig_load is not None:
+        return _xy48_orig_load(self, *a, **k)
+    return None
+
+
+try:
+    XiaoyuToolboxPack.on_plugin_load = _xy48_load
+except Exception:
+    pass
+
+_XY48_EN = {'★ 一键推荐设置（点这里）': '★ Recommended settings (tap here)', '美化简约·功能齐全：好看好用的开、杂乱重的关，重启后生效': 'Pretty, simple, full-featured: nice and useful on, clutter and heavy items off; restart to apply', '⚡ 流畅优先组合(点这里)': '⚡ Smooth-first combo (tap here)', '⚡ 流畅优先组合（点这里）': '⚡ Smooth-first combo (tap here)', '★ 一键更新全部（点这里）': '★ Update all packs (tap here)', '点这里：五个包一起查新版、下载校验并直接覆盖，重启应用生效': 'Tap: check all five packs, download, verify and overwrite directly; restart to apply', '设置页生成时出了点问题，先给你更新和一键推荐两个入口；重启 Nagram 后再打开本页，完整设置一般就回来了。': 'Settings failed to build; here are the update and recommended entries. Restart Nagram and reopen this page for the full settings.', '设置语言': 'Settings language', '切换本包设置页语言，默认中文': "Switch this pack's settings language (Chinese by default)", '开了才生效，关着菜单不显示；改完重载插件生效': 'On: takes effect. Off: hidden from menus. Reload the plugin after changing'}
+_XY48_EN_PREFIX = (
+    ("当前版本 v", "Current version v"),
+    ("清理聊天 ", "Clean chat "),
+    ("取消隐藏聊天 ", "Unhide chat "),
+    ("错密码次数：", "Wrong-password count: "),
+    ("已隐藏 ", "Hidden: "),
+    ("音色预设（当前：", "Voice preset (current: "),
+    ("音调 ", "Pitch "),
+    ("清理：", "Clean: "),
+    ("聊天 ID ", "Chat ID "),
+)
+
+
+def _xy48_tr(text):
+    if not isinstance(text, str) or not text:
+        return text
+    if text in _XY48_EN:
+        return _XY48_EN[text]
+    for _zh, _en in _XY48_EN_PREFIX:
+        if text.startswith(_zh):
+            return _en + text[len(_zh):]
+    if text.endswith("总开关") and text[:-3] in _XY48_EN:
+        return _XY48_EN[text[:-3]] + " (master)"
+    return text
+
+
+_xy48_orig_settings = XiaoyuToolboxPack.create_settings
+
+
+def _xy48_settings(self, *a, **k):
+    rows = list(_xy48_orig_settings(self, *a, **k))
+    # 英文模式: 把硬编码中文行 (推荐/流畅/更新) 换英文;
+    # 检测不到语言就原样返回, 不影响中文用户。
+    try:
+        if int(self.get_setting("ui_lang", 0) or 0) != 1:
+            return rows
+    except Exception:
+        return rows
+    for row in rows:
+        try:
+            if isinstance(row, dict):
+                for _f in ("text", "subtext"):
+                    if _f in row:
+                        row[_f] = _xy48_tr(row[_f])
+            else:
+                for _f in ("text", "subtext"):
+                    _v = getattr(row, _f, None)
+                    if isinstance(_v, str):
+                        try:
+                            setattr(row, _f, _xy48_tr(_v))
+                        except Exception:
+                            pass
+        except Exception:
+            continue
+    return rows
+
+
+try:
+    XiaoyuToolboxPack.create_settings = _xy48_settings
 except Exception:
     pass

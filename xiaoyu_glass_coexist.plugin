@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """
-玻璃界面美化·小鱼版（共存合并包）
+玻璃界面美化·小鱼版 v1.3.48（共存合并包）
+v1.3.48：推荐开轻量玻璃底栏（气泡/页头/资料真模糊重项仍关）；
+  pending 回写雷已除（见文末 v1.3.48 段）。以下为历史记录：
 v1.3.17：页头层开着时主页侧边栏打开空白错位（菜单列表不见、只剩白面板），
   一次性迁移先关页头层+标题守卫恢复侧边栏；手动再开时侧边栏守卫兜底
   修复菜单列表的透明度/可见性/位移。关着零挂载。
@@ -120,7 +122,7 @@ __id__ = "xiaoyu_glass_coexist"
 __name__ = "玻璃界面美化·小鱼版"
 __description__ = '界面变玻璃、更好看，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.47"
+__version__ = "1.3.48"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -158,6 +160,7 @@ def _xy_ensure_master_switch(rows, cls, label):
     except Exception:
         pass
     return rows
+__min_version__ = "13.2.0"
 __app_version__ = ">=13.2.0"
 __sdk_version__ = ">=1.4.8.0"
 __category__ = ["appearance"]
@@ -1184,7 +1187,7 @@ class _UpdateChecker:
                 return default
 
     def _enabled(self):
-        return bool(self._get("upd_enabled", True))
+        return bool(self._get("upd_enabled", False))
 
     def _notify(self, text, error=False):
         def show():
@@ -1262,7 +1265,7 @@ class _UpdateChecker:
             worker()
 
     def check_and_update_all(self, view=None):
-        """设置页「一键更新全部」：查四包，有新版全部下载校验并直接覆盖。"""
+        """设置页「一键更新全部」：查五包，有新版全部下载校验并直接覆盖。"""
         if _UPDATE_BUSY[0]:
             self._notify("更新检查进行中，请稍等")
             return
@@ -1275,7 +1278,7 @@ class _UpdateChecker:
         self._run_async(lambda: self._check_all(manual=True), manual=True)
 
     def _updates_from_manifest(self, data):
-        """四包与本包同版发布，以本包版本为基准挑出有新版的包。"""
+        """五包与本包同版发布，以本包版本为基准挑出有新版的包。"""
         updates = []
         if not isinstance(data, dict):
             return updates
@@ -1385,7 +1388,7 @@ class _UpdateChecker:
 
     def _check(self, download, manual):
         if not download:
-            # 启动检查：四包任一有新版就弹窗一键更新全部
+            # 启动检查：五包任一有新版就弹窗一键更新全部
             updates = self._updates_from_manifest(
                 _upd_fetch_manifest_all())
             if updates:
@@ -1539,10 +1542,10 @@ class _UpdateChecker:
             Header(text=t("插件更新（有新版会提醒你）", "Plugin updates")),
             Switch(key="upd_enabled",
                    text=t("自动检查更新", "Check updates automatically"),
-                   default=True,
-                   subtext=t("默认开：隔段时间悄悄看有没有新版，有就提醒你，不会自动装；"
+                   default=False,
+                   subtext=t("默认关：开了才隔段时间悄悄看有没有新版，有就提醒你，不会自动装；"
                              "关了启动时不联网检查（手动按钮照常可用）",
-                             "On by default: checks now and then for a new version "
+                             "Off by default. On: checks now and then for a new version "
                              "and reminds you; never installs by itself. Off: no "
                              "network check at startup (manual button still works)")),
             Text(text=t("检查并下载更新", "Check and download update"),
@@ -1553,7 +1556,7 @@ class _UpdateChecker:
             Text(text=t("一键更新全部", "Update all"),
                  subtext=t("点一下：小鱼五个包哪个有新版，就一起下载校验并直接覆盖，重启应用生效",
                            "Tap: downloads, verifies and directly overwrites "
-                           "newer versions of all four packs; restart to apply"),
+                           "newer versions of all five packs; restart to apply"),
                  on_click=self.check_and_update_all),
             Text(text=t("当前版本 v", "Current version v") + __version__),
         ]
@@ -2972,10 +2975,10 @@ class XiaoyuGlassFusion(BasePlugin):
                 self._install_popup_guard()
         except Exception as e:
             _plog("popup guard install failed: %s" % e)
-        # 联网检查按开关装：upd_enabled 默认开（与设置页文案一致），
+        # 联网检查按开关装：upd_enabled 默认关（与设置页文案一致），
         # 关掉后启动时不联网；手动检查按钮不受影响。
         try:
-            if self._setting_bool("upd_enabled", True):
+            if self._setting_bool("upd_enabled", False):
                 self._updater.maybe_check()
         except Exception:
             pass
@@ -12803,7 +12806,7 @@ XiaoyuGlassFusion.create_settings = _xy_restart_settings
 # 密钥/联网/危险自动操作的关。只写设置存档，不删用户数据
 # （密码、名单、关键词等输入项不动）。改完弹重启提示，
 # 重启 Nagram 后全部生效；之后想改哪项随时手动改。
-_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'enabled': False, 'theme': 0, 'clear_bubbles': False, 'glass_bottom_bar': False, 'exp_enabled': False, 'exp_title_click_profile': False, 'exp_bubble_enabled': False, 'prof_enabled': False, 'prof_beta_glass_header': False, 'cmp_enabled': True, 'cmp_default_expanded': False, 'mad_enabled': True, 'mad_show_full': False, 'owed_enabled': True, 'xpin_enabled': True, 'men_enabled': True, 'lco_enabled': True, 'lco_show_in_menu': True, 'scam_enabled': True, 'scam_online_update': False, 'scp_enabled': False, 'tpa_enabled': False, 'hes_enabled': True, 'ptn_enabled': True, 'sau_enabled': True, 'sop_enabled': True, 'trm_enabled': True, 'wdp_enabled': False, 'sdp_enabled': False, 'tbo_enabled': False, 'ond_enabled': True, 'olc_enabled': False, 'bbc_enabled': False, 'stp_enabled': False, 'ltg_enabled': False, 'ltg_hide_stars': False, 'ltg_hide_gifts': False, 'ltg_hide_ai': False, 'ltg_hide_premium': False, 'scp_work_mode': 0, 'scp_hide_names': False, 'scp_hide_time': False, 'scp_hide_header': False, 'scp_hide_reply_names': False, 'sop_top_peers': False, 'sop_add_recent': False, 'sop_include_bots': False, 'trm_hide_button': False, 'trm_show_in_menu': True, 'ond_size': 1, 'ond_show_label': False, 'ond_show_offline': False, 'hes_hide_posts': True, 'hes_hide_archive': True, 'sau_show_zero': False, 'mad_copy_on_tap': True}
+_XY_RECOMMENDED = {'upd_enabled': False, 'enabled': False, 'theme': 0, 'clear_bubbles': False, 'glass_bottom_bar': True, 'exp_enabled': False, 'exp_title_click_profile': False, 'exp_bubble_enabled': False, 'prof_enabled': False, 'prof_beta_glass_header': False, 'cmp_enabled': True, 'cmp_default_expanded': False, 'mad_enabled': True, 'mad_show_full': False, 'owed_enabled': True, 'xpin_enabled': True, 'men_enabled': True, 'lco_enabled': True, 'lco_show_in_menu': True, 'scam_enabled': True, 'scam_online_update': False, 'scp_enabled': False, 'tpa_enabled': False, 'hes_enabled': True, 'ptn_enabled': True, 'sau_enabled': True, 'sop_enabled': True, 'trm_enabled': True, 'wdp_enabled': False, 'sdp_enabled': False, 'tbo_enabled': False, 'ond_enabled': True, 'olc_enabled': False, 'bbc_enabled': False, 'stp_enabled': False, 'ltg_enabled': False, 'ltg_hide_stars': False, 'ltg_hide_gifts': False, 'ltg_hide_ai': False, 'ltg_hide_premium': False, 'scp_work_mode': 0, 'scp_hide_names': False, 'scp_hide_time': False, 'scp_hide_header': False, 'scp_hide_reply_names': False, 'sop_top_peers': False, 'sop_add_recent': False, 'sop_include_bots': False, 'trm_hide_button': False, 'trm_show_in_menu': True, 'ond_size': 1, 'ond_show_label': False, 'ond_show_offline': False, 'hes_hide_posts': True, 'hes_hide_archive': True, 'sau_show_zero': False, 'mad_copy_on_tap': True}
 
 
 def _xy_apply_recommended(self, *args, **kw):
@@ -14165,11 +14168,15 @@ def _xy_apply_values_safe46(self, values, label):
                 done += 1
             except Exception:
                 continue
-        try:
-            import time as _t46
-            self.set_setting("_xy_rec_pending_until", int(_t46.time()) + 600, reload_settings=False)
-        except Exception:
-            pass
+        # v1.3.48: 不再写 pending 标记 (旧加载包装会按推荐全表
+        # 复写, 撤销流畅优先/手动改动)。同步写存档即最终值,
+        # 只清掉旧版可能残留的标记, 重启不复写。
+        for _pk, _pv in (("_xy_rec_pending_until", 0),
+                         ("_xy_rec_pending_values", "")):
+            try:
+                self.set_setting(_pk, _pv, reload_settings=False)
+            except Exception:
+                pass
         for _cn in ("_setting_cache", "_settings_cache", "_cache"):
             try:
                 getattr(self, _cn).clear()
@@ -14237,5 +14244,112 @@ def _xy46_settings(self, *a, **k):
     return rows
 try:
     XiaoyuGlassFusion.create_settings = _xy46_settings
+except Exception:
+    pass
+
+
+# ===== v1.3.48 全修: pending 回写雷 / 语言 / 流畅优先补齐 =====
+# P0: 旧版点一键推荐/流畅优先后写 10 分钟 pending 标记, 重启时
+# 旧加载包装把推荐全表复写一遍 -- 流畅优先被撤销、手动改动被
+# 盖回。v1.3.48 安全版只同步写存档即最终值, 不再写 pending
+# (见 _xy_apply_values_safe46), 并在此失效旧回写机制:
+# 1) _xy_rec_reassert / _xy_rec_install_guard 改为无操作, 旧守卫
+#    线程/设置页包装/加载包装再调用也不复写、不拦截手动写入;
+# 2) 加载包装先清残留 pending 标记再进旧加载链, 升级前旧版
+#    留下的标记也不会在首次重启时复写推荐值。
+# 推荐表已去掉 ui_lang (英文用户点推荐不再被切回中文), 自动
+# 更新默认关 (手动一键更新全部照常), 五包都有流畅优先行。
+def _xy_rec_reassert(self, *a, **k):
+    return 0
+
+
+def _xy_rec_install_guard(self, *a, **k):
+    return None
+
+
+_xy48_orig_load = getattr(XiaoyuGlassFusion, "on_plugin_load", None)
+
+
+def _xy48_load(self, *a, **k):
+    for _pk, _pv in (("_xy_rec_pending_until", 0),
+                     ("_xy_rec_pending_values", "")):
+        try:
+            self.set_setting(_pk, _pv, reload_settings=False)
+        except Exception:
+            pass
+    try:
+        self._xy_rec_guard = None
+    except Exception:
+        pass
+    if _xy48_orig_load is not None:
+        return _xy48_orig_load(self, *a, **k)
+    return None
+
+
+try:
+    XiaoyuGlassFusion.on_plugin_load = _xy48_load
+except Exception:
+    pass
+
+_XY48_EN = {'★ 一键推荐设置（点这里）': '★ Recommended settings (tap here)', '美化简约·功能齐全：好看好用的开、杂乱重的关，重启后生效': 'Pretty, simple, full-featured: nice and useful on, clutter and heavy items off; restart to apply', '⚡ 流畅优先组合(点这里)': '⚡ Smooth-first combo (tap here)', '⚡ 流畅优先组合（点这里）': '⚡ Smooth-first combo (tap here)', '★ 一键更新全部（点这里）': '★ Update all packs (tap here)', '点这里：五个包一起查新版、下载校验并直接覆盖，重启应用生效': 'Tap: check all five packs, download, verify and overwrite directly; restart to apply', '设置页生成时出了点问题，先给你更新和一键推荐两个入口；重启 Nagram 后再打开本页，完整设置一般就回来了。': 'Settings failed to build; here are the update and recommended entries. Restart Nagram and reopen this page for the full settings.', '设置语言': 'Settings language', '切换本包设置页语言，默认中文': "Switch this pack's settings language (Chinese by default)", '开了才生效，关着菜单不显示；改完重载插件生效': 'On: takes effect. Off: hidden from menus. Reload the plugin after changing'}
+_XY48_EN_PREFIX = (
+    ("当前版本 v", "Current version v"),
+    ("清理聊天 ", "Clean chat "),
+    ("取消隐藏聊天 ", "Unhide chat "),
+    ("错密码次数：", "Wrong-password count: "),
+    ("已隐藏 ", "Hidden: "),
+    ("音色预设（当前：", "Voice preset (current: "),
+    ("音调 ", "Pitch "),
+    ("清理：", "Clean: "),
+    ("聊天 ID ", "Chat ID "),
+)
+
+
+def _xy48_tr(text):
+    if not isinstance(text, str) or not text:
+        return text
+    if text in _XY48_EN:
+        return _XY48_EN[text]
+    for _zh, _en in _XY48_EN_PREFIX:
+        if text.startswith(_zh):
+            return _en + text[len(_zh):]
+    if text.endswith("总开关") and text[:-3] in _XY48_EN:
+        return _XY48_EN[text[:-3]] + " (master)"
+    return text
+
+
+_xy48_orig_settings = XiaoyuGlassFusion.create_settings
+
+
+def _xy48_settings(self, *a, **k):
+    rows = list(_xy48_orig_settings(self, *a, **k))
+    # 英文模式: 把硬编码中文行 (推荐/流畅/更新) 换英文;
+    # 检测不到语言就原样返回, 不影响中文用户。
+    try:
+        if int(self.get_setting("ui_lang", 0) or 0) != 1:
+            return rows
+    except Exception:
+        return rows
+    for row in rows:
+        try:
+            if isinstance(row, dict):
+                for _f in ("text", "subtext"):
+                    if _f in row:
+                        row[_f] = _xy48_tr(row[_f])
+            else:
+                for _f in ("text", "subtext"):
+                    _v = getattr(row, _f, None)
+                    if isinstance(_v, str):
+                        try:
+                            setattr(row, _f, _xy48_tr(_v))
+                        except Exception:
+                            pass
+        except Exception:
+            continue
+    return rows
+
+
+try:
+    XiaoyuGlassFusion.create_settings = _xy48_settings
 except Exception:
     pass

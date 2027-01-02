@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-安全工具合集·小鱼版 v1.3.47
+安全工具合集·小鱼版 v1.3.48
+v1.3.48：pending 回写雷已除；补流畅优先行与英文设置；长按菜单变体新装默认关（菜单短）；推荐不再开服务消息清理；自动检查更新默认关。
 13 件 clean-room 重写合并（原插件无许可证，只按功能规格重写简化替代，
 原作者署名见各组件组头；作者引流已删，联网项默认关/自备）。
 与各原版不能同时启用。自动更新：仓库 youjjmnb/xiaoyu-nagram-plugins，
@@ -10,7 +11,7 @@ __id__ = "xiaoyu_safety_pack"
 __name__ = "安全工具合集·小鱼版"
 __description__ = '隐私安全和清理，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.47"
+__version__ = "1.3.48"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -41,6 +42,7 @@ def _xy_ensure_master_switch(rows, cls, label):
         pass
     return rows
 __min_version__ = "12.10.6"
+__app_version__ = ">=12.10.6"
 UPDATE_REPO = 'youjjmnb/xiaoyu-nagram-plugins'
 UPDATE_FILE = 'xiaoyu_safety_pack.plugin'
 UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/youjjmnb/xiaoyu-nagram-plugins/main/versions.json'
@@ -298,7 +300,7 @@ class _UpdateChecker:
                 return default
 
     def _enabled(self):
-        return bool(self._get("upd_enabled", True))
+        return bool(self._get("upd_enabled", False))
 
     def _notify(self, text, error=False):
         def show():
@@ -376,7 +378,7 @@ class _UpdateChecker:
             worker()
 
     def check_and_update_all(self, view=None):
-        """设置页「一键更新全部」：查四包，有新版全部下载校验并直接覆盖。"""
+        """设置页「一键更新全部」：查五包，有新版全部下载校验并直接覆盖。"""
         if _UPDATE_BUSY[0]:
             self._notify("更新检查进行中，请稍等")
             return
@@ -389,7 +391,7 @@ class _UpdateChecker:
         self._run_async(lambda: self._check_all(manual=True), manual=True)
 
     def _updates_from_manifest(self, data):
-        """四包与本包同版发布，以本包版本为基准挑出有新版的包。"""
+        """五包与本包同版发布，以本包版本为基准挑出有新版的包。"""
         updates = []
         if not isinstance(data, dict):
             return updates
@@ -499,7 +501,7 @@ class _UpdateChecker:
 
     def _check(self, download, manual):
         if not download:
-            # 启动检查：四包任一有新版就弹窗一键更新全部
+            # 启动检查：五包任一有新版就弹窗一键更新全部
             updates = self._updates_from_manifest(
                 _upd_fetch_manifest_all())
             if updates:
@@ -646,8 +648,8 @@ class _UpdateChecker:
             return [
                 Divider(),
                 Header(text="自动更新"),
-                Switch(key="upd_enabled", text="自动检查更新", default=True,
-                       subtext="开了启动时自动查新版，有新版弹窗提示"),
+                Switch(key="upd_enabled", text="自动检查更新", default=False,
+                       subtext="开了启动时自动查新版，有新版弹窗提示（默认关；关着也能手动点下面一键更新）"),
                 Text(text="检查并下载更新",
                      subtext="下载校验后直接覆盖本包，重启应用生效，不用手动导入",
                      on_click=self.check_and_download),
@@ -1493,8 +1495,8 @@ class _ga_Comp_service_cleaner(_ga__Base):
             Selector(key="svc_scan_depth", text="往前扫多少条", default=1000,
                      items=[500, 1000, 2000, 5000],
                      subtext="只扫最近这么多条消息，越大越慢"),
-            Switch(key="svc_menu_variants", text="长按菜单显示删除变体", default=True,
-                   subtext="关掉后长按只留「删除全部同类服务消息」一个，菜单短一点；一键推荐默认关"),
+            Switch(key="svc_menu_variants", text="长按菜单显示删除变体", default=False,
+                   subtext="新装默认关，长按只留一个删除入口、菜单短一点；老用户已存值不受影响，想显示变体手动开"),
             Switch(key="svc_show_progress", text="删除时报进度", default=False,
                    subtext="分批删除时弹提示报删到第几条"),
             Text(text="怎么用", subtext="打开聊天右上角菜单选「删除服务消息…」；"
@@ -8153,7 +8155,7 @@ XiaoyuSafetyPack.create_settings = _xy_restart_settings
 # 密钥/联网/危险自动操作的关。只写设置存档，不删用户数据
 # （密码、名单、关键词等输入项不动）。改完弹重启提示，
 # 重启 Nagram 后全部生效；之后想改哪项随时手动改。
-_XY_RECOMMENDED = {'upd_enabled': True, 'saa_enabled': False, 'svc_enabled': True, 'svc_delete_joins': True, 'svc_delete_poll': True, 'svc_delete_other': True, 'cst_enabled': False, 'pwd_enabled': False, 'pwd_hidden_enabled': False, 'msgc_enabled': True, 'msgc_include_service': False, 'msgc_extra_actions': False, 'fg_enabled': False, 'dl_enabled': False, 'dl_use_parser': False, 'hid_enabled': False, 'net_enabled': False, 'net_external_enabled': False, 'alc_enabled': False, 'lg_enabled': True, 'lg_aggressive': False, 'lg_intercept_open': False, 'lg_clean_outgoing': True, 'lg_expand_short': True, 'lg_use_database': False, 'srv_enabled': False, 'srv_check_web': False, 'srv_download_test': False, 'lca_enabled': False, 'cin_enabled': True, 'cin_online': False, 'qr_enabled': True, 'qr_big_groups': False, 'qr_big_pms': False, 'qr_effects_groups': False, 'qr_effects_pms': False, 'hgl_enabled': False, 'fcm_enabled': False, 'fcm_blur': False, 'fcm_hidden_theme': False, 'vcr_enabled': False, 'vcr_preset': 0, 'ui_lang': 0, 'qr_auto_read_groups': False, 'qr_auto_read_pms': False, 'qr_haptic_groups': True, 'qr_haptic_pms': True, 'svc_show_progress': False, 'svc_menu_variants': False}
+_XY_RECOMMENDED = {'upd_enabled': False, 'saa_enabled': False, 'svc_enabled': False, 'svc_delete_joins': False, 'svc_delete_poll': False, 'svc_delete_other': False, 'cst_enabled': False, 'pwd_enabled': False, 'pwd_hidden_enabled': False, 'msgc_enabled': True, 'msgc_include_service': False, 'msgc_extra_actions': False, 'fg_enabled': False, 'dl_enabled': False, 'dl_use_parser': False, 'hid_enabled': False, 'net_enabled': False, 'net_external_enabled': False, 'alc_enabled': False, 'lg_enabled': True, 'lg_aggressive': False, 'lg_intercept_open': False, 'lg_clean_outgoing': True, 'lg_expand_short': True, 'lg_use_database': False, 'srv_enabled': False, 'srv_check_web': False, 'srv_download_test': False, 'lca_enabled': False, 'cin_enabled': True, 'cin_online': False, 'qr_enabled': True, 'qr_big_groups': False, 'qr_big_pms': False, 'qr_effects_groups': False, 'qr_effects_pms': False, 'hgl_enabled': False, 'fcm_enabled': False, 'fcm_blur': False, 'fcm_hidden_theme': False, 'vcr_enabled': False, 'vcr_preset': 0, 'qr_auto_read_groups': False, 'qr_auto_read_pms': False, 'qr_haptic_groups': True, 'qr_haptic_pms': True, 'svc_show_progress': False, 'svc_menu_variants': False}
 
 
 def _xy_apply_recommended(self, *args, **kw):
@@ -9381,11 +9383,15 @@ def _xy_apply_values_safe46(self, values, label):
                 done += 1
             except Exception:
                 continue
-        try:
-            import time as _t46
-            self.set_setting("_xy_rec_pending_until", int(_t46.time()) + 600, reload_settings=False)
-        except Exception:
-            pass
+        # v1.3.48: 不再写 pending 标记 (旧加载包装会按推荐全表
+        # 复写, 撤销流畅优先/手动改动)。同步写存档即最终值,
+        # 只清掉旧版可能残留的标记, 重启不复写。
+        for _pk, _pv in (("_xy_rec_pending_until", 0),
+                         ("_xy_rec_pending_values", "")):
+            try:
+                self.set_setting(_pk, _pv, reload_settings=False)
+            except Exception:
+                pass
         for _cn in ("_setting_cache", "_settings_cache", "_cache"):
             try:
                 getattr(self, _cn).clear()
@@ -9453,5 +9459,129 @@ def _xy46_settings(self, *a, **k):
     return rows
 try:
     XiaoyuSafetyPack.create_settings = _xy46_settings
+except Exception:
+    pass
+
+
+# ===== v1.3.48 全修: pending 回写雷 / 语言 / 流畅优先补齐 =====
+# P0: 旧版点一键推荐/流畅优先后写 10 分钟 pending 标记, 重启时
+# 旧加载包装把推荐全表复写一遍 -- 流畅优先被撤销、手动改动被
+# 盖回。v1.3.48 安全版只同步写存档即最终值, 不再写 pending
+# (见 _xy_apply_values_safe46), 并在此失效旧回写机制:
+# 1) _xy_rec_reassert / _xy_rec_install_guard 改为无操作, 旧守卫
+#    线程/设置页包装/加载包装再调用也不复写、不拦截手动写入;
+# 2) 加载包装先清残留 pending 标记再进旧加载链, 升级前旧版
+#    留下的标记也不会在首次重启时复写推荐值。
+# 推荐表已去掉 ui_lang (英文用户点推荐不再被切回中文), 自动
+# 更新默认关 (手动一键更新全部照常), 五包都有流畅优先行。
+_XY_FLUID = {'lg_enabled': False, 'qr_enabled': False, 'fg_enabled': False}
+def _xy_rec_reassert(self, *a, **k):
+    return 0
+
+
+def _xy_rec_install_guard(self, *a, **k):
+    return None
+
+
+_xy48_orig_load = getattr(XiaoyuSafetyPack, "on_plugin_load", None)
+
+
+def _xy48_load(self, *a, **k):
+    for _pk, _pv in (("_xy_rec_pending_until", 0),
+                     ("_xy_rec_pending_values", "")):
+        try:
+            self.set_setting(_pk, _pv, reload_settings=False)
+        except Exception:
+            pass
+    try:
+        self._xy_rec_guard = None
+    except Exception:
+        pass
+    if _xy48_orig_load is not None:
+        return _xy48_orig_load(self, *a, **k)
+    return None
+
+
+try:
+    XiaoyuSafetyPack.on_plugin_load = _xy48_load
+except Exception:
+    pass
+
+_XY48_EN = {'自动归档': 'Auto-archive', '清服务消息': 'Clean service messages', '聊天独立文件夹': 'Per-chat folder', '隐藏聊天锁': 'Hidden-chat lock', '批量删自己消息': 'Bulk-delete my messages', '前台保活': 'Keep-alive', '链接下载': 'Link download', '隐藏文件夹': 'Hidden chats', '网络工具': 'Network tools', '自动退频道': 'Auto-leave channels', '链接防护': 'Link guard', '机房测速': 'Server speed test', '本地聊天存档': 'Local chat archive', '实时变声预设': 'Voice-changer presets', '安全工具合集·小鱼版 v': 'Safety Tools · Xiaoyu v', '想用哪组开哪组，改完重载生效。': 'Enable the groups you want; reload after changing.', '—— 隐私防护 ——': '— Privacy —', '语言 / Language': 'Language / 语言', '自动更新': 'Auto update', '自动检查更新': 'Auto-check updates', '开了启动时自动查新版，有新版弹窗提示（默认关；关着也能手动点下面一键更新）': 'On: check for updates at startup and prompt (off by default; manual Update all below still works)', '检查并下载更新': 'Check and download update', '下载校验后直接覆盖本包，重启应用生效，不用手动导入': 'Download, verify and overwrite this pack; restart to apply, no manual import', '一键更新全部': 'Update all packs', '五个包有新版全部下载校验并直接覆盖，重启应用生效': 'Download, verify and overwrite all five packs if newer; restart to apply', '当前版本 v': 'Current version v', '这是现在装的版本': 'The version currently installed', '打开后按下面间隔检查，把太久没聊的聊天挪进归档': 'On: check on the interval below and archive long-inactive chats', '时间': 'Timing', '多久没聊算不活跃': 'Inactive after', '写法如 30s、5m、2h、7d；只写数字按分钟算': 'e.g. 30s, 5m, 2h, 7d; a bare number means minutes', '检查间隔（秒）': 'Check interval (seconds)', '每隔多久扫一遍，最少 30 秒': 'How often to scan; minimum 30 seconds', '跳过哪些': 'Skip', '跳过置顶聊天': 'Skip pinned chats', '置顶的聊天不归档': 'Pinned chats are not archived', '跳过有未读的': 'Skip chats with unread', '还有未读消息的聊天不归档': 'Chats with unread messages are not archived', '只归档私聊': 'Private chats only', '打开后群和频道不动': 'On: groups and channels are left alone', '白名单（永不归档）': 'Whitelist (never archive)', '聊天 ID，逗号分隔；群/频道 ID 为负数': 'Chat IDs, comma-separated; group/channel IDs are negative', '黑名单（强制归档）': 'Blacklist (always archive)', '聊天 ID，逗号分隔；这些不等时长、每轮直接归档': 'Chat IDs, comma-separated; archived every round without waiting', '归档前通知': 'Notify before archiving', '归档前弹提示说要归档几个': 'Show how many chats will be archived first', '账号序号': 'Account indexes', '多账号分别归档，如 0,1；留空只扫当前账号': 'Archive per account, e.g. 0,1; empty = current account only', '手动': 'Manual', '现在检查一次': 'Check now', '立刻按上面的规则扫一遍并归档': 'Scan and archive now with the rules above', '按最后一条消息时间检查': 'Check by last message time', '用消息日期而不是聊天活跃时间判断': 'Use message date instead of chat activity time', '服务消息清理': 'Service-message cleanup', '打开后聊天菜单里出现「删除服务消息…」，扫描后弹确认框，确认了才删': 'On: adds “Delete service messages…” to the chat menu; scans and asks before deleting', '删哪些': 'Delete which', '加入/退群提示': 'Join/leave notices', '「某某加入了群聊」这类': 'Like “X joined the group”', '投票提示': 'Poll notices', '「某某投了票」这类': 'Like “X voted”', '其他系统提示': 'Other system notices', '改名、换头像、置顶等其余系统消息，默认不删': 'Renames, avatar changes, pins etc.; not deleted by default', '范围': 'Scope', '往前扫多少条': 'Scan how many back', '只扫最近这么多条消息，越大越慢': 'Only the most recent N messages; larger is slower', '长按菜单显示删除变体': 'Show delete variants in long-press menu', '新装默认关，长按只留一个删除入口、菜单短一点；老用户已存值不受影响，想显示变体手动开': 'Off by default on new installs: one delete entry, shorter menu. Existing saved values are unchanged; turn on manually for variants', '删除时报进度': 'Report delete progress', '分批删除时弹提示报删到第几条': 'Show progress while deleting in batches', '怎么用': 'How to use', '打开聊天右上角菜单选「删除服务消息…」；长按一条消息可选删同类/上方/下方/此种系统消息（精确到子类型）': 'Use “Delete service messages…” in the chat menu; long-press a message to delete same-type / above / below / this exact subtype', '聊天独立存储': 'Per-chat storage', '打开后聊天菜单可给单个聊天开独立文件夹': 'On: give individual chats their own folder from the chat menu', '文件夹': 'Folder', '根文件夹路径': 'Root folder path', '留空用 /sdcard/TelegramChatStorage；自定义目录清空时只认本插件专用目录': "Empty = /sdcard/TelegramChatStorage; clearing only touches this plugin's own folder", '查看占用': 'View usage', '统计独立文件夹里有多少文件': 'Count files in the separate folders', '检查存储权限': 'Check storage permission', '文件夹不能写时给出开启路径': 'Shows how to grant access if the folder is not writable', '迁移来源文件夹': 'Migration source folder', '已有缓存所在目录；聊天菜单「迁移已有文件」从这里复制': 'Where existing cache lives; “Migrate files” copies from here', '按聊天清理': 'Clean per chat', '危险操作': 'Danger zone', '清空独立文件夹': 'Clear separate folders', '弹确认框确认后删掉专用根文件夹下全部文件，不能恢复': 'After confirmation, deletes all files under the dedicated root folder; cannot be undone', '安全管家': 'Security manager', '隐藏聊天、动态密码、紧急退出都要先开这个': 'Hidden chats, dynamic password and duress exit all need this on first', '隐藏聊天': 'Hidden chats', '启用隐藏聊天': 'Enable hidden chats', '隐藏的聊天不出现在列表里，聊天菜单里可隐藏/取消': 'Hidden chats leave the list; hide/unhide from the chat menu', '设搜索暗号': 'Set search code', '填完重载插件后存成哈希、原暗号清掉不留明文；在搜索框输入暗号隐藏聊天临时出现，留空不改': 'After reload it is stored hashed and the plain code cleared; type it in search to reveal hidden chats temporarily. Empty = unchanged', '暗号用动态码': 'Use dynamic code', '用当前时间当暗号，如 14:35 输入 1435 或 3514': 'Use the current time as the code, e.g. at 14:35 enter 1435 or 3514', '密码': 'Password', '动态应用密码': 'Dynamic app password', '暂未接入应用锁，打开也不会生效（先关着）；原意是密码随时间变，如 14:35 时密码是 1435': 'Not wired to the app lock yet; turning it on does nothing (keep off). Idea: password follows the time, e.g. 1435 at 14:35', '紧急退出码': 'Duress exit code', '暂未接入应用锁，打开也不会生效，别靠它防被逼解锁（先关着）': 'Not wired to the app lock yet; turning it on does nothing. Do not rely on it against forced unlock (keep off)', '设紧急退出码': 'Set duress code', '填完重载插件后存成哈希、原码清掉不留明文，留空不改；和真密码别设一样，记牢': 'After reload it is stored hashed and the plain code cleared; empty = unchanged. Do not reuse your real password; remember it', '切后台再隐藏': 'Re-hide in background', '应用切到后台后，临时显示的隐藏聊天自动藏回': 'Temporarily shown hidden chats hide again when the app goes to background', '隐藏聊天入口': 'Hidden-chat entry', '临时显示隐藏聊天': 'Show hidden chats temporarily', '重新隐藏': 'Hide again', '立刻藏回隐藏聊天': 'Hide the hidden chats right away', '错密码': 'Wrong password', '输对一次自动清零；点此手动清零': 'Clears after one correct entry; tap to clear manually', '错几次自动再隐藏': 'Wrong tries before re-hiding', '暂未接入应用锁计数，当前不会自动触发（先填 0）': 'Not wired to the app-lock counter yet; will not trigger (leave 0)', '说明': 'Notes', '本版已去掉原插件的机器人拍照告警，不联网、不拍照': 'The original bot photo alert was removed; no network, no photos', '消息清理': 'Message cleanup', '打开后聊天菜单里有「清理我的消息…」，删除不能恢复': 'On: adds “Clean my messages…” to the chat menu; deletion cannot be undone', '只处理最近这么多条里自己发的消息': 'Only your own messages within the most recent N', '连系统提示一起删': 'Also delete system notices', '默认只删自己发的普通消息': 'By default only your own normal messages', '退群/删空/拉黑入口': 'Leave / delete-empty / block entries', '聊天菜单多出退出、删除空私聊、拉黑机器人，默认关防误触': 'Adds leave, delete-empty-chat and block-bot to the chat menu; off by default to avoid mis-taps', '跨聊天清理（点一个清一个）': 'Clean across chats (tap one to clean it)', '打开聊天右上角菜单选「清理我的消息…」，扫描后弹确认框（条数+范围），确认了才批量删除（对所有人删除、不可恢复）；FloodWait 会自动等了重试': 'Use “Clean my messages…” in the chat menu; it scans, asks (count + scope), then bulk-deletes for everyone, irreversibly. FloodWait is waited out and retried', '保住后台通知，国产系统杀后台时用；默认关': 'Keep background notifications alive when the system kills background apps; off by default', '打开应用自动保活': 'Start keep-alive on launch', '每次打开应用自动启动保活': 'Start keep-alive every time the app opens', '记录运行时长': 'Track uptime', '暂未生效（运行时长在下面状态行直接看）': 'Not active yet (uptime is shown in the status row below)', '当前状态': 'Current status', '立即启动保活': 'Start keep-alive now', '按上面选的方式马上启动': 'Start now with the method above', '保活方式': 'Keep-alive method', '定时唤醒最省电，前台服务最稳': 'Timed wake-up saves battery; foreground service is steadiest', '开了菜单里多一项按链接下载': 'On: adds download-by-link to the menu', '存到哪个文件夹': 'Save to folder', '留空存系统下载；填名字就在下载里建子文件夹': 'Empty = system Downloads; a name creates a subfolder there', '用第三方解析服务': 'Use a third-party resolver', '默认关。开了才把链接发给下面你自备的解析服务，本插件不内置任何解析站': 'Off by default. On: links go to your own resolver below; no resolver is built in', '解析服务地址（自备）': 'Resolver URL (your own)', '你自己的 Cobalt 兼容服务地址；没填就只下直链': 'Your Cobalt-compatible service URL; empty = direct links only', '解析服务密钥（自备）': 'Resolver key (your own)', '你的服务要密钥才填，没有就留空': 'Only if your service needs a key; otherwise leave empty', '想要多清楚': 'Quality', '只对解析服务管用，直链下到什么是什么': 'Resolver only; direct links download as-is', '最大下多少兆': 'Max download (MB)', '超过就停，防下到一半没空间；0 是不限': 'Stop beyond this to avoid running out of space; 0 = unlimited', '同时下几个': 'Concurrent downloads', '其余排队等；1 最稳，最多 4': 'The rest queue; 1 is steadiest, max 4', '队列最多排几个': 'Max queue length', '排满了再点下载会提示先等': 'When full, new downloads ask you to wait', '最高': 'Best', '只要声音': 'Audio only', '开了能把聊天藏起来': 'On: hide chats', '设密码（填完重载生效）': 'Set password (reload to apply)', '填完重载插件后存成哈希、原密码清掉不留明文；留空不改，填「清空」删密码': 'After reload it is stored hashed and the plain password cleared; empty = unchanged, enter “清空” to remove', '每次打开先锁着': 'Locked on every launch', '开了重启后要输密码才看得见藏的聊天': 'On: password required after restart to see hidden chats', '未读数也不算藏的': 'Exclude hidden from unread count', '暂未生效，角标数字可能还会算上藏的聊天': 'Not active yet; the badge may still count hidden chats', '搜索里也藏': 'Hide in search too', '锁着时搜索结果里也不出现藏的聊天': 'While locked, hidden chats stay out of search results', '记通知日志': 'Log notifications', '默认关。开了只记藏的聊天编号和时间，不记消息内容': 'Off by default. On: logs only hidden chat IDs and times, never message content', '通知日志最多留几条': 'Max notification log entries', '超了自动删最旧的': 'Oldest entries are dropped beyond this', '藏了几个聊天': 'Hidden chat count', '在聊天长按菜单里点「藏起这个聊天」增减': 'Add/remove via “Hide this chat” in the long-press menu', '开了能用 .zhelp 这类命令': 'On: use commands like .zhelp', '允许查外部接口': 'Allow external lookups', '默认关。开了 .myip/.dig 才去问外部服务，本机能算的不受影响': 'Off by default. On: .myip/.dig may ask external services; local commands unaffected', '等多久算超时（秒）': 'Timeout (seconds)', '查不到就别死等': 'Do not wait forever on no result', '结果记日志（脱敏）': 'Log results (redacted)', '默认关。开了也只记命令名和结果长度，不记参数和结果原文': 'Off by default. On: logs only command names and result lengths, never arguments or raw results', '开了才会计时退频道，默认关，退之前想清楚': 'On: timed channel leaving starts; off by default, think before leaving', '频道自动退总开关': 'Auto-leave channels (master)', '默认几小时后退': 'Leave after (hours)', '给频道设自动退时用这个数': 'Used when setting auto-leave for a channel', '新加入的自动设': 'Auto-set for new joins', '新出现的频道自动开始计时（首次只记基线），默认关': 'New channels start timing automatically (first run only records a baseline); off by default', '列表画剩余圈': 'Remaining-time ring in list', '聊天列表里给设了自动退的频道画一圈': 'Draw a ring on auto-leave channels in the chat list', '显示退出按钮': 'Show leave button', '暂未生效（退出走聊天菜单取消/到时自动退）': 'Not active yet (cancel via chat menu, or wait for timed leave)', '看自动退列表': 'View auto-leave list', '哪些频道在计时、还剩多久': 'Which channels are timing and how long is left', '开了长按消息能查链接、复制干净链接': 'On: long-press a message to check links and copy clean links', '链接守卫总开关': 'Link guard (master)', '查得更严': 'Stricter checks', '有点可疑就提醒；点开拦截时提醒级也拦': 'Warn on anything suspicious; with open-intercept on, warnings also block', '点开链接先拦截': 'Intercept link opens', '危险链接点开前拦下弹窗，默认关': 'Block dangerous links with a dialog before opening; off by default', '发出前去跟踪': 'Strip trackers before sending', '你发的链接自动去掉 utm 等尾巴': 'Outgoing links lose utm-style tails automatically', '展开短链接': 'Expand short links', '暂未生效（短链接只提醒、不联网展开）': 'Not active yet (short links only warn; no network expansion)', '远程黑名单库': 'Remote blacklist', '联网更新黑名单，默认关；本版不内置远程库': 'Update the blacklist online; off by default, no remote list built in', '白名单域名': 'Whitelist domains', '这些域名不提醒，逗号隔开': 'These domains never warn; comma-separated', '提醒过几次': 'Warnings so far', '开了侧边栏多一个「服务器状态」入口': 'On: adds a “Server status” entry to the sidebar', '服务器状态总开关': 'Server status (master)', '顺带测网页': 'Also test web endpoints', 'telegram.org 等常用站一起测': 'Test telegram.org and other common hosts too', '下载测速': 'Download speed test', '可选，默认关；开了按下面地址真下载一小段测速度': 'Optional, off by default; on: really downloads a chunk from the URL below', '测速地址（自填）': 'Speed-test URL (your own)', '填一个能直连下载的文件地址，本插件不内置': 'A directly downloadable file URL; none is built in', '最多下几 MB': 'Max download (MB)', '测速上限，防费流量（0.1–20）': 'Speed-test cap to save data (0.1–20)', '现在测一次': 'Test now', '测五个数据中心延迟': 'Measure latency to the five data centers', '延迟是本机连过去的时间，受你网络和代理影响。': 'Latency is measured from this device and depends on your network and proxy.', '开了选中的聊天在本机存文字副本': 'On: selected chats keep a local text copy', '本地聊天存档总开关': 'Local chat archive (master)', '每聊天最多存几条': 'Max messages per chat', '超了删最旧的，防占地方': 'Oldest are dropped beyond this to save space', '记媒体占位': 'Note media placeholders', '图片语音只记一条占位，不下载文件（简化版）': 'Photos/voice get a placeholder note; files are not downloaded (simplified)', '收到消息也存': 'Also save incoming', '对方发来的也进副本，不只存你发的': 'Incoming messages are copied too, not only yours', '打开本地存档': 'Open local archive', '看存了哪些聊天、各多少条': 'See which chats are saved and how many messages each has', '搜存档': 'Search archive', '填关键词再点下面搜索': 'Enter a keyword, then tap Search below', '搜索存档': 'Search the archive', '在本地副本里全文找': 'Full-text search in the local copies', '导出存档到下载文件夹': 'Export archive to Downloads', '纯文本一份': 'One plain-text file', '复制存档全文': 'Copy full archive', '复制到剪贴板': 'Copy to clipboard', '清空存档副本': 'Clear archive copies', '本机副本全删，聊天本身不动': 'Deletes all local copies; the chats themselves are untouched', '副本以明文存在本机插件设置里，只存你选中的聊天；简化版只存文字，媒体文件不下载。': "Copies are stored as plain text in this plugin's local settings, only for chats you selected; simplified version stores text only, media files are not downloaded.", '实时变声预设总开关': 'Voice-changer presets (master)', '开：聊天菜单可切换变声预设；关：菜单不显示': 'On: switch voice presets from the chat menu. Off: hidden from menus', '点下面任意一行也能直接选（通话/语音原生实时变声为残留项，先存预设）': 'Tap any row below to pick (native real-time voice changing is a residual item; presets are saved for now)', '★ 一键推荐设置（点这里）': '★ Recommended settings (tap here)', '美化简约·功能齐全：好看好用的开、杂乱重的关，重启后生效': 'Pretty, simple, full-featured: nice and useful on, clutter and heavy items off; restart to apply', '⚡ 流畅优先组合(点这里)': '⚡ Smooth-first combo (tap here)', '⚡ 流畅优先组合（点这里）': '⚡ Smooth-first combo (tap here)', '★ 一键更新全部（点这里）': '★ Update all packs (tap here)', '点这里：五个包一起查新版、下载校验并直接覆盖，重启应用生效': 'Tap: check all five packs, download, verify and overwrite directly; restart to apply', '设置页生成时出了点问题，先给你更新和一键推荐两个入口；重启 Nagram 后再打开本页，完整设置一般就回来了。': 'Settings failed to build; here are the update and recommended entries. Restart Nagram and reopen this page for the full settings.', '设置语言': 'Settings language', '切换本包设置页语言，默认中文': "Switch this pack's settings language (Chinese by default)", '开了才生效，关着菜单不显示；改完重载插件生效': 'On: takes effect. Off: hidden from menus. Reload the plugin after changing'}
+_XY48_EN_PREFIX = (
+    ("当前版本 v", "Current version v"),
+    ("清理聊天 ", "Clean chat "),
+    ("取消隐藏聊天 ", "Unhide chat "),
+    ("错密码次数：", "Wrong-password count: "),
+    ("已隐藏 ", "Hidden: "),
+    ("音色预设（当前：", "Voice preset (current: "),
+    ("音调 ", "Pitch "),
+    ("清理：", "Clean: "),
+    ("聊天 ID ", "Chat ID "),
+)
+
+
+def _xy48_tr(text):
+    if not isinstance(text, str) or not text:
+        return text
+    if text in _XY48_EN:
+        return _XY48_EN[text]
+    for _zh, _en in _XY48_EN_PREFIX:
+        if text.startswith(_zh):
+            return _en + text[len(_zh):]
+    if text.endswith("总开关") and text[:-3] in _XY48_EN:
+        return _XY48_EN[text[:-3]] + " (master)"
+    return text
+
+
+_xy48_orig_settings = XiaoyuSafetyPack.create_settings
+
+
+def _xy48_settings(self, *a, **k):
+    rows = list(_xy48_orig_settings(self, *a, **k))
+    # v1.3.48 补齐流畅优先行 (此前本包没有, 与其余三包不一致)
+    try:
+        from ui.settings import Text as _FText48
+        _en48 = False
+        try:
+            _en48 = int(self.get_setting("ui_lang", 0) or 0) == 1
+        except Exception:
+            _en48 = False
+        rows.insert(0, _FText48(
+            text=("⚡ Smooth-first combo (tap here)" if _en48
+                  else "⚡ 流畅优先组合（点这里）"),
+            subtext=('Turns off link guard, quiet reactions and keep-alive for smoothness; other settings untouched, restart to apply' if _en48 else '关掉链接防护/安静反应/后台保活这几项常驻项换流畅，其余设置不动，重启生效'),
+            on_click=lambda view=None, *a, **k: _xy_apply_fluid_safe46(self, view)))
+    except Exception:
+        pass
+
+    # 英文模式: 把硬编码中文行 (推荐/流畅/更新/安全包开关) 换英文;
+    # 检测不到语言就原样返回, 不影响中文用户。
+    try:
+        if int(self.get_setting("ui_lang", 0) or 0) != 1:
+            return rows
+    except Exception:
+        return rows
+    for row in rows:
+        try:
+            if isinstance(row, dict):
+                for _f in ("text", "subtext"):
+                    if _f in row:
+                        row[_f] = _xy48_tr(row[_f])
+            else:
+                for _f in ("text", "subtext"):
+                    _v = getattr(row, _f, None)
+                    if isinstance(_v, str):
+                        try:
+                            setattr(row, _f, _xy48_tr(_v))
+                        except Exception:
+                            pass
+        except Exception:
+            continue
+    return rows
+
+
+try:
+    XiaoyuSafetyPack.create_settings = _xy48_settings
 except Exception:
     pass
