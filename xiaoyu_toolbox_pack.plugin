@@ -242,7 +242,7 @@ __id__ = "xiaoyu_toolbox_pack"
 __name__ = "实用工具合集·小鱼版"
 __description__ = '日常小工具合集。\n侧边栏入口、定位头像、保存文件、内存小组件、媒体工具、迷你悬浮窗、拖放发送、防剧透、话题播放、保存贴纸、图片识字、下载速度、文档查看、刷屏折叠、批量下音乐、时长排序、定时动态、屏幕取色、贴纸克隆、语录图、搜歌下载、礼物搜索、字幕条、快捷入口、音乐快捷控制、曲目信息编辑、音乐均衡器、音频频谱分析、桌面播放组件、按ID搜插件、音量均衡、切歌淡入淡出、一起听歌、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.28"
+__version__ = "1.3.29"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -1585,8 +1585,21 @@ def fix_sampling(pw: int, ph: int, wf: float, hf: float) -> Optional[tuple]:
     return math.ceil(pw / 1.19), math.ceil(ph / 1.19)
 
 
+_FILTER_MEMO = {}
+
 def avatar_filter(flt: str, density: float) -> Optional[str]:
     """Filter for the 640px avatar photo, or None if the small one is fine."""
+    # v1.3.29: 进聊天每头像都算一遍正则+浮点, 结果按(flt,density)缓存
+    _mk = ("a", flt, density)
+    if _mk in _FILTER_MEMO:
+        return _FILTER_MEMO[_mk]
+    _r = _avatar_filter_raw(flt, density)
+    if len(_FILTER_MEMO) > 256:
+        _FILTER_MEMO.clear()
+    _FILTER_MEMO[_mk] = _r
+    return _r
+
+def _avatar_filter_raw(flt: str, density: float) -> Optional[str]:
     m = _FILTER_RE.match(flt)
     if not m:
         return None
@@ -1600,10 +1613,21 @@ def avatar_filter(flt: str, density: float) -> Optional[str]:
     if low_risk_edge < target_px < high_risk_edge:
         # Avoid the 2x decode that would leave a 320px bitmap to be enlarged.
         size = max(size, int(math.ceil(AVATAR_TARGET_SOURCE_PX / density)))
-    return "%d_%d%s" % (size, size, suffix)
+    _out = "%d_%d%s" % (size, size, suffix)
+    return None if _out == flt else _out
 
 
 def sampling_filter(flt: str, pw: int, ph: int, density: float) -> Optional[str]:
+    _mk = ("s", flt, pw, ph, density)
+    if _mk in _FILTER_MEMO:
+        return _FILTER_MEMO[_mk]
+    _r = _sampling_filter_raw(flt, pw, ph, density)
+    if len(_FILTER_MEMO) > 256:
+        _FILTER_MEMO.clear()
+    _FILTER_MEMO[_mk] = _r
+    return _r
+
+def _sampling_filter_raw(flt: str, pw: int, ph: int, density: float) -> Optional[str]:
     m = _FILTER_RE.match(flt)
     if not m or density <= 0:
         return None
@@ -2242,12 +2266,25 @@ class SetImageHook(_GuardedHook):
             peer = parent if parent is not None else loc.photoPeer
             if peer is None:
                 return None
+            # v1.3.29: 同一 peer 大头像位置缓存, 进聊天不反复构造
+            _cache = getattr(self, "_big_loc_cache", None)
+            if _cache is None:
+                _cache = self._big_loc_cache = {}
             try:
-                big = ImageLocation.getForUserOrChat(
-                    int(receiver.getCurrentAccount()), peer, TYPE_BIG
-                )
+                _acct = int(receiver.getCurrentAccount())
+                _ck = (_acct, int(System.identityHashCode(peer)))
             except Exception:
-                return None
+                _ck = None
+            big = _cache.get(_ck) if _ck else None
+            if big is None:
+                try:
+                    big = ImageLocation.getForUserOrChat(_acct, peer, TYPE_BIG)
+                except Exception:
+                    return None
+                if _ck and big is not None:
+                    if len(_cache) > 512:
+                        _cache.clear()
+                    _cache[_ck] = big
             if big is None:
                 return None
             return big, new_filter
@@ -2258,6 +2295,8 @@ class SetImageHook(_GuardedHook):
         if not p.opt_images or not _is_terminal_set_image(param):
             return
         args = param.args
+        if args[2] is None and args[4] is None:
+            return
         density = float(AndroidUtilities.density)
         parent = args[9]
 
@@ -2335,8 +2374,24 @@ class StatusRepeatHook(_GuardedHook):
         p = self.plugin
         if not p.opt_status:
             return
-        cache_type = get_private_field(param.thisObject, "cacheType")
-        if cache_type is not None and int(cache_type) in p.status_cache_types:
+        # v1.3.29: cacheType 按 drawable 身份缓存, 不每帧反射
+        _cache = getattr(self, "_status_type_cache", None)
+        if _cache is None:
+            _cache = self._status_type_cache = {}
+        try:
+            _dk = int(System.identityHashCode(param.thisObject))
+        except Exception:
+            _dk = None
+        _hit = _cache.get(_dk) if _dk is not None else None
+        if _hit is None:
+            cache_type = get_private_field(param.thisObject, "cacheType")
+            _hit = bool(cache_type is not None
+                        and int(cache_type) in p.status_cache_types)
+            if _dk is not None:
+                if len(_cache) > 512:
+                    _cache.clear()
+                _cache[_dk] = _hit
+        if _hit:
             param.args[0].setAutoRepeatCount(-1)
 
 
@@ -9614,10 +9669,6 @@ class ChatActivityViewHook(MethodHook):
                     def _bind(view, drag=True, touch=False):
                         if view is None:
                             return
-                        if drag:
-                            view.setOnDragListener(listener)
-                        if touch:
-                            view.setOnTouchListener(self.plugin._et_touch_tracker)
                         # 登记（按 identity 去重），卸载时逐个摘监听防泄漏
                         key = (int(System.identityHashCode(view)), drag, touch)
                         bound = self.plugin._bound_views
@@ -9626,9 +9677,16 @@ class ChatActivityViewHook(MethodHook):
                         if keys is None:
                             keys = self.plugin._bound_keys = set(
                                 item[0] for item in bound)
-                        if key not in keys:
-                            keys.add(key)
-                            bound.append((key, view))
+                        # v1.3.29: 已绑过的 view 不再重复 set 监听
+                        # (decor 每次进聊天都重绑, 触发重绘/失效)
+                        if key in keys:
+                            return
+                        if drag:
+                            view.setOnDragListener(listener)
+                        if touch:
+                            view.setOnTouchListener(self.plugin._et_touch_tracker)
+                        keys.add(key)
+                        bound.append((key, view))
                         if len(bound) > 64:
                             for _k, _v in bound[:-64]:
                                 keys.discard(_k)
@@ -9873,6 +9931,19 @@ class AntiSpoilerComponent(_HostComponent):
         # 揭示 3 字段（原 DEX 字符串）：已揭示 / 共享媒体里已揭示 /
         # 不在揭示动画中；再清 TLRPC 侧 media.spoiler，防别处复判。
         message = getattr(param, "thisObject", None)
+        # v1.3.29: 同一消息揭示过就跳过反射写字段(每格绑定都调)
+        _done = getattr(self, "_revealed_ids", None)
+        if _done is None:
+            _done = self._revealed_ids = set()
+        _mid = None
+        if message is not None:
+            try:
+                _mid = int(System.identityHashCode(message))
+            except Exception:
+                _mid = None
+        if _mid is not None and _mid in _done:
+            param.setResult(False)
+            return
         if message is not None:
             for name, value in (("isMediaSpoilersRevealed", True),
                                 ("isMediaSpoilersRevealedInSharedMedia", True),
@@ -9891,6 +9962,10 @@ class AntiSpoilerComponent(_HostComponent):
                     set_private_field(media, "spoiler", False)
             except Exception:
                 pass
+            if _mid is not None:
+                if len(_done) > 2048:
+                    _done.clear()
+                _done.add(_mid)
         param.setResult(False)
 
     def _is_spoiler_span(self, span):
@@ -9921,6 +9996,8 @@ class AntiSpoilerComponent(_HostComponent):
             return
         try:
             length = int(result.length())
+            if length <= 0:
+                return
             spans = result.getSpans(0, length, self._span_cls)
             if not spans:
                 return
@@ -12172,7 +12249,14 @@ class _gb__Base:
 
     @property
     def enabled(self):
-        return bool(self._get(self.prefix + "enabled", False))
+        # v1.3.29: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
+        _now = time.monotonic()
+        _c = self.__dict__.get("_enabled_cache")
+        if _c is not None and _now - _c[0] < 2.0:
+            return _c[1]
+        _v = bool(self._get(self.prefix + "enabled", False))
+        self.__dict__["_enabled_cache"] = (_now, _v)
+        return _v
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
@@ -13092,7 +13176,13 @@ class _gc__Base(object):
             pass
 
     def _enabled(self):
-        return bool(self._get(self.PREFIX + "enabled", False))
+        _now = time.monotonic()
+        _c = self.__dict__.get("_enabled_cache")
+        if _c is not None and _now - _c[0] < 2.0:
+            return _c[1]
+        _v = bool(self._get(self.PREFIX + "enabled", False))
+        self.__dict__["_enabled_cache"] = (_now, _v)
+        return _v
 
     def _log(self, msg):
         try:
@@ -13885,7 +13975,17 @@ class _gc_Comp_spam_collapse(_gc__Base):
     def check_message(self, sender, text=None, media=None, now=None):
         """有媒体先按媒体判（图+说明一起重复也算），否则按文本。"""
         if media is not None and self._get("spam_media", True):
-            key = self.media_key_of(media)
+            # v1.3.29: 纯文字消息先摸 document/photo 都空就跳过
+            # media_key_of 的递归反射摸索(每格绑定都跑)
+            _has_media = False
+            for _a in ("document", "photo"):
+                try:
+                    if getattr(media, _a, None) is not None:
+                        _has_media = True
+                        break
+                except Exception:
+                    pass
+            key = self.media_key_of(media) if _has_media else None
             if key:
                 if text:
                     key = key + "|" + _gc__RepeatTracker.normalize(text)
@@ -15495,7 +15595,14 @@ class _gg__Base:
 
     @property
     def enabled(self):
-        return bool(self._get(self.prefix + "enabled", False))
+        # v1.3.29: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
+        _now = time.monotonic()
+        _c = self.__dict__.get("_enabled_cache")
+        if _c is not None and _now - _c[0] < 2.0:
+            return _c[1]
+        _v = bool(self._get(self.prefix + "enabled", False))
+        self.__dict__["_enabled_cache"] = (_now, _v)
+        return _v
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
@@ -15953,7 +16060,14 @@ class _gh__Base:
 
     @property
     def enabled(self):
-        return bool(self._get(self.prefix + "enabled", False))
+        # v1.3.29: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
+        _now = time.monotonic()
+        _c = self.__dict__.get("_enabled_cache")
+        if _c is not None and _now - _c[0] < 2.0:
+            return _c[1]
+        _v = bool(self._get(self.prefix + "enabled", False))
+        self.__dict__["_enabled_cache"] = (_now, _v)
+        return _v
 
     def _hook(self, class_name, method_name, before=None, after=None):
         def wrap(fn):
