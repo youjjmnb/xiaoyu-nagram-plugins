@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-聊天输入增强·小鱼版 v1.3.38（小鱼合并版）
+聊天输入增强·小鱼版 v1.3.39（小鱼合并版）
 v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 
 把输入相关的 NagramXF 插件合并为一个文件，组件与原作者如下：
@@ -66,9 +66,8 @@ long_quote_auto / forward_plus / okgram / floating_attach_button）不能
 在同 id 下可继承），请在本插件设置页重新选一次。
 总开关 qs_enabled / ds_enabled / fp_enabled / fab_enabled 在插件加载时
 读取，切换后重启应用生效；其余开关即时或按原版方式读取。
-v1.2.2 默认恢复原版（装上即有）：Forward Plus（fp_enabled）、
-OkGram 输入部分（ok_stickers / ok_emoji / ok_always_tabs_forums）、
-悬浮附件（fab_enabled）无已存设置时默认开；已有已存值不受影响。
+输入各项新增功能默认关（快速贴纸/第二草稿/转发增强 v1.3.39 起）；
+Forward Plus/OkGram 输入/悬浮附件为原版核心保留默认开；已有已存值不受影响。
 fp_keep_attach_in_input 保持默认关（与悬浮附件二选一，见下）。
 
 【钩子冲突处理】
@@ -100,7 +99,7 @@ __id__ = "xiaoyu_input_pack"
 __name__ = "聊天输入增强·小鱼版"
 __description__ = '打字发送更顺手，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.38"
+__version__ = "1.3.39"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -173,12 +172,30 @@ except Exception:
     HookResult = object
     HookStrategy = object
     MethodHook = object
-from android_utils import OnClickListener, log, run_on_ui_thread
-from client_utils import RequestCallback, get_last_fragment
-from hook_utils import find_class, get_private_field
-from ui.alert import AlertDialogBuilder
-from ui.bulletin import BulletinHelper
-from ui.settings import Divider, Header, Selector, Switch, Text
+try:
+    from android_utils import OnClickListener, log, run_on_ui_thread
+except Exception:
+    OnClickListener = log = run_on_ui_thread = None
+try:
+    from client_utils import RequestCallback, get_last_fragment
+except Exception:
+    RequestCallback = get_last_fragment = None
+try:
+    from hook_utils import find_class, get_private_field
+except Exception:
+    find_class = get_private_field = None
+try:
+    from ui.alert import AlertDialogBuilder
+except Exception:
+    AlertDialogBuilder = None
+try:
+    from ui.bulletin import BulletinHelper
+except Exception:
+    BulletinHelper = None
+try:
+    from ui.settings import Divider, Header, Selector, Switch, Text
+except Exception:
+    Divider = Header = Selector = Switch = Text = None
 
 
 def _expand_text_rows(rows):
@@ -212,15 +229,42 @@ def _expand_text_rows(rows):
     return out
 
 from java import dynamic_proxy, jarray, jboolean, jbyte, jclass, jfloat, jint, jlong
-from java.lang import Integer as JInteger
-from java.lang import Long as JLong
-from java.lang import Object as JObject
-from java.lang import Runnable
-from java.lang import String as JString
-from java.lang import System as JSystem
-from java.lang import Thread as JThread
-from java.lang.ref import WeakReference
-from java.util import ArrayList
+try:
+    from java.lang import Integer as JInteger
+except Exception:
+    JInteger = None
+try:
+    from java.lang import Long as JLong
+except Exception:
+    JLong = None
+try:
+    from java.lang import Object as JObject
+except Exception:
+    JObject = None
+try:
+    from java.lang import Runnable
+except Exception:
+    Runnable = None
+try:
+    from java.lang import String as JString
+except Exception:
+    JString = None
+try:
+    from java.lang import System as JSystem
+except Exception:
+    JSystem = None
+try:
+    from java.lang import Thread as JThread
+except Exception:
+    JThread = None
+try:
+    from java.lang.ref import WeakReference
+except Exception:
+    WeakReference = None
+try:
+    from java.util import ArrayList
+except Exception:
+    ArrayList = None
 from org.telegram.messenger import (
     AndroidUtilities,
     ApplicationLoader,
@@ -231,14 +275,38 @@ from org.telegram.messenger import (
     UserConfig,
     UserObject,
 )
-from org.telegram.tgnet import ConnectionsManager, TLRPC
-from org.telegram.ui.ActionBar import Theme
-from android.animation import ValueAnimator
-from android.content import ClipData, Context
-from android.graphics import PorterDuff, Typeface
-from android.graphics.drawable import ColorDrawable, GradientDrawable
-from android.os import Handler, Looper, SystemClock
-from android.text import Annotation, InputType, Spannable, SpannableStringBuilder, TextUtils, TextWatcher
+try:
+    from org.telegram.tgnet import ConnectionsManager, TLRPC
+except Exception:
+    ConnectionsManager = TLRPC = None
+try:
+    from org.telegram.ui.ActionBar import Theme
+except Exception:
+    Theme = None
+try:
+    from android.animation import ValueAnimator
+except Exception:
+    ValueAnimator = None
+try:
+    from android.content import ClipData, Context
+except Exception:
+    ClipData = Context = None
+try:
+    from android.graphics import PorterDuff, Typeface
+except Exception:
+    PorterDuff = Typeface = None
+try:
+    from android.graphics.drawable import ColorDrawable, GradientDrawable
+except Exception:
+    ColorDrawable = GradientDrawable = None
+try:
+    from android.os import Handler, Looper, SystemClock
+except Exception:
+    Handler = Looper = SystemClock = None
+try:
+    from android.text import Annotation, InputType, Spannable, SpannableStringBuilder, TextUtils, TextWatcher
+except Exception:
+    Annotation = InputType = Spannable = SpannableStringBuilder = TextUtils = TextWatcher = None
 from android.text.style import (
     BackgroundColorSpan,
     ForegroundColorSpan,
@@ -247,7 +315,10 @@ from android.text.style import (
     TypefaceSpan,
     UnderlineSpan,
 )
-from android.util import TypedValue
+try:
+    from android.util import TypedValue
+except Exception:
+    TypedValue = None
 from android.view import (
     Gravity,
     HapticFeedbackConstants,
@@ -13168,7 +13239,7 @@ class OkGramInputComponent(_Component):
             log("okgram_input hook %s.%s: %s" % (class_name, method_name, ex))
 
     def on_plugin_load(self):
-        # v1.3.38 子开关关着零挂载, 改开关重载生效
+        # v1.3.39 子开关关着零挂载, 改开关重载生效
         self._sync_settings()
         if self.opt_emoji:
             self._install(
@@ -14613,7 +14684,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.38 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.39 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -15055,7 +15126,7 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.38 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.39 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -15071,7 +15142,7 @@ class _gb__Base:
                     return None
             return cb
 
-        # v1.3.38 统一 _gd 反射实现: 字符串签名宿主不认且假报成功
+        # v1.3.39 统一 _gd 反射实现: 字符串签名宿主不认且假报成功
         try:
             cls = _gd__find_class(class_name)
         except Exception:
@@ -15550,7 +15621,7 @@ class _gd__Base(object):
 
     def hook(self, class_name, method_name, before=None, after=None):
         """按类名+方法名反射挂钩；类/方法不存在记日志跳过。返回挂上个数。"""
-        if self.PREFIX and not self.enabled():  # v1.3.38 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self.enabled():  # v1.3.39 关着零挂载, 改开关重载生效
             return 0
         cls = _gd__find_class(class_name)
         if cls is None:
@@ -16174,7 +16245,7 @@ class _ge__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.38 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.39 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -16190,7 +16261,7 @@ class _ge__Base:
                     return None
             return cb
 
-        # v1.3.38 统一 _gd 反射实现: 字符串签名宿主不认且假报成功
+        # v1.3.39 统一 _gd 反射实现: 字符串签名宿主不认且假报成功
         try:
             cls = _gd__find_class(class_name)
         except Exception:

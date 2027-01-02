@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-滑动手感优化·小鱼版 v1.3.38（小鱼合并版，版号与 __version__ 同步）
+滑动手感优化·小鱼版 v1.3.39（小鱼合并版，版号与 __version__ 同步）
 v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 ================================
 本文件把下面五个组件合并为一个 NagramXF 插件（唯一入口
@@ -31,9 +31,9 @@ v1.2.0：动画变速防重入（关开不重复挂钩、卸载还原全局动�
 视频手势改挂 PhotoViewer 窗口根视图收触摸、提示浮层挂同一窗口；
 自动更新强制 sha256 且下载地址限 https://raw.githubusercontent.com；
 设置页全汉化；补震动刻度、长按自定义倍速、中央竖滑全屏（默认关）。
-v1.2.2 默认恢复原版（装上即有）：橡皮筋滚动（os_enabled）、视频
-手势（vg_enabled）、双指缩放（vg_pinch_zoom）默认开；已有已存值
-不受影响。
+v1.3.39 起手感各项默认关（屏幕过渡/弹簧/自动滚动/边缘加速/动画
+变速/多选加速/返回手势/双指缩放/橡皮筋/视频手势），要开去设置页
+逐个开；已有已存值不受影响，更新不会自动关已开的。
 
 自动更新：启动/进设置时后台拉 versions.json 比版本，有新版提示；
 设置页单包更新与「一键更新全部」下载校验 sha256 后，直接覆盖应用
@@ -74,7 +74,7 @@ __id__ = "xiaoyu_gesture_pack"
 __name__ = "滑动手感优化·小鱼版"
 __description__ = '滑动手势更跟手，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.38"
+__version__ = "1.3.39"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -150,24 +150,57 @@ import time
 import traceback
 from typing import Any, List, Optional
 
-from android.os import Build, VibrationEffect
-from android.view import ViewConfiguration, ViewGroup
-from android_utils import log, run_on_ui_thread
+try:
+    from android.os import Build, VibrationEffect
+except Exception:
+    Build = VibrationEffect = None
+try:
+    from android.view import ViewConfiguration, ViewGroup
+except Exception:
+    ViewConfiguration = ViewGroup = None
+try:
+    from android_utils import log, run_on_ui_thread
+except Exception:
+    log = run_on_ui_thread = None
 try:
     from base_plugin import BasePlugin, MethodHook
 except Exception:
     BasePlugin = object
     MethodHook = object
-from client_utils import get_last_fragment
-from hook_utils import find_class, get_private_field, set_private_field
+try:
+    from client_utils import get_last_fragment
+except Exception:
+    get_last_fragment = None
+try:
+    from hook_utils import find_class, get_private_field, set_private_field
+except Exception:
+    find_class = get_private_field = set_private_field = None
 from java import dynamic_proxy, jclass, jfloat, jint, jlong
-from java.util import Locale
+try:
+    from java.util import Locale
+except Exception:
+    Locale = None
 from dalvik.system import InMemoryDexClassLoader
-from java.nio import ByteBuffer
-from org.telegram.messenger import ApplicationLoader, LocaleController
-from org.telegram.ui.Components import RecyclerListView
-from ui.bulletin import BulletinHelper
-from ui.settings import Divider, Header, Input, Selector, Switch, Text
+try:
+    from java.nio import ByteBuffer
+except Exception:
+    ByteBuffer = None
+try:
+    from org.telegram.messenger import ApplicationLoader, LocaleController
+except Exception:
+    ApplicationLoader = LocaleController = None
+try:
+    from org.telegram.ui.Components import RecyclerListView
+except Exception:
+    RecyclerListView = None
+try:
+    from ui.bulletin import BulletinHelper
+except Exception:
+    BulletinHelper = None
+try:
+    from ui.settings import Divider, Header, Input, Selector, Switch, Text
+except Exception:
+    Divider = Header = Input = Selector = Switch = Text = None
 
 
 def _expand_text_rows(rows):
@@ -732,9 +765,9 @@ class AnimationSpeed(_ComponentBase):
     # ----------------------------------------------------------- 设置
     def _load(self):
         self.enabled = bool(self.get_setting("enabled", True))
-        self.nav = bool(self.get_setting("nav", True))
-        self.springs = bool(self.get_setting("springs", True))
-        self.scroll = bool(self.get_setting("scroll", True))
+        self.nav = bool(self.get_setting("nav", False))
+        self.springs = bool(self.get_setting("springs", False))
+        self.scroll = bool(self.get_setting("scroll", False))
         v = self.get_setting("speed", None)
         if v is None:
             i = self.get_setting("speed_i", None)
@@ -815,13 +848,13 @@ class AnimationSpeed(_ComponentBase):
                                   items=[fmt(v) for v in SELECTOR_VALUES],
                                   on_change=self._on_speed_i_change))
         items += [
-            Switch(key="nav", text=_tr("屏幕过渡", "Screen transitions"), default=True,
+            Switch(key="nav", text=_tr("屏幕过渡", "Screen transitions"), default=False,
                    subtext=_tr("开：进出聊天、返回上一页的滑动动画也跟着变速；关：只有页面里的动画变速",
                                "On: page slide animations follow the speed too; off: only in-page animations"),
                    on_change=self._on_change),
-            Switch(key="springs", text=_tr("弹簧动画", "Spring animations"), default=True,
+            Switch(key="springs", text=_tr("弹簧动画", "Spring animations"), default=False,
                    subtext=_tr("开：抽屉、弹窗这类带弹性的动画也跟着变速；关：它们保持原速", "On: springy drawer/popup animations follow the speed; off: they stay normal"), on_change=self._on_change),
-            Switch(key="scroll", text=_tr("自动滚动", "Auto scroll"), default=True,
+            Switch(key="scroll", text=_tr("自动滚动", "Auto scroll"), default=False,
                    subtext=_tr("开：点引用跳到原消息等自动滚动也跟着变速；关：滚动保持原速", "On: auto-scroll (e.g. jump to quoted message) follows the speed; off: normal scroll"), on_change=self._on_change),
             Text(text=_tr("恢复原速", "Reset speed"), accent=True, on_click=self._reset),
         ]
@@ -1213,7 +1246,7 @@ class FastSelectPlugin(_ComponentBase):
             Switch(
                 key="boost",
                 text=_tr("边缘加速", "Edge boost"),
-                default=True,
+                default=False,
                 subtext=_tr("开：拖选时手指越贴近屏幕上下边缘，列表滚得越快，选一大片更省事；关：匀速滚动", "On: the closer your finger is to the top/bottom edge while drag-selecting, the faster it scrolls; off: steady speed"),
                 icon="msg_speed_superfast",
             ),
@@ -1239,7 +1272,7 @@ class FastSelectPlugin(_ComponentBase):
         if not self.alive:
             return None
         speed = self.speed(kind(view) or "msg")
-        boost = bool(self.get_setting("boost", True))
+        boost = bool(self.get_setting("boost", False))
         if speed == 1.0 and not boost:
             return None
         return Relay(origin, speed, boost)
@@ -3400,7 +3433,7 @@ class VideoGestureComponent(_ComponentBase):
             value = 2.0
         return max(0.25, min(4.0, value))
 
-    # ---------------- 双指缩放（clean-room 自写，v1.2.2 起默认开） ----------------
+    # ---------------- 双指缩放（clean-room 自写，v1.3.39 起默认关） ----------------
     def _find_zoom_target(self, viewer, player):
         for obj, names in (
                 (viewer, ("videoTextureView", "textureView", "videoView",
@@ -3623,7 +3656,7 @@ class VideoGestureComponent(_ComponentBase):
             self._session = True
             self._orig_brightness = None
             self._orig_volume = None
-        self._start_sensor()  # v1.3.38 会话期才注册传感器
+        self._start_sensor()  # v1.3.39 会话期才注册传感器
         self._apply_orientation(activity)
 
     def _end_session(self, restore=True):
@@ -3643,7 +3676,7 @@ class VideoGestureComponent(_ComponentBase):
                 pass
         self._forced_orientation = False
         self._session = False
-        self._stop_sensor()  # v1.3.38 会话结束注销
+        self._stop_sensor()  # v1.3.39 会话结束注销
         self._orig_brightness = None
         self._orig_volume = None
 
@@ -3918,7 +3951,7 @@ class VideoGestureComponent(_ComponentBase):
             if self._mode == "hold":
                 self._restore_speed()
             self._hold_token += 1
-            if (self._bool("vg_pinch_zoom", True) and pointers >= 2
+            if (self._bool("vg_pinch_zoom", False) and pointers >= 2
                     and not self._quick_back_busy()):
                 viewer, player = self._viewer_state()
                 target = self._find_zoom_target(viewer, player) if viewer else None
@@ -4088,7 +4121,7 @@ class VideoGestureComponent(_ComponentBase):
             switch("vg_hud", _tr("提示浮层", "Gesture hint"), subtext=_tr("开：快进、调亮度时画面上会弹出小提示告诉你调到多少；关：不显示", "On: show a small on-screen hint (e.g. brightness %) while adjusting; off: hidden")),
             switch("vg_haptic_ticks", _tr("震动刻度", "Haptic ticks"),
                    subtext=_tr("开：调亮度音量、快进时每到一格手机轻轻震一下，像刻度手感；关：不震", "On: a tiny vibration tick at each step while adjusting; off: no vibration")),
-            switch("vg_pinch_zoom", _tr("双指缩放", "Pinch to zoom"), default=True,
+            switch("vg_pinch_zoom", _tr("双指缩放", "Pinch to zoom"), default=False,
                    subtext=_tr("开：两根手指捏合能放大缩小画面看细节，退出视频自动复位；关：不能缩放", "On: pinch with two fingers to zoom the video, resets when you exit; off: no zoom")),
             switch("vg_center_fullscreen", _tr("中央竖滑全屏", "Center swipe for fullscreen"), default=False,
                    subtext=_tr("开：在画面中间下滑进全屏、上滑退全屏；关：竖滑中间没反应", "On: swipe down in the center for fullscreen, up to exit; off: center swipe does nothing")),
@@ -4688,21 +4721,21 @@ class XiaoyuGesturePack(BasePlugin):
         ]
         items += [
             Header(text=_tr("① 动画变速", "1. Animation speed")),
-            Switch(key="enabled", text=_tr("动画变速", "Animation speed"), default=True,
+            Switch(key="enabled", text=_tr("动画变速", "Animation speed"), default=False,
                    subtext=_tr("开：整个应用的动画按下面选的速度走，想快想慢自己定；关：恢复原速", "Master switch. On: all animations run at the speed below; off: back to normal"),
                    on_change=self._master_toggled("as")),
         ]
         items += self._as.create_settings()
         items += [
             Header(text=_tr("② 多选加速", "2. Fast select")),
-            Switch(key="fs_enabled", text=_tr("多选加速", "Fast select"), default=True,
+            Switch(key="fs_enabled", text=_tr("多选加速", "Fast select"), default=False,
                    subtext=_tr("开：长按多选后拖到边缘选一大片更快，长按多久触发也能调；关：用系统原样", "Master switch. On: drag-select scrolls faster and long-press delay is adjustable; off: stock behavior"),
                    on_change=self._master_toggled("fs")),
         ]
         items += self._fs.create_settings()
         items += [
             Header(text=_tr("③ 返回手势", "3. Quick back")),
-            Switch(key="qb_enabled", text=_tr("返回手势", "Quick back"), default=True,
+            Switch(key="qb_enabled", text=_tr("返回手势", "Quick back"), default=False,
                    subtext=_tr("开：返回时按住不松手，直接跳回主页或分区开头，不用一页页退；关：正常返回", "Master switch. On: hold the back gesture to jump straight home or to the section start; off: normal back"),
                    on_change=self._master_toggled("qb")),
         ]
@@ -4821,7 +4854,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.38 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.39 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -5047,7 +5080,7 @@ class _ga_Comp_selall(_ga__Base):
             Switch(key="sel_remove_limit", text="解除 100 条上限", default=False,
                    subtext="关：一次最多选 100 条；开：已加载的全部选上，可能稍慢"),
             Switch(key="sel_in_profile_button", text="资料页内全选按钮",
-                   default=True, subtext="打开资料页时在页面里加一个「全选」按钮"),
+                   default=False, subtext="打开资料页时在页面里加一个「全选」按钮"),
             Selector(key="sel_page_filter", text="全选哪个分页", default=0,
                      items=["全部", "媒体", "文件", "链接", "语音", "音乐", "GIF"],
                      subtext="只选选中的分页（按分页标题/顺序匹配）"),
@@ -5115,7 +5148,7 @@ class _gc__Base(object):
             pass
 
     def _enabled(self):
-        # v1.3.38: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
+        # v1.3.39: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
         _now = time.monotonic()
         _c = self.__dict__.get("_enabled_cache")
         if _c is not None and _now - _c[0] < 2.0:
@@ -5133,7 +5166,7 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
-        if self.PREFIX and not self._enabled():  # v1.3.38 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._enabled():  # v1.3.39 关着零挂载, 改开关重载生效
             return False
         def _wrapped(*args, **kwargs):
             try:
@@ -5487,7 +5520,7 @@ class _gg__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.38 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.39 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -6919,7 +6952,7 @@ class _gi_Comp_attach_gallery_grid(_gg__Base):
         _key = id(cell)
         _hit = _cache.get(_key)
         if _hit is not None and _hit[0] is cell and _hit[1] == scale:
-            return  # v1.3.38 同格同倍率不重复遍历
+            return  # v1.3.39 同格同倍率不重复遍历
         if len(_cache) > 256:
             _cache.clear()
         _cache[_key] = (cell, scale)
@@ -8296,7 +8329,7 @@ XiaoyuGesturePack.create_settings = _xy_restart_settings
 # 密钥/联网/危险自动操作的关。只写设置存档，不删用户数据
 # （密码、名单、关键词等输入项不动）。改完弹重启提示，
 # 重启 Nagram 后全部生效；之后想改哪项随时手动改。
-_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'enabled': True, 'speed_i': 3, 'speed': 1.5, 'nav': True, 'springs': True, 'scroll': True, 'fs_enabled': True, 'boost': True, 'qb_enabled': True, 'os_enabled': False, 'os_preset': 1, 'os_intensity': '0.75', 'os_fling_intensity': '0.70', 'os_spring_speed': '23.0', 'os_spring_bounce': '0.85', 'os_zoom_intensity': '0.5', 'os_stretch_intensity': '0.5', 'os_bounce_enabled': True, 'os_zoom_enabled': False, 'os_stretch_enabled': False, 'vg_enabled': False, 'vg_double_tap': True, 'vg_center_pause': True, 'vg_hold_enabled': True, 'vg_brightness_swipe': True, 'vg_volume_swipe': True, 'vg_hud': True, 'vg_pinch_zoom': True, 'vg_center_fullscreen': False, 'usel_enabled': True, 'usel_allow_delete': False, 'sel_enabled': True, 'sel_remove_limit': True, 'plr_enabled': True, 'ppp_enabled': True, 'agg_enabled': True, 'vch_enabled': True, 'fcr_enabled': False, 'mic_enabled': False, 'sel_in_profile_button': True, 'sel_page_filter': 0, 'plr_minimize_on_close': True, 'plr_restore_paused': True, 'plr_playlist_protection': True, 'agg_pinch_photo': True, 'agg_pinch_gif': True, 'agg_drag_expand': True, 'agg_group_by_date': False, 'agg_checkbox_scale': 0, 'vch_waveform_marks': True, 'vch_auto_play': True, 'vch_ask_name': False, 'vch_marker_style': 1, 'ppp_show_chips': True, 'ppp_show_date_pill': True}
+_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'enabled': False, 'speed_i': 3, 'speed': 1.5, 'nav': False, 'springs': False, 'scroll': False, 'fs_enabled': False, 'boost': False, 'qb_enabled': False, 'os_enabled': False, 'os_preset': 1, 'os_intensity': '0.75', 'os_fling_intensity': '0.70', 'os_spring_speed': '23.0', 'os_spring_bounce': '0.85', 'os_zoom_intensity': '0.5', 'os_stretch_intensity': '0.5', 'os_bounce_enabled': True, 'os_zoom_enabled': False, 'os_stretch_enabled': False, 'vg_enabled': False, 'vg_double_tap': True, 'vg_center_pause': True, 'vg_hold_enabled': True, 'vg_brightness_swipe': True, 'vg_volume_swipe': True, 'vg_hud': True, 'vg_pinch_zoom': False, 'vg_center_fullscreen': False, 'usel_enabled': True, 'usel_allow_delete': False, 'sel_enabled': True, 'sel_remove_limit': True, 'plr_enabled': True, 'ppp_enabled': True, 'agg_enabled': True, 'vch_enabled': True, 'fcr_enabled': False, 'mic_enabled': False, 'sel_in_profile_button': False, 'sel_page_filter': 0, 'plr_minimize_on_close': True, 'plr_restore_paused': True, 'plr_playlist_protection': True, 'agg_pinch_photo': True, 'agg_pinch_gif': True, 'agg_drag_expand': True, 'agg_group_by_date': False, 'agg_checkbox_scale': 0, 'vch_waveform_marks': True, 'vch_auto_play': True, 'vch_ask_name': False, 'vch_marker_style': 1, 'ppp_show_chips': True, 'ppp_show_date_pill': True}
 
 
 def _xy_recommended_row(self):
@@ -9340,7 +9373,7 @@ if _xy_perf_orig_set is not None:
     XiaoyuGesturePack.set_setting = _xy_perf_set
 XiaoyuGesturePack.create_settings = _xy_perf_settings
 
-# ===== v1.3.38 流畅优先组合 =====
+# ===== v1.3.39 流畅优先组合 =====
 # 点一下关掉本包最吃性能的项换流畅(其余设置不动), 重启生效。
 _XY_FLUID = {'os_enabled': False, 'springs': False}
 _xy_fluid_orig_settings = XiaoyuGesturePack.create_settings

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-实用工具合集·小鱼版 v1.3.38（小鱼合并版）
+实用工具合集·小鱼版 v1.3.39（小鱼合并版）
 v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 ================================================
 
@@ -42,7 +42,7 @@ v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副
        isMediaSpoilersRevealed / isMediaSpoilersRevealedInSharedMedia
        =True、revealingMediaSpoilers=False（另清 messageOwner.media
        .spoiler）。总开关 pack_spoiler_enabled + 分开关
-       spoiler_text/spoiler_media（v1.2.2 起默认开，恢复原版）。
+       spoiler_text/spoiler_media（v1.3.39 起默认关）。
     9) 媒体大包重写         原 id: nagramxf_media_suite      v1.8.19 作者 ztszts777（GPL-3.0-only）
        只作功能参考 clean-room 重写，禁止/未粘贴 GPL 代码段。
        小件已重写：返回原文件夹、缓存上限检查、万/亿计数、三行文件名、
@@ -61,8 +61,8 @@ v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副
        快进退、长按倍速、双指缩放、亮度/音量竖滑、全屏竖滑、方向锁定）、
        聊天列表玻璃底栏、缩略图大小/位置/记忆
        范围设置、振动刻度设置、插件语言切换。
-  v1.2.2 默认恢复原版：剧透揭示（spoiler_text/spoiler_media）
-  默认开（装上即有）；缓存自动删（ms_cache_limit）、后台听
+  v1.3.39 起工具各项默认关：清晰图片/状态动画/拆分标签/切歌从头/
+  浮动模式/拖放发送/剧透揭示等，要开去设置页逐个开；缓存自动删（ms_cache_limit）、后台听
   （ms_background_audio）与新件仍默认关；已存设置值不受影响。
 
 设置键零撞名：全部加组件前缀——pack_*（总开关）、ram_*、ok_*、
@@ -83,63 +83,213 @@ hook 冲突处理：
   - MiniAppFloat 抽屉 dismiss 与 QuickBack 软冲突，见上。
 """
 
-from android.animation import ValueAnimator
-from android.content import ClipData
-from android.content import ClipDescription
-from android.content import ContentValues
-from android.graphics import Bitmap
-from android.graphics import BitmapFactory
-from android.graphics import BitmapShader
-from android.graphics import Canvas
-from android.graphics import Color
-from android.graphics import Matrix
-from android.graphics import Paint
-from android.graphics import RectF
-from android.graphics import Shader
-from android.graphics import Typeface
-from android.graphics.drawable import ColorDrawable
-from android.graphics.drawable import GradientDrawable
-from android.net import Uri
-from android.os import Bundle
-from android.os import FileUtils
-from android.os import SystemClock
-from android.provider import MediaStore
-from android.util import TypedValue
-from android.view import DragEvent
-from android.view import Gravity
-from android.view import HapticFeedbackConstants
-from android.view import MotionEvent
-from android.view import View
-from android.view import ViewGroup
-from android.view import WindowManager
-from android.webkit import MimeTypeMap
-from android.widget import FrameLayout
-from android.widget import ImageView
-from android.widget import LinearLayout
-from android.widget import TextView
-from android_utils import OnClickListener
-from android_utils import get_string
-from android_utils import log
-from android_utils import run_on_ui_thread
+try:
+    from android.animation import ValueAnimator
+except Exception:
+    ValueAnimator = None
+try:
+    from android.content import ClipData
+except Exception:
+    ClipData = None
+try:
+    from android.content import ClipDescription
+except Exception:
+    ClipDescription = None
+try:
+    from android.content import ContentValues
+except Exception:
+    ContentValues = None
+try:
+    from android.graphics import Bitmap
+except Exception:
+    Bitmap = None
+try:
+    from android.graphics import BitmapFactory
+except Exception:
+    BitmapFactory = None
+try:
+    from android.graphics import BitmapShader
+except Exception:
+    BitmapShader = None
+try:
+    from android.graphics import Canvas
+except Exception:
+    Canvas = None
+try:
+    from android.graphics import Color
+except Exception:
+    Color = None
+try:
+    from android.graphics import Matrix
+except Exception:
+    Matrix = None
+try:
+    from android.graphics import Paint
+except Exception:
+    Paint = None
+try:
+    from android.graphics import RectF
+except Exception:
+    RectF = None
+try:
+    from android.graphics import Shader
+except Exception:
+    Shader = None
+try:
+    from android.graphics import Typeface
+except Exception:
+    Typeface = None
+try:
+    from android.graphics.drawable import ColorDrawable
+except Exception:
+    ColorDrawable = None
+try:
+    from android.graphics.drawable import GradientDrawable
+except Exception:
+    GradientDrawable = None
+try:
+    from android.net import Uri
+except Exception:
+    Uri = None
+try:
+    from android.os import Bundle
+except Exception:
+    Bundle = None
+try:
+    from android.os import FileUtils
+except Exception:
+    FileUtils = None
+try:
+    from android.os import SystemClock
+except Exception:
+    SystemClock = None
+try:
+    from android.provider import MediaStore
+except Exception:
+    MediaStore = None
+try:
+    from android.util import TypedValue
+except Exception:
+    TypedValue = None
+try:
+    from android.view import DragEvent
+except Exception:
+    DragEvent = None
+try:
+    from android.view import Gravity
+except Exception:
+    Gravity = None
+try:
+    from android.view import HapticFeedbackConstants
+except Exception:
+    HapticFeedbackConstants = None
+try:
+    from android.view import MotionEvent
+except Exception:
+    MotionEvent = None
+try:
+    from android.view import View
+except Exception:
+    View = None
+try:
+    from android.view import ViewGroup
+except Exception:
+    ViewGroup = None
+try:
+    from android.view import WindowManager
+except Exception:
+    WindowManager = None
+try:
+    from android.webkit import MimeTypeMap
+except Exception:
+    MimeTypeMap = None
+try:
+    from android.widget import FrameLayout
+except Exception:
+    FrameLayout = None
+try:
+    from android.widget import ImageView
+except Exception:
+    ImageView = None
+try:
+    from android.widget import LinearLayout
+except Exception:
+    LinearLayout = None
+try:
+    from android.widget import TextView
+except Exception:
+    TextView = None
+try:
+    from android_utils import OnClickListener
+except Exception:
+    OnClickListener = None
+try:
+    from android_utils import get_string
+except Exception:
+    get_string = None
+try:
+    from android_utils import log
+except Exception:
+    log = None
+try:
+    from android_utils import run_on_ui_thread
+except Exception:
+    run_on_ui_thread = None
 from base_plugin import BasePlugin
 from base_plugin import HookFilter
 from base_plugin import MenuItemType
 from base_plugin import MethodHook
 from base_plugin import hook_filters
-from client_utils import get_last_fragment
-from client_utils import get_messages_controller
-from client_utils import run_on_queue
-from client_utils import send_audio
-from client_utils import send_document
-from client_utils import send_photo
-from client_utils import send_request
-from client_utils import send_video
+try:
+    from client_utils import get_last_fragment
+except Exception:
+    get_last_fragment = None
+try:
+    from client_utils import get_messages_controller
+except Exception:
+    get_messages_controller = None
+try:
+    from client_utils import run_on_queue
+except Exception:
+    run_on_queue = None
+try:
+    from client_utils import send_audio
+except Exception:
+    send_audio = None
+try:
+    from client_utils import send_document
+except Exception:
+    send_document = None
+try:
+    from client_utils import send_photo
+except Exception:
+    send_photo = None
+try:
+    from client_utils import send_request
+except Exception:
+    send_request = None
+try:
+    from client_utils import send_video
+except Exception:
+    send_video = None
 from file_utils import ensure_dir_exists
 from file_utils import get_cache_dir
-from hook_utils import find_class
-from hook_utils import get_private_field
-from hook_utils import get_static_private_field
-from hook_utils import set_private_field
+try:
+    from hook_utils import find_class
+except Exception:
+    find_class = None
+try:
+    from hook_utils import get_private_field
+except Exception:
+    get_private_field = None
+try:
+    from hook_utils import get_static_private_field
+except Exception:
+    get_static_private_field = None
+try:
+    from hook_utils import set_private_field
+except Exception:
+    set_private_field = None
 from java import dynamic_proxy
 from java import jarray
 from java import jboolean
@@ -148,55 +298,187 @@ from java import jclass
 from java import jfloat
 from java import jint
 from java import jlong
-from java.io import File
-from java.io import FileInputStream
-from java.io import FileOutputStream
-from java.lang import Boolean
-from java.lang import Float
-from java.lang import Integer
-from java.lang import Long
-from java.lang import Object
-from java.lang import String
-from java.lang import System
-from java.lang import System as JSystem
-from java.lang import Thread
-from java.lang import Thread as JThread
-from java.nio.file import Files
-from java.util import ArrayList
-from java.util import HashMap
-from java.util import Locale
-from org.telegram.messenger import AndroidUtilities
-from org.telegram.messenger import ApplicationLoader
-from org.telegram.messenger import FileLoader
-from org.telegram.messenger import ImageLocation
-from org.telegram.messenger import LocaleController
-from org.telegram.messenger import MediaController
-from org.telegram.messenger import MediaDataController
-from org.telegram.messenger import MessageObject
-from org.telegram.messenger import MessagesController
-from org.telegram.messenger import NotificationCenter
-from org.telegram.messenger import R as R_tg
-from org.telegram.messenger import SharedConfig
-from org.telegram.tgnet import TLRPC
-from org.telegram.ui import ChatActivity
-from org.telegram.ui import PhotoViewer
-from org.telegram.ui import ProfileActivity
-from org.telegram.ui.ActionBar import ActionBar
-from org.telegram.ui.ActionBar import ActionBarMenuItem
-from org.telegram.ui.ActionBar import Theme
+try:
+    from java.io import File
+except Exception:
+    File = None
+try:
+    from java.io import FileInputStream
+except Exception:
+    FileInputStream = None
+try:
+    from java.io import FileOutputStream
+except Exception:
+    FileOutputStream = None
+try:
+    from java.lang import Boolean
+except Exception:
+    Boolean = None
+try:
+    from java.lang import Float
+except Exception:
+    Float = None
+try:
+    from java.lang import Integer
+except Exception:
+    Integer = None
+try:
+    from java.lang import Long
+except Exception:
+    Long = None
+try:
+    from java.lang import Object
+except Exception:
+    Object = None
+try:
+    from java.lang import String
+except Exception:
+    String = None
+try:
+    from java.lang import System
+except Exception:
+    System = None
+try:
+    from java.lang import System as JSystem
+except Exception:
+    JSystem = None
+try:
+    from java.lang import Thread
+except Exception:
+    Thread = None
+try:
+    from java.lang import Thread as JThread
+except Exception:
+    JThread = None
+try:
+    from java.nio.file import Files
+except Exception:
+    Files = None
+try:
+    from java.util import ArrayList
+except Exception:
+    ArrayList = None
+try:
+    from java.util import HashMap
+except Exception:
+    HashMap = None
+try:
+    from java.util import Locale
+except Exception:
+    Locale = None
+try:
+    from org.telegram.messenger import AndroidUtilities
+except Exception:
+    AndroidUtilities = None
+try:
+    from org.telegram.messenger import ApplicationLoader
+except Exception:
+    ApplicationLoader = None
+try:
+    from org.telegram.messenger import FileLoader
+except Exception:
+    FileLoader = None
+try:
+    from org.telegram.messenger import ImageLocation
+except Exception:
+    ImageLocation = None
+try:
+    from org.telegram.messenger import LocaleController
+except Exception:
+    LocaleController = None
+try:
+    from org.telegram.messenger import MediaController
+except Exception:
+    MediaController = None
+try:
+    from org.telegram.messenger import MediaDataController
+except Exception:
+    MediaDataController = None
+try:
+    from org.telegram.messenger import MessageObject
+except Exception:
+    MessageObject = None
+try:
+    from org.telegram.messenger import MessagesController
+except Exception:
+    MessagesController = None
+try:
+    from org.telegram.messenger import NotificationCenter
+except Exception:
+    NotificationCenter = None
+try:
+    from org.telegram.messenger import R as R_tg
+except Exception:
+    R_tg = None
+try:
+    from org.telegram.messenger import SharedConfig
+except Exception:
+    SharedConfig = None
+try:
+    from org.telegram.tgnet import TLRPC
+except Exception:
+    TLRPC = None
+try:
+    from org.telegram.ui import ChatActivity
+except Exception:
+    ChatActivity = None
+try:
+    from org.telegram.ui import PhotoViewer
+except Exception:
+    PhotoViewer = None
+try:
+    from org.telegram.ui import ProfileActivity
+except Exception:
+    ProfileActivity = None
+try:
+    from org.telegram.ui.ActionBar import ActionBar
+except Exception:
+    ActionBar = None
+try:
+    from org.telegram.ui.ActionBar import ActionBarMenuItem
+except Exception:
+    ActionBarMenuItem = None
+try:
+    from org.telegram.ui.ActionBar import Theme
+except Exception:
+    Theme = None
 from typing import Any
 from typing import Callable
 from typing import List
 from typing import Optional
 from typing import Tuple
-from ui.alert import AlertDialogBuilder
-from ui.bulletin import BulletinHelper
-from ui.settings import Divider
-from ui.settings import Header
-from ui.settings import Input
-from ui.settings import Selector
-from ui.settings import Switch
-from ui.settings import Text
+try:
+    from ui.alert import AlertDialogBuilder
+except Exception:
+    AlertDialogBuilder = None
+try:
+    from ui.bulletin import BulletinHelper
+except Exception:
+    BulletinHelper = None
+try:
+    from ui.settings import Divider
+except Exception:
+    Divider = None
+try:
+    from ui.settings import Header
+except Exception:
+    Header = None
+try:
+    from ui.settings import Input
+except Exception:
+    Input = None
+try:
+    from ui.settings import Selector
+except Exception:
+    Selector = None
+try:
+    from ui.settings import Switch
+except Exception:
+    Switch = None
+try:
+    from ui.settings import Text
+except Exception:
+    Text = None
 
 
 def _expand_text_rows(rows):
@@ -242,7 +524,7 @@ __id__ = "xiaoyu_toolbox_pack"
 __name__ = "实用工具合集·小鱼版"
 __description__ = '日常小工具合集，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.38"
+__version__ = "1.3.39"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -3069,14 +3351,14 @@ class OkGramPlugin(_HostComponent):
                 key="ok_images",
                 text=_t("清晰图片"),
                 subtext=_t("开了头像、聊天媒体和封面加载更清晰的图"),
-                default=True,
+                default=False,
                 on_change=self._on_images,
             ),
             Switch(
                 key="ok_status",
                 text=_t("状态动画循环"),
                 subtext=_t("开了动态状态表情一直循环播放"),
-                default=True,
+                default=False,
                 on_change=self._on_status,
             ),
             Header(text=_t("聊天与共享媒体")),
@@ -3084,21 +3366,21 @@ class OkGramPlugin(_HostComponent):
                 key="ok_join_request_direct_profile",
                 text=_t("入群申请直达资料页"),
                 subtext=_t("开了在入群申请里点用户，直接打开他的资料页"),
-                default=True,
+                default=False,
                 on_change=self._on_join_request_direct_profile_change,
             ),
             Switch(
                 key="ok_split_media",
                 text=_t("拆分照片与视频"),
                 subtext=_t("开了共享媒体里照片和视频分成两个标签页"),
-                default=True,
+                default=False,
                 on_change=lambda v: self.set_split_flag("media", v),
             ),
             Switch(
                 key="ok_split_voice",
                 text=_t("拆分语音与视频消息"),
                 subtext=_t("开了共享媒体里语音和视频消息分成两个标签页"),
-                default=True,
+                default=False,
                 on_change=lambda v: self.set_split_flag("voice", v),
             ),
             Header(text=_t("音乐播放")),
@@ -3106,13 +3388,13 @@ class OkGramPlugin(_HostComponent):
                 key="ok_reset_progress",
                 text=_t("切歌从头播"),
                 subtext=_t("开了切到下一首时从头播，不接着上次进度"),
-                default=True,
+                default=False,
             ),
             Switch(
                 key="ok_topic_playlist",
                 text=_t("话题内播放列表"),
                 subtext=_t("开了在话题里听歌，只播这个话题里的歌"),
-                default=True,
+                default=False,
             ),
         ]
 
@@ -3132,8 +3414,8 @@ class OkGramPlugin(_HostComponent):
             self._unhook_join_request_direct_profile()
 
     def _sync_settings(self):
-        self.opt_images = bool(self.get_setting("ok_images", True))
-        self.opt_status = bool(self.get_setting("ok_status", True))
+        self.opt_images = bool(self.get_setting("ok_images", False))
+        self.opt_status = bool(self.get_setting("ok_status", False))
 
     # ---- lifecycle --------------------------------------------------------
 
@@ -3180,8 +3462,8 @@ class OkGramPlugin(_HostComponent):
             _installs.append(("ok_images", self._hook_images))
         if self.opt_status:
             _installs.append(("ok_status", self._hook_status))
-        if (self.get_setting("ok_reset_progress", True)
-                or self.get_setting("ok_topic_playlist", True)):
+        if (self.get_setting("ok_reset_progress", False)
+                or self.get_setting("ok_topic_playlist", False)):
             _installs.append(("playlists", self._hook_playlists))
         if self.flags.get("media") or self.flags.get("voice"):
             _installs.append(("split_tabs", self._hook_split_tabs))
@@ -3192,7 +3474,7 @@ class OkGramPlugin(_HostComponent):
                 self.logger.exception("OkGram: failed to install %s hooks", name)
                 self._note("install %s failed" % name)
 
-        if self.get_setting("ok_join_request_direct_profile", True):
+        if self.get_setting("ok_join_request_direct_profile", False):
             self._hook_join_request_direct_profile()
 
         if self._hook_errors:
@@ -3544,14 +3826,14 @@ class OkGramPlugin(_HostComponent):
         if incoming is None:
             return
         mc = param.thisObject
-        if self.get_setting("ok_topic_playlist", True):
+        if self.get_setting("ok_topic_playlist", False):
             self._ensure_topic_lock(incoming)
             self._filter_controller_playlist(mc, incoming)
 
-        if self.get_setting("ok_reset_progress", True) and _is_music(incoming):
+        if self.get_setting("ok_reset_progress", False) and _is_music(incoming):
             _forget_saved_position(incoming)
 
-        if not self.get_setting("ok_reset_progress", True):
+        if not self.get_setting("ok_reset_progress", False):
             return
         current = mc.getPlayingMessageObject()
         if current is None or not current.isMusic() or not incoming.isMusic():
@@ -3573,16 +3855,16 @@ class OkGramPlugin(_HostComponent):
         self._fresh_start = None
         if incoming is None:
             return
-        if self.get_setting("ok_reset_progress", True) and _is_music(incoming):
+        if self.get_setting("ok_reset_progress", False) and _is_music(incoming):
             self._stop_saving_position(mc, incoming)
-        if not self.get_setting("ok_reset_progress", True):
+        if not self.get_setting("ok_reset_progress", False):
             return
         if marker is None or not _same_message(incoming, marker):
             return
         self._schedule_zero(mc, incoming)
 
     def _before_play_previous(self, param):
-        if not self.get_setting("ok_reset_progress", True):
+        if not self.get_setting("ok_reset_progress", False):
             return
         mc = param.thisObject
         current = mc.getPlayingMessageObject()
@@ -3599,7 +3881,7 @@ class OkGramPlugin(_HostComponent):
         self._reset_all_copies(mc, target, True)
 
     def _before_play_at_index(self, param):
-        if not self.get_setting("ok_reset_progress", True):
+        if not self.get_setting("ok_reset_progress", False):
             return
         if not param.args:
             return
@@ -3688,7 +3970,7 @@ class OkGramPlugin(_HostComponent):
                 continue
 
     def _filter_controller_playlist(self, mc, anchor=None) -> int:
-        if mc is None or not self.get_setting("ok_topic_playlist", True):
+        if mc is None or not self.get_setting("ok_topic_playlist", False):
             return 0
         if anchor is None:
             anchor = mc.getPlayingMessageObject()
@@ -3720,7 +4002,7 @@ class OkGramPlugin(_HostComponent):
         args = param.args
         if not args or len(args) < 2:
             return
-        if not self.get_setting("ok_topic_playlist", True):
+        if not self.get_setting("ok_topic_playlist", False):
             self._topic_lock = None
             return
         messages, current = args[0], args[1]
@@ -3754,7 +4036,7 @@ class OkGramPlugin(_HostComponent):
         args[0] = kept
 
     def _after_set_playlist(self, param):
-        if self._skip_topic or not self.get_setting("ok_topic_playlist", True):
+        if self._skip_topic or not self.get_setting("ok_topic_playlist", False):
             return
         current = param.args[1] if param.args and len(param.args) > 1 else None
         self._ensure_topic_lock(current)
@@ -3770,7 +4052,7 @@ class OkGramPlugin(_HostComponent):
         nid = self._notification_id(param)
         if nid != self._music_did_load and nid != self._media_did_load:
             return
-        if not self.get_setting("ok_topic_playlist", True):
+        if not self.get_setting("ok_topic_playlist", False):
             return
         if nid == self._music_did_load:
             self._filter_music_did_load_payload(param)
@@ -3781,7 +4063,7 @@ class OkGramPlugin(_HostComponent):
         nid = self._notification_id(param)
         if nid != self._music_did_load and nid != self._media_did_load:
             return
-        if not self.get_setting("ok_topic_playlist", True):
+        if not self.get_setting("ok_topic_playlist", False):
             return
         self._filter_controller_playlist(param.thisObject)
 
@@ -3835,7 +4117,7 @@ class OkGramPlugin(_HostComponent):
         _filter_list_for_topic(arr, lock[0], lock[1])
 
     def _before_load_media(self, param):
-        if not self.get_setting("ok_topic_playlist", True):
+        if not self.get_setting("ok_topic_playlist", False):
             return
         args = param.args
         if args is None or len(args) < 8:
@@ -3868,8 +4150,8 @@ class OkGramPlugin(_HostComponent):
 
     def refresh_split_flags(self):
         try:
-            self.flags["media"] = bool(self.get_setting("ok_split_media", True))
-            self.flags["voice"] = bool(self.get_setting("ok_split_voice", True))
+            self.flags["media"] = bool(self.get_setting("ok_split_media", False))
+            self.flags["voice"] = bool(self.get_setting("ok_split_voice", False))
         except Exception as e:
             self.log_split_error("refresh_split_flags", e)
 
@@ -5895,7 +6177,7 @@ class DismissHook(MethodHook):
             take = False
             if (
                 self.intercept
-                and self.plugin.get_setting("mini_enabled", True)
+                and self.plugin.get_setting("mini_enabled", False)
                 and id(sheet) not in self.plugin.windows
             ):
                 if menu and "BotWebViewSheet$" in ccls and cm == "onItemClick":
@@ -5925,7 +6207,7 @@ class MiniAppFloatPlugin(_HostComponent):
         self._hook_refs = []
         # 浮动模式子开关关着零挂载 (改后重载插件生效), 也不弹
         # 首次重启提示。
-        if not self.get_setting("mini_enabled", True):
+        if not self.get_setting("mini_enabled", False):
             return
         for name in SHEET_CLASSES:
             try:
@@ -6363,7 +6645,7 @@ class MiniAppFloatPlugin(_HostComponent):
             Switch(
                 key="mini_enabled",
                 text=_t("浮动模式"),
-                default=True,
+                default=False,
                 subtext=_t("开了点向下箭头，迷你应用和网页折叠成悬浮小窗"),
             ),
             Text(
@@ -7187,7 +7469,7 @@ class DirectDropListener(dynamic_proxy(View.OnDragListener)):
 
             has_uris = len(raw_uris) > 0
 
-            if has_uris and not self.plugin.get_setting("dd_allow_same_chat_drop", True):
+            if has_uris and not self.plugin.get_setting("dd_allow_same_chat_drop", False):
                 if (
                     self.plugin._last_drag_source_dialog == current_dialog
                     and now - self.plugin._last_drag_start_time < 20.0
@@ -7755,7 +8037,7 @@ class DirectDropListener(dynamic_proxy(View.OnDragListener)):
                 media_items.clear()
                 doc_items = saved_files
 
-            if not self.plugin.get_setting("dd_open_preview_before_send", True):
+            if not self.plugin.get_setting("dd_open_preview_before_send", False):
                 if media_items:
                     prep = [
                         (entry, p, m, None, False, to_py_bool(getattr(entry, "isVideo", False), False))
@@ -8768,8 +9050,8 @@ class OutgoingDragController:
             return
 
         self.reset()
-        _drag_out = bool(self.plugin.get_setting("dd_enable_drag_out", True))
-        _text_drag = bool(self.plugin.get_setting("dd_enable_text_drag", True))
+        _drag_out = bool(self.plugin.get_setting("dd_enable_drag_out", False))
+        _text_drag = bool(self.plugin.get_setting("dd_enable_text_drag", False))
         if not _drag_out and not _text_drag:
             return
 
@@ -9751,28 +10033,28 @@ class DirectDropPlugin(_HostComponent):
                 key="dd_open_preview_before_send",
                 text=_t("发送前预览"),
                 subtext=_t("开了拖放发送前先打开预览，确认了再发"),
-                default=True,
+                default=False,
                 icon="msg_photo",
             ),
             Switch(
                 key="dd_enable_drag_out",
                 text=_t("拖出文件媒体"),
                 subtext=_t("开了长按文件或媒体，就能拖到别处"),
-                default=True,
+                default=False,
                 icon="msg_share",
             ),
             Switch(
                 key="dd_enable_text_drag",
                 text=_t("拖走选中文本"),
                 subtext=_t("开了选中文字后长按，能拖到输入框里"),
-                default=True,
+                default=False,
                 icon="msg_copy",
             ),
             Switch(
                 key="dd_allow_same_chat_drop",
                 text=_t("同聊天放回文件"),
                 subtext=_t("开了拖出的文件还能放回原来的聊天"),
-                default=True,
+                default=False,
                 icon="msg_forward",
             ),
         ]
@@ -9808,9 +10090,9 @@ class DirectDropPlugin(_HostComponent):
         # 聊天页拖放接收与发送参数注入没有对应子开关 (是拖放发送
         # 本体), 总开关开着就挂。
         _dd_preview = bool(self.get_setting(
-            "dd_open_preview_before_send", True))
-        _dd_drag_out = bool(self.get_setting("dd_enable_drag_out", True))
-        _dd_text_drag = bool(self.get_setting("dd_enable_text_drag", True))
+            "dd_open_preview_before_send", False))
+        _dd_drag_out = bool(self.get_setting("dd_enable_drag_out", False))
+        _dd_text_drag = bool(self.get_setting("dd_enable_text_drag", False))
 
         ca_cls = find_class(CLS_CHAT_ACTIVITY)
         if ca_cls is not None:
@@ -12343,7 +12625,7 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.38 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.39 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -13163,7 +13445,7 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
-        if self.PREFIX and not self._enabled():  # v1.3.38 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._enabled():  # v1.3.39 关着零挂载, 改开关重载生效
             return False
         def _wrapped(*args, **kwargs):
             try:
@@ -14188,7 +14470,7 @@ class _gg__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.38 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.39 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -14670,7 +14952,7 @@ class _gh__Base:
         return _v
 
     def _hook(self, class_name, method_name, before=None, after=None):
-        if self.prefix and not self.enabled:  # v1.3.38 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.39 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -17391,7 +17673,7 @@ XiaoyuToolboxPack.create_settings = _xy_restart_settings
 # 密钥/联网/危险自动操作的关。只写设置存档，不删用户数据
 # （密码、名单、关键词等输入项不动）。改完弹重启提示，
 # 重启 Nagram 后全部生效；之后想改哪项随时手动改。
-_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'pack_shortcut_enabled': True, 'pack_avatar_enabled': True, 'pack_ssf_enabled': True, 'pack_ram_enabled': False, 'pack_okgram_enabled': True, 'pack_mini_enabled': False, 'pack_direct_drop_enabled': True, 'pack_spoiler_enabled': True, 'pack_media_enabled': True, 'spoiler_text': False, 'spoiler_media': False, 'ok_images': True, 'ok_status': True, 'ok_join_request_direct_profile': True, 'ok_split_media': True, 'ok_split_voice': True, 'ok_reset_progress': True, 'ms_folder_return': True, 'ms_cache_limit': False, 'ms_counts_wan': True, 'ms_fast_viewer': False, 'ms_thumbnails': True, 'ms_viewer_toolbar': True, 'ms_library_prefetch': True, 'ms_auto_rotate': True, 'ms_background_audio': True, 'ms_system_pip': True, 'ms_media_controls': True, 'ms_bookmarks': True, 'ms_sleep_timer': False, 'sem_enabled': True, 'ocr_enabled': False, 'eta_enabled': True, 'doc_enabled': True, 'spam_enabled': True, 'adl_enabled': False, 'mdu_enabled': True, 'sts_enabled': False, 'cpk_enabled': True, 'usa_enabled': False, 'quo_enabled': True, 'mdl_enabled': False, 'gft_enabled': False, 'sub_enabled': True, 'sct_enabled': True, 'mua_enabled': True, 'mue_enabled': True, 'eqz_enabled': True, 'spk_enabled': True, 'pwi_enabled': False, 'sid_enabled': True, 'vno_enabled': False, 'crf_enabled': False, 'jam_enabled': False, 'mdu_only_video': True, 'cpk_show_label': True, 'sct_allow_pin': False, 'sem_include_stickers': True, 'sem_overwrite': False, 'eta_show_speed': True, 'eta_show_eta': True, 'doc_wrap': True, 'doc_prettyjson': True, 'doc_csv_table': True, 'doc_remember': True, 'quo_show_initial': True}
+_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'pack_shortcut_enabled': True, 'pack_avatar_enabled': True, 'pack_ssf_enabled': True, 'pack_ram_enabled': False, 'pack_okgram_enabled': True, 'pack_mini_enabled': False, 'pack_direct_drop_enabled': True, 'pack_spoiler_enabled': True, 'pack_media_enabled': True, 'spoiler_text': False, 'spoiler_media': False, 'ok_images': False, 'ok_status': False, 'ok_join_request_direct_profile': False, 'ok_split_media': False, 'ok_split_voice': False, 'ok_reset_progress': False, 'ms_folder_return': True, 'ms_cache_limit': False, 'ms_counts_wan': True, 'ms_fast_viewer': False, 'ms_thumbnails': True, 'ms_viewer_toolbar': True, 'ms_library_prefetch': True, 'ms_auto_rotate': True, 'ms_background_audio': True, 'ms_system_pip': True, 'ms_media_controls': True, 'ms_bookmarks': True, 'ms_sleep_timer': False, 'sem_enabled': True, 'ocr_enabled': False, 'eta_enabled': True, 'doc_enabled': True, 'spam_enabled': True, 'adl_enabled': False, 'mdu_enabled': True, 'sts_enabled': False, 'cpk_enabled': True, 'usa_enabled': False, 'quo_enabled': True, 'mdl_enabled': False, 'gft_enabled': False, 'sub_enabled': True, 'sct_enabled': True, 'mua_enabled': True, 'mue_enabled': True, 'eqz_enabled': True, 'spk_enabled': True, 'pwi_enabled': False, 'sid_enabled': True, 'vno_enabled': False, 'crf_enabled': False, 'jam_enabled': False, 'mdu_only_video': True, 'cpk_show_label': True, 'sct_allow_pin': False, 'sem_include_stickers': True, 'sem_overwrite': False, 'eta_show_speed': True, 'eta_show_eta': True, 'doc_wrap': True, 'doc_prettyjson': True, 'doc_csv_table': True, 'doc_remember': True, 'quo_show_initial': True}
 
 
 def _xy_apply_recommended(self, *args, **kw):
@@ -18558,7 +18840,7 @@ if _xy_perf_orig_set is not None:
     XiaoyuToolboxPack.set_setting = _xy_perf_set
 XiaoyuToolboxPack.create_settings = _xy_perf_settings
 
-# ===== v1.3.38 流畅优先组合 =====
+# ===== v1.3.39 流畅优先组合 =====
 # 点一下关掉本包最吃性能的项换流畅(其余设置不动), 重启生效。
 _XY_FLUID = {'ok_images': False, 'ok_status': False}
 _xy_fluid_orig_settings = XiaoyuToolboxPack.create_settings

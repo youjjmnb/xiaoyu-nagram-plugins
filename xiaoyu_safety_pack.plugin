@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-安全工具合集·小鱼版 v1.3.38
+安全工具合集·小鱼版 v1.3.39
 13 件 clean-room 重写合并（原插件无许可证，只按功能规格重写简化替代，
 原作者署名见各组件组头；作者引流已删，联网项默认关/自备）。
 与各原版不能同时启用。自动更新：仓库 youjjmnb/xiaoyu-nagram-plugins，
@@ -10,7 +10,7 @@ __id__ = "xiaoyu_safety_pack"
 __name__ = "安全工具合集·小鱼版"
 __description__ = '隐私安全和清理，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.38"
+__version__ = "1.3.39"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -747,7 +747,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.38 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.39 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -1111,9 +1111,9 @@ class _ga_Comp_smart_auto_archiver(_ga__Base):
             Input(key="saa_check_interval", text="检查间隔（秒）", default="600",
                   subtext="每隔多久扫一遍，最少 30 秒"),
             Divider(text="跳过哪些"),
-            Switch(key="saa_skip_pinned", text="跳过置顶聊天", default=True,
+            Switch(key="saa_skip_pinned", text="跳过置顶聊天", default=False,
                    subtext="置顶的聊天不归档"),
-            Switch(key="saa_skip_unread", text="跳过有未读的", default=True,
+            Switch(key="saa_skip_unread", text="跳过有未读的", default=False,
                    subtext="还有未读消息的聊天不归档"),
             Switch(key="saa_only_private", text="只归档私聊", default=False,
                    subtext="打开后群和频道不动"),
@@ -1121,7 +1121,7 @@ class _ga_Comp_smart_auto_archiver(_ga__Base):
                   subtext="聊天 ID，逗号分隔；群/频道 ID 为负数"),
             Input(key="saa_blacklist", text="黑名单（强制归档）", default="",
                   subtext="聊天 ID，逗号分隔；这些不等时长、每轮直接归档"),
-            Switch(key="saa_notify_before", text="归档前通知", default=True,
+            Switch(key="saa_notify_before", text="归档前通知", default=False,
                    subtext="归档前弹提示说要归档几个"),
             Input(key="saa_accounts", text="账号序号", default="",
                   subtext="多账号分别归档，如 0,1；留空只扫当前账号"),
@@ -1482,9 +1482,9 @@ class _ga_Comp_service_cleaner(_ga__Base):
             Switch(key="svc_enabled", text="服务消息清理", default=False,
                    subtext="打开后聊天菜单里出现「删除服务消息…」，扫描后弹确认框，确认了才删"),
             Header(text="删哪些"),
-            Switch(key="svc_delete_joins", text="加入/退群提示", default=True,
+            Switch(key="svc_delete_joins", text="加入/退群提示", default=False,
                    subtext="「某某加入了群聊」这类"),
-            Switch(key="svc_delete_poll", text="投票提示", default=True,
+            Switch(key="svc_delete_poll", text="投票提示", default=False,
                    subtext="「某某投了票」这类"),
             Switch(key="svc_delete_other", text="其他系统提示", default=False,
                    subtext="改名、换头像、置顶等其余系统消息，默认不删"),
@@ -1492,7 +1492,7 @@ class _ga_Comp_service_cleaner(_ga__Base):
             Selector(key="svc_scan_depth", text="往前扫多少条", default=1000,
                      items=[500, 1000, 2000, 5000],
                      subtext="只扫最近这么多条消息，越大越慢"),
-            Switch(key="svc_show_progress", text="删除时报进度", default=True,
+            Switch(key="svc_show_progress", text="删除时报进度", default=False,
                    subtext="分批删除时弹提示报删到第几条"),
             Text(text="怎么用", subtext="打开聊天右上角菜单选「删除服务消息…」；"
                  "长按一条消息可选删同类/上方/下方/此种系统消息（精确到子类型）"),
@@ -2113,7 +2113,7 @@ class _ga_Comp_passguard(_ga__Base):
                   subtext="填完重载插件后存成哈希、原码清掉不留明文，留空不改；"
                           "和真密码别设一样，记牢"),
             Switch(key="pwd_rehide_on_background", text="切后台再隐藏",
-                   default=True, subtext="应用切到后台后，临时显示的隐藏聊天自动藏回"),
+                   default=False, subtext="应用切到后台后，临时显示的隐藏聊天自动藏回"),
             Divider(text="隐藏聊天入口"),
             Text(text="临时显示隐藏聊天",
                  subtext="已隐藏 %d 个；显示后切后台自动再隐藏" % len(self._hidden_ids()),
@@ -2469,7 +2469,7 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.38 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.39 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -2806,7 +2806,7 @@ class _gc__Base(object):
             pass
 
     def _enabled(self):
-        # v1.3.38: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
+        # v1.3.39: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
         _now = time.monotonic()
         _c = self.__dict__.get("_enabled_cache")
         if _c is not None and _now - _c[0] < 2.0:
@@ -2824,7 +2824,7 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
-        if self.PREFIX and not self._enabled():  # v1.3.38 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._enabled():  # v1.3.39 关着零挂载, 改开关重载生效
             return False
         def _wrapped(*args, **kwargs):
             try:
@@ -4546,7 +4546,7 @@ class _gd__Base(object):
 
     def hook(self, class_name, method_name, before=None, after=None):
         """按类名+方法名反射挂钩；类/方法不存在记日志跳过。返回挂上个数。"""
-        if self.PREFIX and not self.enabled():  # v1.3.38 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self.enabled():  # v1.3.39 关着零挂载, 改开关重载生效
             return 0
         cls = _gd__find_class(class_name)
         if cls is None:
@@ -5961,7 +5961,7 @@ class _ge__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.38 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.39 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -6232,7 +6232,7 @@ class _gh__Base:
         return bool(self._get(self.prefix + "enabled", False))
 
     def _hook(self, class_name, method_name, before=None, after=None):
-        if self.prefix and not self.enabled:  # v1.3.38 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.39 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -8150,7 +8150,7 @@ XiaoyuSafetyPack.create_settings = _xy_restart_settings
 # 密钥/联网/危险自动操作的关。只写设置存档，不删用户数据
 # （密码、名单、关键词等输入项不动）。改完弹重启提示，
 # 重启 Nagram 后全部生效；之后想改哪项随时手动改。
-_XY_RECOMMENDED = {'upd_enabled': True, 'saa_enabled': False, 'svc_enabled': True, 'svc_delete_joins': True, 'svc_delete_poll': True, 'svc_delete_other': False, 'cst_enabled': False, 'pwd_enabled': False, 'pwd_hidden_enabled': False, 'msgc_enabled': True, 'msgc_include_service': False, 'msgc_extra_actions': False, 'fg_enabled': False, 'dl_enabled': True, 'dl_use_parser': False, 'hid_enabled': False, 'net_enabled': True, 'net_external_enabled': False, 'alc_enabled': False, 'lg_enabled': True, 'lg_aggressive': False, 'lg_intercept_open': False, 'lg_clean_outgoing': True, 'lg_expand_short': False, 'lg_use_database': False, 'srv_enabled': True, 'srv_check_web': True, 'srv_download_test': False, 'lca_enabled': True, 'cin_enabled': True, 'cin_online': False, 'qr_enabled': True, 'qr_big_groups': False, 'qr_big_pms': False, 'qr_effects_groups': False, 'qr_effects_pms': False, 'hgl_enabled': False, 'fcm_enabled': False, 'fcm_blur': False, 'fcm_hidden_theme': False, 'vcr_enabled': False, 'vcr_preset': 0, 'ui_lang': 0, 'qr_auto_read_groups': False, 'qr_auto_read_pms': False, 'qr_haptic_groups': False, 'qr_haptic_pms': False, 'svc_show_progress': True}
+_XY_RECOMMENDED = {'upd_enabled': True, 'saa_enabled': False, 'svc_enabled': True, 'svc_delete_joins': False, 'svc_delete_poll': False, 'svc_delete_other': False, 'cst_enabled': False, 'pwd_enabled': False, 'pwd_hidden_enabled': False, 'msgc_enabled': True, 'msgc_include_service': False, 'msgc_extra_actions': False, 'fg_enabled': False, 'dl_enabled': True, 'dl_use_parser': False, 'hid_enabled': False, 'net_enabled': True, 'net_external_enabled': False, 'alc_enabled': False, 'lg_enabled': True, 'lg_aggressive': False, 'lg_intercept_open': False, 'lg_clean_outgoing': True, 'lg_expand_short': False, 'lg_use_database': False, 'srv_enabled': True, 'srv_check_web': True, 'srv_download_test': False, 'lca_enabled': True, 'cin_enabled': True, 'cin_online': False, 'qr_enabled': True, 'qr_big_groups': False, 'qr_big_pms': False, 'qr_effects_groups': False, 'qr_effects_pms': False, 'hgl_enabled': False, 'fcm_enabled': False, 'fcm_blur': False, 'fcm_hidden_theme': False, 'vcr_enabled': False, 'vcr_preset': 0, 'ui_lang': 0, 'qr_auto_read_groups': False, 'qr_auto_read_pms': False, 'qr_haptic_groups': False, 'qr_haptic_pms': False, 'svc_show_progress': False}
 
 
 def _xy_apply_recommended(self, *args, **kw):
@@ -9312,3 +9312,32 @@ if _xy_perf_orig_get is not None:
 if _xy_perf_orig_set is not None:
     XiaoyuSafetyPack.set_setting = _xy_perf_set
 XiaoyuSafetyPack.create_settings = _xy_perf_settings
+
+# v1.3.39 安全包独立语言切换行（此前只跟随别包 ui_lang）
+_xy139_orig_settings = XiaoyuSafetyPack.create_settings
+def _xy139_settings(self, *a, **k):
+    rows = list(_xy139_orig_settings(self, *a, **k))
+    try:
+        from ui.settings import Header, Selector
+        try:
+            _idx = int(self.get_setting("ui_lang", 0) or 0)
+        except Exception:
+            _idx = 0
+        def _lang_changed(value=None):
+            try:
+                _v = int(value)
+            except Exception:
+                _v = 0
+            try:
+                self.set_setting("ui_lang", _v, reload_settings=True)
+            except Exception:
+                pass
+        rows = [Header(text="语言 / Language"),
+                Selector(key="ui_lang", text="设置语言", default=_idx,
+                         items=["中文", "English"],
+                         subtext="切换本包设置页语言，默认中文",
+                         on_change=_lang_changed)] + rows
+    except Exception:
+        pass
+    return rows
+XiaoyuSafetyPack.create_settings = _xy139_settings
