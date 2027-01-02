@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-滑动手感优化·小鱼版 v1.3.43（小鱼合并版，版号与 __version__ 同步）
+滑动手感优化·小鱼版 v1.3.44（小鱼合并版，版号与 __version__ 同步）
 v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 ================================
 本文件把下面五个组件合并为一个 NagramXF 插件（唯一入口
@@ -31,7 +31,7 @@ v1.2.0：动画变速防重入（关开不重复挂钩、卸载还原全局动�
 视频手势改挂 PhotoViewer 窗口根视图收触摸、提示浮层挂同一窗口；
 自动更新强制 sha256 且下载地址限 https://raw.githubusercontent.com；
 设置页全汉化；补震动刻度、长按自定义倍速、中央竖滑全屏（默认关）。
-v1.3.43 起手感各项默认关（屏幕过渡/弹簧/自动滚动/边缘加速/动画
+v1.3.44 起手感各项默认关（屏幕过渡/弹簧/自动滚动/边缘加速/动画
 变速/多选加速/返回手势/双指缩放/橡皮筋/视频手势），要开去设置页
 逐个开；已有已存值不受影响，更新不会自动关已开的。
 
@@ -74,7 +74,7 @@ __id__ = "xiaoyu_gesture_pack"
 __name__ = "滑动手感优化·小鱼版"
 __description__ = '滑动手势更跟手，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.43"
+__version__ = "1.3.44"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -3087,7 +3087,7 @@ class VideoGestureComponent(_ComponentBase):
         except Exception:
             pass
 
-    def _bool(self, key, default=True):
+    def _bool(self, key, default=False):
         try:
             return bool(self.get_setting(key, default))
         except Exception:
@@ -3433,7 +3433,7 @@ class VideoGestureComponent(_ComponentBase):
             value = 2.0
         return max(0.25, min(4.0, value))
 
-    # ---------------- 双指缩放（clean-room 自写，v1.3.43 起默认关） ----------------
+    # ---------------- 双指缩放（clean-room 自写，v1.3.44 起默认关） ----------------
     def _find_zoom_target(self, viewer, player):
         for obj, names in (
                 (viewer, ("videoTextureView", "textureView", "videoView",
@@ -3656,7 +3656,7 @@ class VideoGestureComponent(_ComponentBase):
             self._session = True
             self._orig_brightness = None
             self._orig_volume = None
-        self._start_sensor()  # v1.3.43 会话期才注册传感器
+        self._start_sensor()  # v1.3.44 会话期才注册传感器
         self._apply_orientation(activity)
 
     def _end_session(self, restore=True):
@@ -3676,7 +3676,7 @@ class VideoGestureComponent(_ComponentBase):
                 pass
         self._forced_orientation = False
         self._session = False
-        self._stop_sensor()  # v1.3.43 会话结束注销
+        self._stop_sensor()  # v1.3.44 会话结束注销
         self._orig_brightness = None
         self._orig_volume = None
 
@@ -4086,7 +4086,7 @@ class VideoGestureComponent(_ComponentBase):
 
     # ---------------- 设置页 ----------------
     def create_settings(self):
-        def switch(key, text, default=True, subtext=None):
+        def switch(key, text, default=False, subtext=None):
             return Switch(key=key, text=text, subtext=subtext,
                           default=self._bool(key, default))
 
@@ -4854,7 +4854,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.43 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.44 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -5148,7 +5148,7 @@ class _gc__Base(object):
             pass
 
     def _enabled(self):
-        # v1.3.43: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
+        # v1.3.44: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
         _now = time.monotonic()
         _c = self.__dict__.get("_enabled_cache")
         if _c is not None and _now - _c[0] < 2.0:
@@ -5166,7 +5166,7 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
-        if self.PREFIX and not self._enabled():  # v1.3.43 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._enabled():  # v1.3.44 关着零挂载, 改开关重载生效
             return False
         def _wrapped(*args, **kwargs):
             try:
@@ -5520,7 +5520,7 @@ class _gg__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.43 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.44 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -5950,9 +5950,9 @@ class _gg_Comp_photo_picker_plus(_gg__Base):
             _gg__switch("ppp_enabled", "选图增强",
                     "选图时顶部多一条分类和日期提示", False),
             _gg__switch("ppp_show_chips", "显示快捷分类条",
-                    "相机/截图/视频/下载等分类一排显示", True),
+                    "相机/截图/视频/下载等分类一排显示", False),
             _gg__switch("ppp_show_date_pill", "滚动时显示日期",
-                    "在分类条边上显示今天日期", True),
+                    "在分类条边上显示今天日期", False),
             _gg__header("基本分类"),
         ]
         for key, label, default in self._BASE_CATS:
@@ -6237,7 +6237,7 @@ class _gg_Comp_player_resume(_gg__Base):
                     "关播放器时收成小按钮，点一下接着听", False),
             _gg__header("小按钮"),
             _gg__switch("plr_minimize_on_close", "关掉时收成小按钮",
-                    "播放器关了以后在角落留一颗继续播放按钮", True),
+                    "播放器关了以后在角落留一颗继续播放按钮", False),
             _gg__selector("plr_pill_position", "按钮位置",
                       ["靠左", "靠上"],
                       default=int(self._get("plr_pill_position", 0) or 0)),
@@ -6246,7 +6246,7 @@ class _gg_Comp_player_resume(_gg__Base):
                       default=int(self._get("plr_pill_shape", 0) or 0)),
             _gg__header("播放"),
             _gg__switch("plr_restore_paused", "恢复时保持暂停",
-                    "原来是暂停的，恢复后不要自己出声", True),
+                    "原来是暂停的，恢复后不要自己出声", False),
             _gg__selector("plr_startup_mode", "打开软件时",
                       ["保持原样", "直接打开播放器", "收成小按钮"],
                       default=int(self._get("plr_startup_mode", 0) or 0)),
@@ -6559,7 +6559,7 @@ class _gi_Comp_attach_gallery_grid(_gg__Base):
 
     def columns_for(self, kind, landscape=False):
         port, land, d_port, d_land = self._RANGES[kind]
-        if landscape and bool(self._get("agg_%s_sep_land" % kind, True)):
+        if landscape and bool(self._get("agg_%s_sep_land" % kind, False)):
             table, default = land, d_land
         else:
             table, default, landscape = port, d_port, False
@@ -6572,7 +6572,7 @@ class _gi_Comp_attach_gallery_grid(_gg__Base):
 
     def set_columns(self, kind, cols, landscape=False):
         port, land, _dp, _dl = self._RANGES[kind]
-        if landscape and bool(self._get("agg_%s_sep_land" % kind, True)):
+        if landscape and bool(self._get("agg_%s_sep_land" % kind, False)):
             table = land
         else:
             table, landscape = port, False
@@ -6952,7 +6952,7 @@ class _gi_Comp_attach_gallery_grid(_gg__Base):
         _key = id(cell)
         _hit = _cache.get(_key)
         if _hit is not None and _hit[0] is cell and _hit[1] == scale:
-            return  # v1.3.43 同格同倍率不重复遍历
+            return  # v1.3.44 同格同倍率不重复遍历
         if len(_cache) > 256:
             _cache.clear()
         _cache[_key] = (cell, scale)
@@ -7012,28 +7012,28 @@ class _gi_Comp_attach_gallery_grid(_gg__Base):
             _gg__switch("agg_group_by_date", "按天分组",
                         "同一天的照片排在一起再按上面方式排", False),
             _gg__header("照片网格"),
-            _gg__switch("agg_pinch_photo", "双指捏合改照片列数", "", True),
+            _gg__switch("agg_pinch_photo", "双指捏合改照片列数", "", False),
         ]
         for kind in ("photo", "stickers", "emoji"):
             label = self._KIND_LABEL[kind]
             if kind != "photo":
                 rows.append(_gg__header("%s网格" % label))
                 rows.append(_gg__switch(
-                    "agg_pinch_%s" % kind, "双指捏合改%s列数" % label, "", True))
+                    "agg_pinch_%s" % kind, "双指捏合改%s列数" % label, "", False))
             port, land, d_port, d_land = self._RANGES[kind]
             rows.append(_gg__selector(
                 self._idx_key(kind, False), "%s列数（竖屏）" % label,
                 [str(x) for x in port],
                 default=int(self._get(self._idx_key(kind, False), d_port) or 0)))
             rows.append(_gg__switch(
-                "agg_%s_sep_land" % kind, "%s横屏单独列数" % label, "", True))
+                "agg_%s_sep_land" % kind, "%s横屏单独列数" % label, "", False))
             rows.append(_gg__selector(
                 self._idx_key(kind, True), "%s列数（横屏）" % label,
                 [str(x) for x in land],
                 default=int(self._get(self._idx_key(kind, True), d_land) or 0)))
         rows += [
             _gg__header("GIF 网格"),
-            _gg__switch("agg_pinch_gif", "双指捏合改 GIF 大小", "", True),
+            _gg__switch("agg_pinch_gif", "双指捏合改 GIF 大小", "", False),
             _gg__selector("agg_gif_density", "GIF 大小",
                           ["很大（1-2 个一排）", "大（2 个一排）",
                            "标准（2-3 个一排）", "紧凑（3-4 个一排）",
@@ -7045,11 +7045,11 @@ class _gi_Comp_attach_gallery_grid(_gg__Base):
                            "迷你（50%）"],
                           default=int(self._get("agg_checkbox_scale", 0) or 0)),
             _gg__switch("agg_drag_expand", "上滑展开表情键盘",
-                        "在表情/贴纸/GIF 区上滑展开全屏，下滑收起", True),
+                        "在表情/贴纸/GIF 区上滑展开全屏，下滑收起", False),
             _gg__switch("agg_grid_animation", "网格切换动画",
-                        "简化版只存设置，暂不做动画", True),
+                        "简化版只存设置，暂不做动画", False),
             _gg__switch("agg_tab_animation", "标签切换动画",
-                        "简化版只存设置，暂不做动画", True),
+                        "简化版只存设置，暂不做动画", False),
             _gg__text_row("说明", "列数改完重开附件面板最稳；捏合张开是"
                                   "格子变大、合拢是格子变小"),
         ]
@@ -7801,14 +7801,14 @@ class _gi_Comp_voice_chapters(_gg__Base):
                         "长按语音给重要秒数加标记，点标记跳转播放", False),
             _gg__switch("vch_waveform_marks", "波形下显示标记",
                         "有标记的语音气泡下方显示小刻度，点它打开标记",
-                        True),
+                        False),
             _gg__selector("vch_marker_style", "标记样式",
                           ["竖线刻度", "圆点"],
                           default=int(self._get("vch_marker_style", 0) or 0)),
             _gg__switch("vch_ask_name", "添加时问标记名",
                         "标记当前或手动时间后弹出起名框", False),
             _gg__switch("vch_auto_play", "点标记自动播放",
-                        "语音没在播时点标记先播放再跳到那一秒", True),
+                        "语音没在播时点标记先播放再跳到那一秒", False),
             _gg__switch("vch_catalog_bubbles", "目录用气泡样式",
                         "简化版只存设置，目录暂用列表", False),
             _gg__header("备份"),
@@ -9373,7 +9373,7 @@ if _xy_perf_orig_set is not None:
     XiaoyuGesturePack.set_setting = _xy_perf_set
 XiaoyuGesturePack.create_settings = _xy_perf_settings
 
-# ===== v1.3.43 流畅优先组合 =====
+# ===== v1.3.44 流畅优先组合 =====
 # 点一下关掉本包最吃性能的项换流畅(其余设置不动), 重启生效。
 _XY_FLUID = {'os_enabled': False, 'springs': False}
 _xy_fluid_orig_settings = XiaoyuGesturePack.create_settings

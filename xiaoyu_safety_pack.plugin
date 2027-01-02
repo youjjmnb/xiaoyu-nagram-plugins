@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-安全工具合集·小鱼版 v1.3.43
+安全工具合集·小鱼版 v1.3.44
 13 件 clean-room 重写合并（原插件无许可证，只按功能规格重写简化替代，
 原作者署名见各组件组头；作者引流已删，联网项默认关/自备）。
 与各原版不能同时启用。自动更新：仓库 youjjmnb/xiaoyu-nagram-plugins，
@@ -10,7 +10,7 @@ __id__ = "xiaoyu_safety_pack"
 __name__ = "安全工具合集·小鱼版"
 __description__ = '隐私安全和清理，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.43"
+__version__ = "1.3.44"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -747,7 +747,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.43 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.44 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -2469,7 +2469,7 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.43 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.44 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -2806,7 +2806,7 @@ class _gc__Base(object):
             pass
 
     def _enabled(self):
-        # v1.3.43: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
+        # v1.3.44: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
         _now = time.monotonic()
         _c = self.__dict__.get("_enabled_cache")
         if _c is not None and _now - _c[0] < 2.0:
@@ -2824,7 +2824,7 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
-        if self.PREFIX and not self._enabled():  # v1.3.43 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._enabled():  # v1.3.44 关着零挂载, 改开关重载生效
             return False
         def _wrapped(*args, **kwargs):
             try:
@@ -4546,7 +4546,7 @@ class _gd__Base(object):
 
     def hook(self, class_name, method_name, before=None, after=None):
         """按类名+方法名反射挂钩；类/方法不存在记日志跳过。返回挂上个数。"""
-        if self.PREFIX and not self.enabled():  # v1.3.43 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self.enabled():  # v1.3.44 关着零挂载, 改开关重载生效
             return 0
         cls = _gd__find_class(class_name)
         if cls is None:
@@ -5961,7 +5961,7 @@ class _ge__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.43 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.44 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -6043,7 +6043,7 @@ class _ge_Comp_quiet_reactions(_ge__Base):
     prefix = "qr_"
     title = "安静反应"
 
-    # (设置键后缀, 默认值)：v1.3.43 起全默认关，主开关开后逐个开
+    # (设置键后缀, 默认值)：v1.3.44 起全默认关，主开关开后逐个开
     _DEFAULTS = {
         "big_groups": False, "big_pms": False,
         "effects_groups": False, "effects_pms": False,
@@ -6112,12 +6112,12 @@ class _ge_Comp_quiet_reactions(_ge__Base):
             _ge__switch("qr_big_pms", "私聊放全屏大反应", "关掉更安静", False),
             _ge__header("消息旁特效"),
             _ge__switch("qr_effects_groups", "群里放反应特效",
-                    "暂未生效（消息旁小动画当前拦不到）", True),
+                    "暂未生效（消息旁小动画当前拦不到）", False),
             _ge__switch("qr_effects_pms", "私聊放反应特效",
-                    "暂未生效（消息旁小动画当前拦不到）", True),
+                    "暂未生效（消息旁小动画当前拦不到）", False),
             _ge__header("振动"),
             _ge__switch("qr_haptic_groups", "群里反应时振动", "", False),
-            _ge__switch("qr_haptic_pms", "私聊反应时振动", "", True),
+            _ge__switch("qr_haptic_pms", "私聊反应时振动", "", False),
             _ge__header("反应自动已读（暂未生效）"),
             _ge__switch("qr_auto_read_groups", "群里反应自动已读",
                     "当前版本拦不到反应已读，打开也不会清角标，先关着", False),
@@ -6232,7 +6232,7 @@ class _gh__Base:
         return bool(self._get(self.prefix + "enabled", False))
 
     def _hook(self, class_name, method_name, before=None, after=None):
-        if self.prefix and not self.enabled:  # v1.3.43 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.44 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -7207,11 +7207,11 @@ class _gi_Comp_higal(_gh__Base):
             _gh__switch("hgl_enabled", "相册遮罩",
                     "选图时把相册整片模糊遮住，防旁人瞟见", False),
             _gh__switch("hgl_cover_picker", "遮附件相册",
-                    "聊天里点附件弹出的选图网格", True),
+                    "聊天里点附件弹出的选图网格", False),
             _gh__switch("hgl_cover_viewer", "遮大图预览",
                     "点开看大图也遮，默认关，免得自己看不清", False),
             _gh__switch("hgl_blur", "优先真模糊",
-                    "系统不支持模糊时自动退化为变淡", True),
+                    "系统不支持模糊时自动退化为变淡", False),
             _gh__text("遮罩强度：%s" % names.get(level, "中"),
                   "点一下切换 淡/中/浓",
                   lambda *_: self._cycle("hgl_strength", [1, 2, 3], 2)),
@@ -7477,7 +7477,7 @@ class _gi_Comp_focus_mode(_gh__Base):
             _gh__switch("fcm_hidden_theme", "旧消息直接隐藏",
                     "开后旧消息近乎隐形，不再按淡化强度", False),
             _gh__switch("fcm_ignore_own", "自己的消息不淡化",
-                    "保持自己发的始终全亮", True),
+                    "保持自己发的始终全亮", False),
             _gh__text("额外压暗类别：%s" % dns_names.get(dns, "无"),
                   "点一下切换 无/贴纸/GIF/表情/全部",
                   lambda *_: self._cycle("fcm_do_not_show",
@@ -9313,7 +9313,7 @@ if _xy_perf_orig_set is not None:
     XiaoyuSafetyPack.set_setting = _xy_perf_set
 XiaoyuSafetyPack.create_settings = _xy_perf_settings
 
-# v1.3.43 安全包独立语言切换行（此前只跟随别包 ui_lang）
+# v1.3.44 安全包独立语言切换行（此前只跟随别包 ui_lang）
 _xy139_orig_settings = XiaoyuSafetyPack.create_settings
 def _xy139_settings(self, *a, **k):
     rows = list(_xy139_orig_settings(self, *a, **k))

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-聊天输入增强·小鱼版 v1.3.43（小鱼合并版）
+聊天输入增强·小鱼版 v1.3.44（小鱼合并版）
 v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 
 把输入相关的 NagramXF 插件合并为一个文件，组件与原作者如下：
@@ -66,7 +66,7 @@ long_quote_auto / forward_plus / okgram / floating_attach_button）不能
 在同 id 下可继承），请在本插件设置页重新选一次。
 总开关 qs_enabled / ds_enabled / fp_enabled / fab_enabled 在插件加载时
 读取，切换后重启应用生效；其余开关即时或按原版方式读取。
-输入各项功能默认关（快速贴纸/第二草稿/转发增强/长文引用/OkGram列数/悬浮附件/格式化复制，v1.3.43 起一键推荐同步不打开）；已有已存值不受影响。
+输入各项功能默认关（快速贴纸/第二草稿/转发增强/长文引用/OkGram列数/悬浮附件/格式化复制，v1.3.44 起一键推荐同步不打开）；已有已存值不受影响。
 fp_keep_attach_in_input 保持默认关（与悬浮附件二选一，见下）。
 
 【钩子冲突处理】
@@ -98,7 +98,7 @@ __id__ = "xiaoyu_input_pack"
 __name__ = "聊天输入增强·小鱼版"
 __description__ = '打字发送更顺手，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.43"
+__version__ = "1.3.44"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -12637,7 +12637,7 @@ class ForwardPlusComponent(_Component):
         self._controllers = OrderedDict()
         self._blocked = None
 
-    def is_enabled(self, key, default=True):
+    def is_enabled(self, key, default=False):
         try:
             return bool(self.get_setting(key, default))
         except Exception:
@@ -13253,7 +13253,7 @@ class OkGramInputComponent(_Component):
             log("okgram_input hook %s.%s: %s" % (class_name, method_name, ex))
 
     def on_plugin_load(self):
-        # v1.3.43 子开关关着零挂载, 改开关重载生效
+        # v1.3.44 子开关关着零挂载, 改开关重载生效
         self._sync_settings()
         if self.opt_emoji:
             self._install(
@@ -14360,7 +14360,7 @@ class XiaoyuInputPack(BasePlugin):
         self._ensure_components()
         if getattr(self, "_loaded", None):
             return
-        # (设置键, 无已存值时的默认, 组件)；v1.3.43 起默认关、一键推荐不打开，
+        # (设置键, 无已存值时的默认, 组件)；v1.3.44 起默认关、一键推荐不打开，
         # 已有已存值不受默认影响。
         plan = (
             ("qs_enabled", False, self._qs),
@@ -14698,7 +14698,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.43 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.44 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -15140,7 +15140,7 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.43 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.44 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -15156,7 +15156,7 @@ class _gb__Base:
                     return None
             return cb
 
-        # v1.3.43 统一 _gd 反射实现: 字符串签名宿主不认且假报成功
+        # v1.3.44 统一 _gd 反射实现: 字符串签名宿主不认且假报成功
         try:
             cls = _gd__find_class(class_name)
         except Exception:
@@ -15446,7 +15446,7 @@ class _gb_Comp_EasyShortcuts(_gb__Base):
             _gb__switch("ezs_enabled", "快捷替换",
                     "发消息时把短词自动换成长句", False),
             _gb__switch("ezs_export_readable", "导出时排版好看",
-                    "导出的文件带缩进，方便看", True),
+                    "导出的文件带缩进，方便看", False),
             _gb__text("已有快捷词 %d 个" % len(self._shortcuts()),
                   "变量可用 {time} {date}"),
             _gb__text("导出快捷词", "复制到剪贴板备份",
@@ -15635,7 +15635,7 @@ class _gd__Base(object):
 
     def hook(self, class_name, method_name, before=None, after=None):
         """按类名+方法名反射挂钩；类/方法不存在记日志跳过。返回挂上个数。"""
-        if self.PREFIX and not self.enabled():  # v1.3.43 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self.enabled():  # v1.3.44 关着零挂载, 改开关重载生效
             return 0
         cls = _gd__find_class(class_name)
         if cls is None:
@@ -16259,7 +16259,7 @@ class _ge__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.43 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.44 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -16275,7 +16275,7 @@ class _ge__Base:
                     return None
             return cb
 
-        # v1.3.43 统一 _gd 反射实现: 字符串签名宿主不认且假报成功
+        # v1.3.44 统一 _gd 反射实现: 字符串签名宿主不认且假报成功
         try:
             cls = _gd__find_class(class_name)
         except Exception:
@@ -16685,8 +16685,8 @@ class _ge_Comp_group_mentions(_ge__Base):
             _ge__header("群提及"),
             _ge__switch("gm_enabled", "群提及",
                     "发消息时把触发词换成一串 @用户名", False),
-            _ge__switch("gm_in_private", "私聊里也生效", "关掉后私聊不展开", True),
-            _ge__switch("gm_in_groups", "群里生效", "关掉后群聊不展开", True),
+            _ge__switch("gm_in_private", "私聊里也生效", "关掉后私聊不展开", False),
+            _ge__switch("gm_in_groups", "群里生效", "关掉后群聊不展开", False),
             _ge__switch("gm_case_sensitive", "触发词分大小写",
                     "关掉后 Dev 和 dev 算同一个词", False),
             _ge__input("gm_cooldown", "冷却秒数",
@@ -17090,7 +17090,7 @@ class _ge_Comp_split_forwards(_ge__Base):
             _ge__header("转发拆分"),
             _ge__switch("sfw_enabled", "转发拆分",
                     "转发到频道时逐条发，每条都有评论区（相册不拆）", False),
-            _ge__switch("sfw_notify", "发完提醒一句", "显示发了几条、共几条", True),
+            _ge__switch("sfw_notify", "发完提醒一句", "显示发了几条、共几条", False),
             _ge__input("sfw_delay_ms", "每条间隔毫秒",
                    "默认 100，太快容易被限流", "100"),
         ]
@@ -17337,7 +17337,7 @@ class _gi_Comp_sticker_hints(_ge__Base):
             _ge__switch("sth_enabled", "贴纸短语提示",
                         "短语绑贴纸，打字时按短语找贴纸", False),
             _ge__switch("sth_dynamic", "打一半就提示",
-                        "短语只打了开头也给出对应贴纸", True),
+                        "短语只打了开头也给出对应贴纸", False),
             _ge__switch("sth_case_sensitive", "短语分大小写",
                         "关掉时大小写当同一个短语", False),
             _ge__input("sth_command", "绑定命令",
@@ -17462,7 +17462,7 @@ class _gi_Comp_unlimited_rounds(_ge__Base):
             _ge__input("ulr_segment_seconds", "每段几秒",
                        "最长 60 秒，这是服务端上限", "60"),
             _ge__switch("ulr_fallback", "切分失败发原片",
-                        "分段出问题时把整段原样发出去", True),
+                        "分段出问题时把整段原样发出去", False),
             _ge__switch("ulr_debug", "发送时提醒分段数",
                         "平时关着更安静", False),
         ]
@@ -17675,7 +17675,7 @@ class _gi_Comp_smart_bookmark(_ge__Base):
             _ge__input("smb_default_category", "默认分类",
                        "新书签先放这个分类", "未分类"),
             _ge__switch("smb_pinned_first", "置顶的排前面",
-                        "列表里置顶书签优先显示", True),
+                        "列表里置顶书签优先显示", False),
             _ge__input("smb_max_items", "最多存几条",
                        "超了自动去掉最旧的", "500"),
             _ge__text("已存书签", "共 %d 条，存在本机" % len(self._items())),

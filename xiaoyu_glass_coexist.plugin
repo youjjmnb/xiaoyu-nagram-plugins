@@ -120,7 +120,7 @@ __id__ = "xiaoyu_glass_coexist"
 __name__ = "玻璃界面美化·小鱼版"
 __description__ = '界面变玻璃、更好看，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.43"
+__version__ = "1.3.44"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -1612,7 +1612,7 @@ class XiaoyuGlassFusion(BasePlugin):
             items.append(label)
         return items
 
-    def _setting_bool(self, key, default=True):
+    def _setting_bool(self, key, default=False):
         # v1.3.18 性能：热钩子每帧都读设置，缓存挡住重复读取。
         # v1.3.26: TTL 拉到 2 秒, set_setting/开设置页主动失效,
         # 宿主绕过插件直写时最多晚 2 秒。
@@ -3086,19 +3086,19 @@ class XiaoyuGlassFusion(BasePlugin):
                                              "message menu")),
             Header(text=t["sec_look"]),
             switch("bubble_enabled", False),
-            switch("ios_liquid_glass", True),
+            switch("ios_liquid_glass", False),
             selector("ios_glass_strength", "strength"),
             selector("glare_v4", "glare"),
             Divider(),
             Header(text=t["sec_motion"]),
-            switch("ios_press", True),
+            switch("ios_press", False),
             switch("ios_chat_enter", False),
-            switch("ios_profile_open", True),
+            switch("ios_profile_open", False),
             Divider(),
             Header(text=t["sec_features"]),
-            switch("unread_badge", True),
+            switch("unread_badge", False),
             switch("ios_search_bar", False),
-            switch("ios_selection", True),
+            switch("ios_selection", False),
             switch("bubble_profile_fade", False),
             Divider(),
             Header(text=self._t("页头高级（不懂别动）", "Header advanced")),
@@ -3256,7 +3256,7 @@ class XiaoyuGlassFusion(BasePlugin):
                 _prof_log("setting update failed", e)
         return _callback
 
-    def _prof_make_switch(self, t, key, default=True):
+    def _prof_make_switch(self, t, key, default=False):
         title, sub = t[key]
         val = bool(self.get_setting("prof_" + key, default))
         cb = self._prof_on_change(key)
@@ -6730,7 +6730,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.43 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.44 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -7232,7 +7232,7 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.43 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.44 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -7638,7 +7638,7 @@ class _gb_Comp_local_contact_override(_gb__Base):
             _gb__switch("lco_enabled", "本地改名",
                     "只改自己手机上显示的名字，别人看不到", False),
             _gb__switch("lco_show_in_menu", "菜单里显示改名入口",
-                    "在聊天/资料菜单里加一项", True),
+                    "在聊天/资料菜单里加一项", False),
             _gb__text("已改名 %d 个" % self.count(), "人和群/频道合计"),
             _gb__text("导出改名表", "复制到剪贴板，换机可导入",
                   lambda *_: _gb__clipboard(self.export_json())),
@@ -7816,7 +7816,7 @@ class _gb_Comp_compact_plugins(_gb__Base):
             _gb__switch("cmp_default_expanded", "默认展开",
                     "打开列表时说明就是展开的", False),
             _gb__switch("cmp_animate", "展开动画",
-                    "展开收起时带动画效果", True),
+                    "展开收起时带动画效果", False),
         ]
 
 
@@ -8001,7 +8001,7 @@ class _gb_Comp_mini_app_domain(_gb__Base):
             _gb__switch("mad_show_full", "显示完整网址",
                     "不只域名，连路径一起显示", False),
             _gb__switch("mad_copy_on_tap", "点域名复制网址",
-                    "点一下把网址复制到剪贴板", True),
+                    "点一下把网址复制到剪贴板", False),
             _gb__text("当前域名", _gb_domain_of(self._current_url) or "还没打开小程序"),
             _gb__text("复制当前小程序网址", _gb_public_url(self._current_url) or "还没打开小程序",
                   lambda *_: self.copy_current()),
@@ -8095,7 +8095,7 @@ class _gc__Base(object):
             pass
 
     def _enabled(self):
-        # v1.3.43: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
+        # v1.3.44: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
         _now = time.monotonic()
         _c = self.__dict__.get("_enabled_cache")
         if _c is not None and _now - _c[0] < 2.0:
@@ -8113,7 +8113,7 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
-        if self.PREFIX and not self._enabled():  # v1.3.43 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._enabled():  # v1.3.44 关着零挂载, 改开关重载生效
             return False
         def _wrapped(*args, **kwargs):
             try:
@@ -8699,7 +8699,7 @@ class _gd__Base(object):
 
     def hook(self, class_name, method_name, before=None, after=None):
         """按类名+方法名反射挂钩；类/方法不存在记日志跳过。返回挂上个数。"""
-        if self.PREFIX and not self.enabled():  # v1.3.43 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self.enabled():  # v1.3.44 关着零挂载, 改开关重载生效
             return 0
         cls = _gd__find_class(class_name)
         if cls is None:
@@ -9807,7 +9807,7 @@ class _gf__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.43 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.44 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -10500,9 +10500,9 @@ class _gf_Comp_hide_empty_stories(_gf__Base):
             _gf__switch("hes_enabled", "没作品就藏起空页签",
                     "只管自己的主页，别人的主页不受影响", False),
             _gf__switch("hes_hide_posts", "藏空的「作品」页签",
-                    "一个作品都没有时不显示这一页", True),
+                    "一个作品都没有时不显示这一页", False),
             _gf__switch("hes_hide_archive", "藏空的「作品存档」页签",
-                    "存档里是空的时不显示这一页，礼物页签照常留着", True),
+                    "存档里是空的时不显示这一页，礼物页签照常留着", False),
         ]
 
 
@@ -10638,9 +10638,9 @@ class _gf_Comp_plugstonav(_gf__Base):
             _gf__switch("ptn_enabled", "底部多一个「插件」入口",
                     "点它打开插件页；塞不进底部栏时，菜单里也有一个", False),
             _gf__switch("ptn_show_label", "入口上写「插件」两个字",
-                    "关掉就只占一个空格子，不写字", True),
+                    "关掉就只占一个空格子，不写字", False),
             _gf__switch("ptn_at_end", "放在底部栏最后面",
-                    "关掉就放在最前面", True),
+                    "关掉就放在最前面", False),
             _gf__text("现在打开插件页", "点这里试试能不能打开",
                   lambda *a: self.open_plugins()),
         ]
@@ -10749,7 +10749,7 @@ class _gf_Comp_shareui_accountunread(_gf__Base):
             _gf__switch("sau_enabled", "切账号时显示每个账号的未读数",
                     "在账号后面标一个小数字，免打扰的不算在内", False),
             _gf__switch("sau_cap_999", "超过 999 就写 999+",
-                    "关掉就把真实数字全写出来", True),
+                    "关掉就把真实数字全写出来", False),
             _gf__switch("sau_show_zero", "没未读也显示 0",
                     "关掉时没消息的账号后面什么都不标", False),
         ]
@@ -10916,9 +10916,9 @@ class _gf_Comp_search_open_profile(_gf__Base):
             _gf__switch("sop_enabled", "搜索里点人先开主页",
                     "点私聊联系人不直接进聊天，先看他的主页", False),
             _gf__switch("sop_top_peers", "顶部常用联系人也先开主页",
-                    "搜索页最上面那排头像，点了也先看主页", True),
+                    "搜索页最上面那排头像，点了也先看主页", False),
             _gf__switch("sop_add_recent", "记进最近搜索",
-                    "点过的人照常出现在最近搜索里", True),
+                    "点过的人照常出现在最近搜索里", False),
             _gf__switch("sop_include_bots", "机器人也先开主页",
                     "关掉时点机器人还是直接进聊天", False),
         ]
@@ -11052,7 +11052,7 @@ class _gg__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.43 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.44 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -11415,9 +11415,9 @@ class _gg_Comp_topic_reopen_menu(_gg__Base):
             _gg__switch("trm_enabled", "话题重开进菜单",
                     "藏起聊天里的重开话题按钮，入口挪到三点菜单", False),
             _gg__switch("trm_hide_button", "隐藏原来的重开按钮",
-                    "按下面关键词认按钮文案，命中就藏起来", True),
+                    "按下面关键词认按钮文案，命中就藏起来", False),
             _gg__switch("trm_show_in_menu", "在三点菜单里放入口",
-                    "菜单里加一项「重新打开话题」", True),
+                    "菜单里加一项「重新打开话题」", False),
             _gg__input("trm_keywords", "按钮关键词（逗号分开）",
                    default=str(self._get("trm_keywords", "") or ""),
                    subtext="留空用内置中/俄/英文说法"),
@@ -11672,7 +11672,7 @@ class _gi_Comp_wide_posts(_gg__Base):
             _gg__selector("wdp_ratio", "气泡宽度", ["85%", "92%", "贴满"],
                           default=1, subtext="占屏幕宽度的比例"),
             _gg__switch("wdp_channel_only", "只加宽频道帖子",
-                        "关掉后所有消息气泡都尝试加宽", True),
+                        "关掉后所有消息气泡都尝试加宽", False),
             _gg__text_row("说明", "简化版靠反射调宽度字段，个别宿主版本"
                               "可能没效果，不会报错"),
         ]
@@ -11866,8 +11866,8 @@ class _gi_Comp_side_panel(_gg__Base):
                        subtext="比如：@durov, 123456"),
             _gg__selector("sdp_side", "浮钮位置", ["左边", "右边"],
                           default=1),
-            _gg__switch("sdp_show_saved", "面板里带收藏夹", "", True),
-            _gg__switch("sdp_close_on_tap", "点完自动收起面板", "", True),
+            _gg__switch("sdp_show_saved", "面板里带收藏夹", "", False),
+            _gg__switch("sdp_close_on_tap", "点完自动收起面板", "", False),
             _gg__text_row("说明", "简化版没有分类筛选和未读角标，"
                               "点一项用深链直达聊天"),
         ]
@@ -13987,7 +13987,7 @@ if _xy_perf_orig_set is not None:
     XiaoyuGlassFusion.set_setting = _xy_perf_set
 XiaoyuGlassFusion.create_settings = _xy_perf_settings
 
-# ===== v1.3.43 流畅优先组合 =====
+# ===== v1.3.44 流畅优先组合 =====
 # 点一下关掉本包真模糊/重绘制项换流畅 (其余设置不动), 重启生效。
 # 必须关全三层真模糊的总开关: 只关 clear_bubbles/glass_bottom_bar
 # 时气泡层 (enabled)、页头层 (exp_enabled)、资料层 (prof_enabled)
