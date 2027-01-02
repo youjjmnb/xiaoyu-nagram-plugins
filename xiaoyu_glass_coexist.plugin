@@ -120,7 +120,7 @@ __id__ = "xiaoyu_glass_coexist"
 __name__ = "玻璃界面美化·小鱼版"
 __description__ = '界面变玻璃、更好看，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.46"
+__version__ = "1.3.47"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -14130,7 +14130,7 @@ XiaoyuGlassFusion.create_settings = _xy_fluid_settings
 XiaoyuGlassFusion.apply_fluid = _xy_apply_fluid
 
 
-# ===== v1.3.46 一键推荐防闪退 =====
+# ===== v1.3.47 一键推荐防闪退 =====
 # 真机: 手感包点一键推荐闪退。旧路径叠了遍历整页View、
 # setChecked/toggle/performClick拨开关、reload_settings重建、
 # 后台守卫线程巡检和延时弹框, 任一宿主回调重入都可能崩。

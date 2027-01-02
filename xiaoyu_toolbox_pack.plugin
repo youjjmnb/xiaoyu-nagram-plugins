@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-实用工具合集·小鱼版 v1.3.46（小鱼合并版）
+实用工具合集·小鱼版 v1.3.47（小鱼合并版）
 v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 ================================================
 
@@ -524,7 +524,7 @@ __id__ = "xiaoyu_toolbox_pack"
 __name__ = "实用工具合集·小鱼版"
 __description__ = '日常小工具合集，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.46"
+__version__ = "1.3.47"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -18864,7 +18864,7 @@ XiaoyuToolboxPack.create_settings = _xy_fluid_settings
 XiaoyuToolboxPack.apply_fluid = _xy_apply_fluid
 
 
-# ===== v1.3.46 一键推荐防闪退 =====
+# ===== v1.3.47 一键推荐防闪退 =====
 # 真机: 手感包点一键推荐闪退。旧路径叠了遍历整页View、
 # setChecked/toggle/performClick拨开关、reload_settings重建、
 # 后台守卫线程巡检和延时弹框, 任一宿主回调重入都可能崩。
