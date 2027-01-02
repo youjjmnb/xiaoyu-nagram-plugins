@@ -10,7 +10,7 @@ __id__ = "xiaoyu_safety_pack"
 __name__ = "安全工具合集·小鱼版"
 __description__ = '隐私安全和清理。\n自动归档、清服务消息、独立文件夹、隐藏锁、批量删消息、前台保活、链接下载、隐藏文件夹、网络工具、自动退频道、链接防护、机房测速、聊天存档、详情查看、安静反应、相册防窥、专注模式、实时变声预设、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.36"
+__version__ = "1.3.37"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -747,7 +747,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.36 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.37 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -1851,18 +1851,23 @@ class _ga_Comp_passguard(_ga__Base):
     @staticmethod
     def _secret_hash(code):
         import os
-        salt = _hashlib.sha256(os.urandom(16)).hexdigest()[:16]
-        digest = _hashlib.sha256((salt + str(code)).encode()).hexdigest()
-        return salt + "$" + digest
+        salt = os.urandom(16).hex()
+        digest = _hashlib.pbkdf2_hmac("sha256", str(code).encode(), bytes.fromhex(salt), 200000).hex()
+        return "pbkdf2$200000$" + salt + "$" + digest
 
     @staticmethod
     def _secret_matches(stored, entered):
         import hmac
+        stored = str(stored or "")
         try:
-            salt, digest = str(stored or "").split("$", 1)
+            if stored.startswith("pbkdf2$"):
+                _tag, iters, salt, digest = stored.split("$", 3)
+                cand = _hashlib.pbkdf2_hmac("sha256", str(entered).encode(), bytes.fromhex(salt), int(iters)).hex()
+            else:  # 旧单轮哈希兼容
+                salt, digest = stored.split("$", 1)
+                cand = _hashlib.sha256((salt + str(entered)).encode()).hexdigest()
         except Exception:
             return False
-        cand = _hashlib.sha256((salt + str(entered)).encode()).hexdigest()
         return hmac.compare_digest(cand, digest)
 
     def _migrate_secrets(self):
@@ -2464,7 +2469,7 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.36 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.37 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -2801,7 +2806,7 @@ class _gc__Base(object):
             pass
 
     def _enabled(self):
-        # v1.3.36: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
+        # v1.3.37: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
         _now = time.monotonic()
         _c = self.__dict__.get("_enabled_cache")
         if _c is not None and _now - _c[0] < 2.0:
@@ -2819,7 +2824,7 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
-        if self.PREFIX and not self._enabled():  # v1.3.36 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._enabled():  # v1.3.37 关着零挂载, 改开关重载生效
             return False
         def _wrapped(*args, **kwargs):
             try:
@@ -3523,21 +3528,29 @@ class _gc_Comp_Hidden_Folder(_gc__Base):
             self._set("hid_passcode_new", "")
 
     def set_passcode(self, code):
-        salt = hashlib.sha256(os.urandom(16)).hexdigest()[:16]
-        digest = hashlib.sha256((salt + str(code)).encode()).hexdigest()
-        self._set("hid_passcode_hash", salt + "$" + digest)
+        salt = os.urandom(16).hex()
+        digest = hashlib.pbkdf2_hmac("sha256", str(code).encode(), bytes.fromhex(salt), 200000).hex()
+        self._set("hid_passcode_hash", "pbkdf2$200000$" + salt + "$" + digest)
 
     def verify(self, code):
         stored = str(self._get("hid_passcode_hash", "") or "")
         if not stored:
             return True  # 没设密码就不拦
+        import hmac
         try:
-            salt, digest = stored.split("$", 1)
+            if stored.startswith("pbkdf2$"):
+                _tag, iters, salt, digest = stored.split("$", 3)
+                cand = hashlib.pbkdf2_hmac("sha256", str(code).encode(), bytes.fromhex(salt), int(iters)).hex()
+            else:  # 旧单轮哈希兼容, 通过后自动升级
+                salt, digest = stored.split("$", 1)
+                cand = hashlib.sha256((salt + str(code)).encode()).hexdigest()
         except Exception:
             return False
-        import hmac
-        cand = hashlib.sha256((salt + str(code)).encode()).hexdigest()
-        return hmac.compare_digest(cand, digest)
+        ok = hmac.compare_digest(cand, digest)
+        if ok and not stored.startswith("pbkdf2$"):
+            try: self.set_passcode(code)
+            except Exception: pass
+        return ok
 
     def unlock(self, code):
         self._unlocked = self.verify(code)
@@ -4533,7 +4546,7 @@ class _gd__Base(object):
 
     def hook(self, class_name, method_name, before=None, after=None):
         """按类名+方法名反射挂钩；类/方法不存在记日志跳过。返回挂上个数。"""
-        if self.PREFIX and not self.enabled():  # v1.3.36 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self.enabled():  # v1.3.37 关着零挂载, 改开关重载生效
             return 0
         cls = _gd__find_class(class_name)
         if cls is None:
@@ -5948,7 +5961,7 @@ class _ge__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.36 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.37 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -6219,7 +6232,7 @@ class _gh__Base:
         return bool(self._get(self.prefix + "enabled", False))
 
     def _hook(self, class_name, method_name, before=None, after=None):
-        if self.prefix and not self.enabled:  # v1.3.36 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.37 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:

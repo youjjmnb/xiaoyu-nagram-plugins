@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-滑动手感优化·小鱼版 v1.3.36（小鱼合并版，版号与 __version__ 同步）
+滑动手感优化·小鱼版 v1.3.37（小鱼合并版，版号与 __version__ 同步）
 v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 ================================
 本文件把下面五个组件合并为一个 NagramXF 插件（唯一入口
@@ -74,7 +74,7 @@ __id__ = "xiaoyu_gesture_pack"
 __name__ = "滑动手感优化·小鱼版"
 __description__ = '滑动手势更跟手。\n动画变速、多选加速、返回手势、橡皮筋滚动、视频手势、不限多选、一键全选、播放续播、选图增强、附件网格、语音书签、快速裁剪、备用麦克风、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.36"
+__version__ = "1.3.37"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -3619,7 +3619,7 @@ class VideoGestureComponent(_ComponentBase):
             self._session = True
             self._orig_brightness = None
             self._orig_volume = None
-        self._start_sensor()  # v1.3.36 会话期才注册传感器
+        self._start_sensor()  # v1.3.37 会话期才注册传感器
         self._apply_orientation(activity)
 
     def _end_session(self, restore=True):
@@ -3639,7 +3639,7 @@ class VideoGestureComponent(_ComponentBase):
                 pass
         self._forced_orientation = False
         self._session = False
-        self._stop_sensor()  # v1.3.36 会话结束注销
+        self._stop_sensor()  # v1.3.37 会话结束注销
         self._orig_brightness = None
         self._orig_volume = None
 
@@ -4817,7 +4817,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.36 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.37 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -5111,7 +5111,7 @@ class _gc__Base(object):
             pass
 
     def _enabled(self):
-        # v1.3.36: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
+        # v1.3.37: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
         _now = time.monotonic()
         _c = self.__dict__.get("_enabled_cache")
         if _c is not None and _now - _c[0] < 2.0:
@@ -5129,7 +5129,7 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
-        if self.PREFIX and not self._enabled():  # v1.3.36 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._enabled():  # v1.3.37 关着零挂载, 改开关重载生效
             return False
         def _wrapped(*args, **kwargs):
             try:
@@ -5483,7 +5483,7 @@ class _gg__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.36 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.37 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -6915,7 +6915,7 @@ class _gi_Comp_attach_gallery_grid(_gg__Base):
         _key = id(cell)
         _hit = _cache.get(_key)
         if _hit is not None and _hit[0] is cell and _hit[1] == scale:
-            return  # v1.3.36 同格同倍率不重复遍历
+            return  # v1.3.37 同格同倍率不重复遍历
         if len(_cache) > 256:
             _cache.clear()
         _cache[_key] = (cell, scale)
@@ -9336,7 +9336,7 @@ if _xy_perf_orig_set is not None:
     XiaoyuGesturePack.set_setting = _xy_perf_set
 XiaoyuGesturePack.create_settings = _xy_perf_settings
 
-# ===== v1.3.36 流畅优先组合 =====
+# ===== v1.3.37 流畅优先组合 =====
 # 点一下关掉本包最吃性能的项换流畅(其余设置不动), 重启生效。
 _XY_FLUID = {'os_enabled': False, 'springs': False}
 _xy_fluid_orig_settings = XiaoyuGesturePack.create_settings
