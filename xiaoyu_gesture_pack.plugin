@@ -74,7 +74,7 @@ __id__ = "xiaoyu_gesture_pack"
 __name__ = "滑动手感优化·小鱼版"
 __description__ = '滑动手势更跟手。\n动画变速、多选加速、返回手势、橡皮筋滚动、视频手势、不限多选、一键全选、播放续播、选图增强、附件网格、语音书签、快速裁剪、备用麦克风、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.31"
+__version__ = "1.3.32"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -4771,7 +4771,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.31 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.32 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -5106,7 +5106,7 @@ class _gc__Base(object):
             pass
 
     def _enabled(self):
-        # v1.3.31: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
+        # v1.3.32: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
         _now = time.monotonic()
         _c = self.__dict__.get("_enabled_cache")
         if _c is not None and _now - _c[0] < 2.0:
@@ -5124,7 +5124,7 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
-        if self.PREFIX and not self._enabled():  # v1.3.31 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._enabled():  # v1.3.32 关着零挂载, 改开关重载生效
             return False
         def _wrapped(*args, **kwargs):
             try:
@@ -7529,7 +7529,7 @@ class _gg__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.31 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.32 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -11481,3 +11481,31 @@ if _xy_perf_orig_get is not None:
 if _xy_perf_orig_set is not None:
     XiaoyuGesturePack.set_setting = _xy_perf_set
 XiaoyuGesturePack.create_settings = _xy_perf_settings
+
+# ===== v1.3.32 流畅优先组合 =====
+# 点一下关掉本包最吃性能的项换流畅(其余设置不动), 重启生效。
+_XY_FLUID = {'os_enabled': False, 'springs': False}
+_xy_fluid_orig_settings = XiaoyuGesturePack.create_settings
+def _xy_apply_fluid(self, *args, **kw):
+    done = 0
+    for _k, _v in _XY_FLUID.items():
+        try:
+            self.set_setting(_k, _v); done += 1
+        except Exception:
+            pass
+    try:
+        _xy_restart_dialog("流畅优先组合(已关 %d 项重活, 重启生效)" % done)
+    except Exception:
+        pass
+    return done
+def _xy_fluid_settings(self, *args, **kw):
+    rows = list(_xy_fluid_orig_settings(self, *args, **kw))
+    if _XY_FLUID:
+        try:
+            from ui.settings import Text as _FText
+            rows.insert(0, _FText(text="⚡ 流畅优先组合(点这里)", on_click=lambda view=None, *a, **k: _xy_apply_fluid(self, view)))
+        except Exception:
+            pass
+    return rows
+XiaoyuGesturePack.create_settings = _xy_fluid_settings
+XiaoyuGesturePack.apply_fluid = _xy_apply_fluid

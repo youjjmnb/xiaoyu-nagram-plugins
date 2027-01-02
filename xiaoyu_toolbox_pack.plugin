@@ -242,7 +242,7 @@ __id__ = "xiaoyu_toolbox_pack"
 __name__ = "实用工具合集·小鱼版"
 __description__ = '日常小工具合集。\n侧边栏入口、定位头像、保存文件、内存小组件、媒体工具、迷你悬浮窗、拖放发送、防剧透、话题播放、保存贴纸、图片识字、下载速度、文档查看、刷屏折叠、批量下音乐、时长排序、定时动态、屏幕取色、贴纸克隆、语录图、搜歌下载、礼物搜索、字幕条、快捷入口、音乐快捷控制、曲目信息编辑、音乐均衡器、音频频谱分析、桌面播放组件、按ID搜插件、音量均衡、切歌淡入淡出、一起听歌、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.31"
+__version__ = "1.3.32"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -12260,7 +12260,7 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.31 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.32 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -13195,7 +13195,7 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
-        if self.PREFIX and not self._enabled():  # v1.3.31 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._enabled():  # v1.3.32 关着零挂载, 改开关重载生效
             return False
         def _wrapped(*args, **kwargs):
             try:
@@ -15608,7 +15608,7 @@ class _gg__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.31 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.32 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -16074,7 +16074,7 @@ class _gh__Base:
         return _v
 
     def _hook(self, class_name, method_name, before=None, after=None):
-        if self.prefix and not self.enabled:  # v1.3.31 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.32 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -19922,3 +19922,31 @@ if _xy_perf_orig_get is not None:
 if _xy_perf_orig_set is not None:
     XiaoyuToolboxPack.set_setting = _xy_perf_set
 XiaoyuToolboxPack.create_settings = _xy_perf_settings
+
+# ===== v1.3.32 流畅优先组合 =====
+# 点一下关掉本包最吃性能的项换流畅(其余设置不动), 重启生效。
+_XY_FLUID = {'ok_images': False, 'ok_status': False}
+_xy_fluid_orig_settings = XiaoyuToolboxPack.create_settings
+def _xy_apply_fluid(self, *args, **kw):
+    done = 0
+    for _k, _v in _XY_FLUID.items():
+        try:
+            self.set_setting(_k, _v); done += 1
+        except Exception:
+            pass
+    try:
+        _xy_restart_dialog("流畅优先组合(已关 %d 项重活, 重启生效)" % done)
+    except Exception:
+        pass
+    return done
+def _xy_fluid_settings(self, *args, **kw):
+    rows = list(_xy_fluid_orig_settings(self, *args, **kw))
+    if _XY_FLUID:
+        try:
+            from ui.settings import Text as _FText
+            rows.insert(0, _FText(text="⚡ 流畅优先组合(点这里)", on_click=lambda view=None, *a, **k: _xy_apply_fluid(self, view)))
+        except Exception:
+            pass
+    return rows
+XiaoyuToolboxPack.create_settings = _xy_fluid_settings
+XiaoyuToolboxPack.apply_fluid = _xy_apply_fluid
