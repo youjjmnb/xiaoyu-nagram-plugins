@@ -100,7 +100,7 @@ __id__ = "xiaoyu_input_pack"
 __name__ = "聊天输入增强·小鱼版"
 __description__ = '打字发送更顺手。\n快速贴纸、第二草稿、长文折叠、转发改字、贴纸表情列数、话题标签、悬浮附件、快捷词、格式化复制、语音转文字、群组@、误发拦截、文本作文件、转发拆帖、贴纸提示、圆形视频、智能书签、剧透发送GIF、JPEG发送质量、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.20"
+__version__ = "1.3.21"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -130,8 +130,8 @@ def _xy_ensure_master_switch(rows, cls, label):
     except Exception:
         pass
     return rows
-__min_version__ = "13.2.2"
-__app_version__ = ">=13.2.2"
+__min_version__ = "13.2.0"
+__app_version__ = ">=13.2.0"
 __sdk_version__ = ">=1.4.4.3"
 __category__ = ["chats", "tools"]
 
@@ -19788,3 +19788,225 @@ def _xy_rec_settings(self):
 
 XiaoyuInputPack.create_settings = _xy_rec_settings
 XiaoyuInputPack.apply_recommended = _xy_apply_recommended
+
+
+# ===== v1.3.21 齿轮兜底 + 一键推荐提速 =====
+# 齿轮: 宿主靠 create_settings 决定显不显示设置齿轮。任一组件
+# 构造/设置行生成抛错, 整页就没了、齿轮不显示 (手感包 __init__
+# 裸构造五组件、输入包 _ensure_components 裸构造六组件, 工具包
+# 早已逐个防御所以有齿轮)。现在: 组件逐个防御构造 (失败占位),
+# create_settings 外层兜底 (失败返回更新/推荐/说明最小页),
+# 齿轮永远在。
+# 推荐提速: 原来 42 项逐个写+逐个回读+重建整页全在 UI 线程,
+# 开关关得慢。现在后台线程写、已是推荐值的跳过不写、只回读
+# 真改了的项, 写完回 UI 线程只重建一次+弹框; 0.7 秒后再复写
+# 一遍被宿主旧开关状态回写覆盖的项 (不重建页面)。
+
+
+class _XyDummyComponent(object):
+    """组件构造失败时的占位: 设置页/装卸都安静, 不拖垮整包。"""
+
+    def create_settings(self, *a, **k):
+        return []
+
+    def settings_rows(self, *a, **k):
+        return []
+
+    def on_plugin_load(self, *a, **k):
+        pass
+
+    def on_plugin_unload(self, *a, **k):
+        pass
+
+    def on_load(self, *a, **k):
+        pass
+
+    def on_unload(self, *a, **k):
+        pass
+
+    def is_running(self, *a, **k):
+        return False
+
+    def __getattr__(self, name):
+        return lambda *a, **k: None
+
+
+def _xy_make_component(self, cls, label):
+    try:
+        return cls(self)
+    except Exception:
+        try:
+            self.log("[小鱼版] 组件 %s 构造失败, 已占位" % label)
+        except Exception:
+            pass
+        return _XyDummyComponent()
+
+
+def _xy_fallback_settings_rows(self):
+    rows = []
+    try:
+        from ui.settings import Header, Divider, Text
+    except Exception:
+        return rows
+    try:
+        updater = getattr(self, "_updater", None)
+        if updater is not None:
+            rows.append(Text(
+                text="★ 一键更新全部（点这里）",
+                subtext="点这里：五个包一起查新版、下载校验并直接覆盖，重启应用生效",
+                on_click=updater.check_and_update_all))
+        row = _xy_recommended_row(self)
+        if row is not None:
+            rows.append(row)
+        rows.append(Divider())
+        rows.append(Header(text="%s v%s" % (__name__, __version__)))
+        rows.append(Divider(
+            text="设置页生成时出了点问题，先给你更新和一键推荐两个入口；"
+                 "重启 Nagram 后再打开本页，完整设置一般就回来了。"))
+    except Exception:
+        pass
+    return rows
+
+
+_xy_safe_orig_settings = XiaoyuInputPack.create_settings
+
+
+def _xy_safe_settings(self):
+    try:
+        rows = list(_xy_safe_orig_settings(self))
+        if rows:
+            return rows
+    except Exception:
+        try:
+            self.log("[小鱼版] 设置页生成失败, 返回兜底页")
+        except Exception:
+            pass
+    return _xy_fallback_settings_rows(self)
+
+
+XiaoyuInputPack.create_settings = _xy_safe_settings
+
+
+def _xy_input_safe_ensure(self):
+    if getattr(self, "_components_ready", False):
+        return
+    self._qs = _xy_make_component(self, QuickStickersComponent, "快速贴纸")
+    self._ds = _xy_make_component(self, DraftShelfComponent, "第二草稿")
+    self._lqa = _xy_make_component(self, LongQuoteAutoComponent, "长文自动引用")
+    self._fp = _xy_make_component(self, ForwardPlusComponent, "转发增强")
+    self._ok = _xy_make_component(self, OkGramInputComponent, "面板列数")
+    self._fab = _xy_make_component(self, FloatingAttachComponent, "悬浮附件")
+    try:
+        self._updater = _UpdateChecker(self)
+    except Exception:
+        self._updater = _XyDummyComponent()
+    self._qs_hide_guard = False
+    self._loaded = []
+    self._components_ready = True
+
+
+XiaoyuInputPack._ensure_components = _xy_input_safe_ensure
+
+
+def _xy_rec_equal(cur, val):
+    if isinstance(val, bool):
+        return cur is not None and bool(cur) == val
+    return cur == val or str(cur) == str(val)
+
+
+def _xy_apply_recommended_fast(self, *args, **kw):
+    # 后台写, UI 不卡; 已是推荐值跳过; 只回读真改项。
+    def _work():
+        done = 0
+        failed = []
+        changed = []
+        for _k, _v in list(_XY_RECOMMENDED.items()):
+            try:
+                _cur = self.get_setting(_k, None)
+            except Exception:
+                _cur = None
+            if _xy_rec_equal(_cur, _v):
+                done += 1
+                continue
+            try:
+                try:
+                    self.set_setting(_k, _v, reload_settings=False)
+                except TypeError:
+                    self.set_setting(_k, _v)
+            except Exception:
+                failed.append(_k)
+                continue
+            try:
+                _got = self.get_setting(_k, None)
+            except Exception:
+                _got = None
+            if _xy_rec_equal(_got, _v):
+                done += 1
+                changed.append((_k, _v))
+            else:
+                failed.append(_k)
+        for _cache_name in ("_setting_cache", "_settings_cache", "_cache"):
+            try:
+                getattr(self, _cache_name).clear()
+            except Exception:
+                pass
+
+        def _finish():
+            # 只重建一次页面让开关按新值显示 (有真改才重建)。
+            if changed:
+                _k, _v = changed[-1]
+                try:
+                    self.set_setting(_k, _v, reload_settings=True)
+                except Exception:
+                    pass
+            if failed:
+                _xy_restart_dialog(
+                    "一键推荐设置（已调好 %d 项，%d 项没写进去）"
+                    % (done, len(failed)))
+            else:
+                _xy_restart_dialog("一键推荐设置（已调好 %d 项）" % done)
+
+        try:
+            from android_utils import run_on_ui_thread
+            run_on_ui_thread(_finish)
+        except Exception:
+            _finish()
+        # 宿主可能把旧开关状态回写覆盖推荐值: 0.7 秒后复写被盖掉的。
+        if changed:
+            def _reassert():
+                for _k, _v in changed:
+                    try:
+                        if not _xy_rec_equal(self.get_setting(_k, None), _v):
+                            try:
+                                self.set_setting(_k, _v, reload_settings=False)
+                            except TypeError:
+                                self.set_setting(_k, _v)
+                    except Exception:
+                        pass
+            try:
+                import threading as _th
+                _t = _th.Timer(0.7, _reassert)
+                _t.daemon = True
+                _t.start()
+            except Exception:
+                pass
+        return done
+
+    try:
+        from ui.bulletin import BulletinHelper
+        BulletinHelper.show_info("正在按推荐设置调好本包…")
+    except Exception:
+        pass
+    try:
+        import threading as _th
+        _t = _th.Thread(target=_work)
+        _t.daemon = True
+        _t.start()
+        self._xy_rec_thread = _t
+    except Exception:
+        return _work()
+    return None
+
+
+_xy_apply_recommended = _xy_apply_recommended_fast
+XiaoyuInputPack.apply_recommended = _xy_apply_recommended_fast
