@@ -74,7 +74,7 @@ __id__ = "xiaoyu_gesture_pack"
 __name__ = "滑动手感优化·小鱼版"
 __description__ = '滑动手势更跟手。\n动画变速、多选加速、返回手势、橡皮筋滚动、视频手势、不限多选、一键全选、播放续播、选图增强、附件网格、语音书签、快速裁剪、备用麦克风、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.22"
+__version__ = "1.3.23"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -10224,11 +10224,11 @@ def _xy_recommended_row(self):
         return _Text(
             text="★ 一键推荐设置（点这里）",
             subtext="自动按最优方案调好本包：好用的开、重的关，重启后生效",
-            on_click=lambda *a, **k: _xy_apply_recommended(self))
+            on_click=lambda view=None, *a, **k: _xy_apply_recommended(self, view))
     except Exception:
         try:
             return _Text(text="★ 一键推荐设置（点这里）",
-                         on_click=lambda *a, **k: _xy_apply_recommended(self))
+                         on_click=lambda view=None, *a, **k: _xy_apply_recommended(self, view))
         except Exception:
             return None
 
@@ -10870,3 +10870,402 @@ def _xy_rec22_load(self, *a, **k):
 
 
 XiaoyuGesturePack.on_plugin_load = _xy_rec22_load
+
+
+# ===== v1.3.23 一键推荐可见开关当场翻 =====
+# 真机实证 (1.3.22 截图): 点一键推荐后存档真改了 (重启后
+# 自动归档是关), 但当前页面可见开关没当场翻, 还显示开。
+# 1.3.22 的原地拨开关没命中, 可能原因叠加: 推荐行最初
+# on_click 没带 view (靠事后改 row.on_click 补, 宿主可能
+# 已在构造时收走回调); 开关控件 setChecked 签名不止一种
+# (Telegram Switch 是 setChecked(值, 动画), TextCheckCell
+# 是 setChecked(值), 还有三参版); 行对象 key/text 属性名
+# 可能不同导致标题映射为空。
+# 修法四层, 任一层命中可见开关就当场翻:
+# 1. 推荐行构造时 on_click 就带 view (源头已改), 设置页
+#    包装再把所有可能的回调属性名都补一遍。
+# 2. 原地拨开关升级: 根节点找不到 view 时从当前页面
+#    decor 找; 标题映射兼容多种行属性名; 拨法依次试
+#    setChecked 一/二/三参、toggle、点开关本身、点整行,
+#    每试一种回读 isChecked 确认真翻了才算。
+# 3. 写完存档、守卫装好之后带 reload_settings 重建一次
+#    设置页: 页面按新存档生成, 可见开关必然是推荐值
+#    (1.3.20 实证重建能翻, 当时是没守卫才被回写盖掉;
+#    现在守卫先装, 回写冲突会被改回推荐值)。推荐按钮
+#    在页首, 重建回顶部不影响。
+# 4. 重建后 0.5 秒、1.3 秒各复查一次: 复写存档 + 原地
+#    拨开关; 若仍有可见开关没翻, 再重建一次。弹框延后
+#    到翻完再弹, 先看见开关翻过去。
+
+
+def _xy_rec23_row_field(row, names):
+    for name in names:
+        try:
+            val = row.get(name) if isinstance(row, dict) else getattr(row, name, None)
+        except Exception:
+            val = None
+        if val:
+            return val
+    return None
+
+
+def _xy_rec23_label_map(self):
+    """标题 -> 推荐值, 兼容行对象多种属性名, 只留无歧义的。"""
+    rows = getattr(self, "_xy_last_rows", None) or []
+    if not rows:
+        try:
+            rows = list(self.create_settings())
+        except Exception:
+            rows = []
+    labels = {}
+    ambiguous = set()
+    for row in rows:
+        try:
+            key = _xy_rec23_row_field(row, ("key", "setting_key", "id", "name"))
+            text = _xy_rec23_row_field(row, ("text", "title", "label"))
+            if key not in _XY_RECOMMENDED or not text:
+                continue
+            val = _XY_RECOMMENDED[key]
+            if not isinstance(val, bool):
+                continue
+            text = str(text).strip()
+            if text in labels and labels[text] != val:
+                ambiguous.add(text)
+            labels[text] = val
+        except Exception:
+            continue
+    for text in ambiguous:
+        labels.pop(text, None)
+    return labels
+
+
+def _xy_rec23_root(view):
+    """从被点 view 往上找根; 没有 view 就找当前页面 decor。"""
+    try:
+        if view is not None and hasattr(view, "getParent"):
+            root = view
+            for _ in range(30):
+                parent = root.getParent()
+                if parent is None:
+                    break
+                root = parent
+            return root
+    except Exception:
+        pass
+    try:
+        from client_utils import get_last_fragment
+        frag = get_last_fragment()
+        if frag is not None:
+            for getter in ("getFragmentView", "getView"):
+                try:
+                    root = getattr(frag, getter)()
+                    if root is not None:
+                        # 再往上爬到 decor, 保证整页都在树里。
+                        for _ in range(30):
+                            parent = root.getParent()
+                            if parent is None:
+                                break
+                            root = parent
+                        return root
+                except Exception:
+                    continue
+            try:
+                activity = frag.getParentActivity()
+                return activity.getWindow().getDecorView()
+            except Exception:
+                pass
+    except Exception:
+        pass
+    try:
+        from java import jclass as _jclass
+        activity = _jclass("org.telegram.ui.LaunchActivity").instance
+        if activity is not None:
+            return activity.getWindow().getDecorView()
+    except Exception:
+        pass
+    return None
+
+
+def _xy_rec23_checked(node):
+    for name in ("isChecked", "getChecked"):
+        try:
+            fn = getattr(node, name, None)
+            if callable(fn):
+                return bool(fn())
+        except Exception:
+            continue
+    return None
+
+
+def _xy_rec23_flip(node, want, row_anc):
+    """多种拨法依次试, 回读确认真翻了才返回 True。"""
+    for args in ((want,), (want, True), (want, True, True)):
+        try:
+            node.setChecked(*args)
+        except Exception:
+            continue
+        if _xy_rec23_checked(node) == want:
+            return True
+    try:
+        node.toggle()
+        if _xy_rec23_checked(node) == want:
+            return True
+    except Exception:
+        pass
+    for target in (node, row_anc):
+        if target is None:
+            continue
+        try:
+            target.performClick()
+        except Exception:
+            continue
+        if _xy_rec23_checked(node) == want:
+            return True
+        # 整行是 TextCheckCell 时, 它的状态就是开关状态。
+        if row_anc is not None and _xy_rec23_checked(row_anc) == want:
+            return True
+    return _xy_rec23_checked(node) == want
+
+
+def _xy_rec_sync_views_v23(self, view=None):
+    """原地拨可见开关到推荐值, 返回统计 dict。"""
+    stats = {"matched": 0, "flipped": 0, "ok": 0, "failed": 0}
+    labels = _xy_rec23_label_map(self)
+    if not labels:
+        return stats
+    root = _xy_rec23_root(view)
+    if root is None:
+        return stats
+    try:
+        nodes = []
+        parent_of = {}
+        stack = [root]
+        while stack and len(nodes) < 4000:
+            node = stack.pop()
+            nodes.append(node)
+            try:
+                count = node.getChildCount() or 0
+            except Exception:
+                count = 0
+            for i in range(count):
+                try:
+                    child = node.getChildAt(i)
+                except Exception:
+                    continue
+                parent_of[id(child)] = node
+                stack.append(child)
+
+        def _hits_in(subtree_root):
+            found = set()
+            st = [subtree_root]
+            seen = 0
+            while st and seen < 120:
+                n = st.pop()
+                seen += 1
+                try:
+                    c = n.getChildCount() or 0
+                except Exception:
+                    c = 0
+                for i in range(c):
+                    try:
+                        st.append(n.getChildAt(i))
+                    except Exception:
+                        pass
+                try:
+                    t = n.getText()
+                except Exception:
+                    continue
+                if t is not None and str(t).strip() in labels:
+                    found.add(str(t).strip())
+            return found
+
+        for node in nodes:
+            cur = _xy_rec23_checked(node)
+            if cur is None:
+                continue
+            want = None
+            row_anc = None
+            anc = node
+            for _depth in range(7):
+                if anc is None:
+                    break
+                hits = _hits_in(anc)
+                if len(hits) == 1:
+                    want = labels[hits.pop()]
+                    row_anc = anc
+                    break
+                if len(hits) > 1:
+                    break
+                anc = parent_of.get(id(anc))
+            if want is None:
+                continue
+            stats["matched"] += 1
+            if cur == want:
+                stats["ok"] += 1
+                continue
+            if _xy_rec23_flip(node, want, row_anc):
+                stats["flipped"] += 1
+                for target in (node, row_anc):
+                    try:
+                        target.invalidate()
+                    except Exception:
+                        pass
+            else:
+                stats["failed"] += 1
+    except Exception:
+        pass
+    return stats
+
+
+def _xy_rec23_schedule(fn, delay_ms):
+    try:
+        from android_utils import run_on_ui_thread
+        try:
+            run_on_ui_thread(fn, delay_ms)
+            return True
+        except TypeError:
+            pass
+    except Exception:
+        pass
+    try:
+        import threading as _th
+        timer = _th.Timer(delay_ms / 1000.0, fn)
+        timer.daemon = True
+        timer.start()
+        return True
+    except Exception:
+        return False
+
+
+def _xy_rec23_reload(self):
+    """守卫已装的前提下重建设置页, 可见开关按新存档显示。"""
+    self._xy_rec_own_write = True
+    try:
+        try:
+            self.set_setting("_xy_rec_reload_ts",
+                             int(_xy_rec_now() * 1000),
+                             reload_settings=True)
+            return True
+        except TypeError:
+            return False
+    except Exception:
+        return False
+    finally:
+        self._xy_rec_own_write = False
+
+
+def _xy_apply_recommended_v23(self, view=None, *args, **kw):
+    globals()["_xy_rec_suppress_until"] = (
+        _xy_rec_now() + _XY_REC_GUARD_SECONDS + 5)
+    _xy_rec_install_guard(self)
+    _xy_rec_sync_rows(self)
+    _xy_rec_sync_views_v23(self, view)
+    done = 0
+    failed = []
+    for key, val in list(_XY_RECOMMENDED.items()):
+        try:
+            cur = self.get_setting(key, None)
+        except Exception:
+            cur = None
+        if _xy_rec_equal(cur, val):
+            done += 1
+            continue
+        try:
+            _xy_rec_write(self, key, val)
+        except Exception:
+            failed.append(key)
+            continue
+        try:
+            got = self.get_setting(key, None)
+        except Exception:
+            got = None
+        if not _xy_rec_equal(got, val):
+            try:
+                _xy_rec_write(self, key, val)
+                got = self.get_setting(key, None)
+            except Exception:
+                got = None
+        if _xy_rec_equal(got, val):
+            done += 1
+        else:
+            failed.append(key)
+    for cache_name in ("_setting_cache", "_settings_cache", "_cache"):
+        try:
+            getattr(self, cache_name).clear()
+        except Exception:
+            pass
+    now = _xy_rec_now()
+    self._xy_rec_guard = {
+        "until": now + _XY_REC_GUARD_SECONDS,
+        "cap": now + 60,
+        "values": dict(_XY_RECOMMENDED),
+    }
+    try:
+        _xy_rec_write(self, _XY_REC_PENDING_KEY,
+                      int(now) + _XY_REC_PENDING_SECONDS)
+    except Exception:
+        pass
+    _xy_rec_guard_thread(self)
+    # 先原地拨, 再重建页面兜底: 两条路任一命中都当场翻。
+    _xy_rec_sync_views_v23(self, view)
+    _xy_rec23_reload(self)
+
+    def _recheck(second=False):
+        try:
+            _xy_rec_reassert(self)
+            stats = _xy_rec_sync_views_v23(self, None)
+            if second and stats.get("failed"):
+                _xy_rec23_reload(self)
+                _xy_rec23_schedule(
+                    lambda: _xy_rec_sync_views_v23(self, None), 600)
+        except Exception:
+            pass
+
+    _xy_rec23_schedule(lambda: _recheck(False), 500)
+    _xy_rec23_schedule(lambda: _recheck(True), 1300)
+    globals()["_xy_rec_suppress_until"] = now + 3
+    if failed:
+        label = ("一键推荐设置（已调好 %d 项，%d 项没写进去）"
+                 % (done, len(failed)))
+    else:
+        label = "一键推荐设置（已调好 %d 项）" % done
+    if not _xy_rec23_schedule(
+            lambda: _xy_rec_orig_dialog(label), 700):
+        _xy_rec_orig_dialog(label)
+    return done
+
+
+_xy_apply_recommended = _xy_apply_recommended_v23
+XiaoyuGesturePack.apply_recommended = _xy_apply_recommended_v23
+
+# 设置页包装: 记行对象; 推荐行所有可能的回调属性都带 view。
+_xy_rec23_orig_settings = XiaoyuGesturePack.create_settings
+
+
+def _xy_rec23_settings(self):
+    rows = list(_xy_rec23_orig_settings(self))
+    try:
+        self._xy_last_rows = rows
+        for row in rows:
+            try:
+                text = _xy_rec23_row_field(row, ("text", "title", "label"))
+                if text and str(text).startswith("★ 一键推荐设置"):
+                    handler = (lambda view=None, *a, **k:
+                               _xy_apply_recommended_v23(self, view))
+                    if isinstance(row, dict):
+                        row["on_click"] = handler
+                    else:
+                        for attr in ("on_click", "_on_click", "callback",
+                                     "onClick", "click_handler"):
+                            try:
+                                setattr(row, attr, handler)
+                            except Exception:
+                                pass
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return rows
+
+
+XiaoyuGesturePack.create_settings = _xy_rec23_settings
