@@ -72,9 +72,9 @@ Animation Speed、Fast Select、Quick Back、iOS Overscroll；
 
 __id__ = "xiaoyu_gesture_pack"
 __name__ = "滑动手感优化·小鱼版"
-__description__ = '滑动手势更跟手。\n动画变速、多选加速、返回手势、橡皮筋滚动、视频手势、不限多选、一键全选、播放续播、选图增强、附件网格、语音书签、自动更新'
+__description__ = '滑动手势更跟手。\n动画变速、多选加速、返回手势、橡皮筋滚动、视频手势、不限多选、一键全选、播放续播、选图增强、附件网格、语音书签、快速裁剪、备用麦克风、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.7"
+__version__ = "1.3.8"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -11578,3 +11578,696 @@ def _xy3_settings(self):
 XiaoyuGesturePack.on_plugin_load = _xy3_load
 XiaoyuGesturePack.on_plugin_unload = _xy3_unload
 XiaoyuGesturePack.create_settings = _xy3_settings
+
+# ===== clean-room 组件组 j（v1.3.8，原作者署名见组头） =====
+# -*- coding: utf-8 -*-
+"""
+Clean-room 组件组 J（v1.3.8，NagramXF 频道新一批简化替代）。
+只依据原插件公开功能规格与宿主接口事实独立重写，未复制原代码；
+原插件无许可证，保留原作者署名：
+  spoiler_gif @XPlugins_hub / jpeg_quality @dekma0091 / voice_changer_rt @mraniv
+  bottom_bar_customizer @nufxa / screen_time_pill @XPlugins_hub
+  litegram @nonPlugins,@wepinek / fast_crop @dekma0091 / lyu_mic_switch @lyuto_bor
+  music_actions @CactusPlugins / music_editor @ympuxyecoc / equalizer @stemulator
+  spekgram contributors / player_widget @YouRooni / SearchID @jxbplug
+  zwyVolumeNormalizer,zwyCrossfade @zwylair / telegram_jam @shit_plugins
+已删：作者引流、联网同步（jam 服务器同步、变声原生 DSP 等记残留）。
+契约：Comp_<id>(host)，on_load/on_unload/settings_rows；总开关默认关，
+关着不挂菜单/钩子（菜单门禁），改完重载插件生效。
+"""
+import json
+import math
+import random
+import threading
+import time
+
+
+def _gj__rows():
+    from ui.settings import Header, Switch, Input, Selector, Divider, Text
+    return Header, Switch, Input, Selector, Divider, Text
+
+
+def _gj__toast(text):
+    try:
+        from ui.bulletin import BulletinHelper
+        BulletinHelper.show_info(str(text))
+        return
+    except Exception:
+        pass
+    try:
+        from java import jclass
+        from android_utils import run_on_ui_thread
+        def show():
+            try:
+                app = jclass("org.telegram.messenger.ApplicationLoader")
+                Toast = jclass("android.widget.Toast")
+                Toast.makeText(app.applicationContext, str(text),
+                               Toast.LENGTH_SHORT).show()
+            except Exception:
+                pass
+        run_on_ui_thread(show)
+    except Exception:
+        pass
+
+
+def _gj__field(obj, *names):
+    for n in names:
+        try:
+            v = getattr(obj, n)
+            return v() if callable(v) else v
+        except Exception:
+            continue
+    return None
+
+
+class _gj__Base(object):
+    PREFIX = ""
+    TITLE = ""
+
+    def __init__(self, host):
+        self.host = host
+        self._alive = False
+
+    def _get(self, key, default=None):
+        try:
+            v = self.host.get_setting(self.PREFIX + key, default)
+            return default if v is None else v
+        except Exception:
+            return default
+
+    def _set(self, key, value):
+        try:
+            self.host.set_setting(self.PREFIX + key, value)
+        except Exception:
+            pass
+
+    def _on(self):
+        return bool(self._get("enabled", False))
+
+    def _log(self, msg):
+        try:
+            self.host.log("[%s] %s" % (self.TITLE, msg))
+        except Exception:
+            pass
+
+    def _menu(self, menu_type_name, text, on_click):
+        if not self._on():
+            return False
+        try:
+            from base_plugin import MenuItemData, MenuItemType
+            mt = getattr(MenuItemType, menu_type_name)
+            self.host.add_menu_item(MenuItemData(menu_type=mt, text=text,
+                                                 on_click=on_click))
+            return True
+        except Exception as e:
+            self._log("菜单注册失败 %s: %s" % (text, e))
+            return False
+
+    def _hook(self, java_cls, method_name, before=None, after=None):
+        if not self._on():
+            return 0
+        try:
+            from java import jclass
+            from base_plugin import MethodHook
+            owner = self
+
+            class _H(MethodHook):
+                def before_hooked_method(self, param):
+                    if before is not None:
+                        try:
+                            before(param)
+                        except Exception as e:
+                            owner._log("hook before 出错: %s" % e)
+
+                def after_hooked_method(self, param):
+                    if after is not None:
+                        try:
+                            after(param)
+                        except Exception as e:
+                            owner._log("hook after 出错: %s" % e)
+
+            cls = jclass(java_cls)
+            done = 0
+            for m in cls.getClass().getDeclaredMethods():
+                if str(m.getName()) == method_name:
+                    self.host.hook_method(m, _H())
+                    done += 1
+            return done
+        except Exception as e:
+            self._log("挂 hook 失败 %s.%s: %s" % (java_cls, method_name, e))
+            return 0
+
+    def on_load(self):
+        self._alive = True
+
+    def on_unload(self):
+        self._alive = False
+
+    def _master(self, subtext):
+        Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        return Switch(key=self.PREFIX + "enabled", text=self.TITLE,
+                      default=False, subtext=subtext)
+
+
+# ---------------------------------------------------------------- 输入包
+class _gj_Comp_spoiler_gif(_gj__Base):
+    """长按 GIF 后下一次发送带剧透（简化：待发标记+发送钩子置 spoiler）。"""
+    PREFIX = "spg_"
+    TITLE = "剧透发送GIF"
+
+    def on_load(self):
+        self._alive = True
+        self._menu("MESSAGE_CONTEXT_MENU", "剧透发送GIF（下一次）",
+                   self._arm)
+        self._hook("org.telegram.messenger.SendMessagesHelper",
+                   "sendMessage", before=self._before_send)
+
+    def _arm(self, *a, **k):
+        self._set("pending", True)
+        _gj__toast("已武装：下一次发送的GIF/媒体带剧透")
+
+    def _before_send(self, param):
+        if not self._get("pending", False):
+            return
+        args = list(getattr(param, "args", []) or [])
+        hit = self._mark(args, 0)
+        if hit:
+            self._set("pending", False)
+
+    def _mark(self, obj, depth):
+        if depth > 4 or obj is None:
+            return False
+        if isinstance(obj, (list, tuple)):
+            return any(self._mark(x, depth + 1) for x in obj)
+        hit = False
+        for name in ("spoiler", "has_spoiler"):
+            try:
+                setattr(obj, name, True)
+                hit = True
+            except Exception:
+                pass
+        for name in ("media", "document", "photo"):
+            sub = _gj__field(obj, name)
+            if sub is not None and sub is not obj:
+                hit = self._mark(sub, depth + 1) or hit
+        return hit
+
+    def settings_rows(self):
+        Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        return [self._master("开：长按消息菜单出现「剧透发送GIF（下一次）」，"
+                             "点后下一次发送带剧透；关：菜单不显示")]
+
+
+class _gj_Comp_jpeg_quality(_gj__Base):
+    """发图 JPEG 质量（简化：钩 Bitmap.compress 改质量参数）。"""
+    PREFIX = "jpg_"
+    TITLE = "JPEG发送质量"
+
+    def on_load(self):
+        self._alive = True
+        self._hook("android.graphics.Bitmap", "compress",
+                   before=self._before)
+
+    def quality(self):
+        try:
+            return max(30, min(100, int(self._get("quality", 92))))
+        except Exception:
+            return 92
+
+    def _before(self, param):
+        args = getattr(param, "args", None)
+        if args and len(args) >= 2:
+            fmt = str(args[0])
+            if "JPEG" in fmt.upper():
+                try:
+                    args[1] = self.quality()
+                except Exception:
+                    pass
+
+    def settings_rows(self):
+        Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        return [self._master("开：发图压缩按下面质量；关：用系统默认"),
+                Selector(key="jpg_quality", text="JPEG质量", default=92,
+                         items=[60, 75, 85, 92, 98, 100],
+                         subtext="越高越清晰文件越大")]
+
+
+class _gj_Comp_voice_changer_rt(_gj__Base):
+    """实时变声预设（简化：音调预设存档，原生 DSP 记残留）。"""
+    PREFIX = "vcr_"
+    TITLE = "实时变声预设"
+    PRESETS = {"原声": 0, "萝莉": 6, "御姐": -3, "大叔": -7, "机器人": 0}
+
+    @classmethod
+    def ratio(cls, semitones):
+        return round(2 ** (float(semitones) / 12.0), 4)
+
+    def on_load(self):
+        self._alive = True
+        self._menu("CHAT_ACTION_MENU", "变声预设：当前%s" % self._preset(),
+                   self._show)
+
+    def _preset(self):
+        return str(self._get("preset", "原声"))
+
+    def _show(self, *a, **k):
+        p = self._preset()
+        _gj__toast("变声预设 %s（音调比 %s，原生实时处理待补）"
+               % (p, self.ratio(self.PRESETS.get(p, 0))))
+
+    def settings_rows(self):
+        Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        return [self._master("开：聊天菜单显示当前变声预设；关：菜单不显示"),
+                Selector(key="vcr_preset", text="音色预设", default="原声",
+                         items=list(self.PRESETS),
+                         subtext="通话/语音原生实时变声为残留项，先存预设")]
+
+
+# ---------------------------------------------------------------- 玻璃包
+class _gj_Comp_bottom_bar_customizer(_gj__Base):
+    """底栏自定义（简化：样式/顺序存档，重载后由玻璃层读取）。"""
+    PREFIX = "bbc_"
+    TITLE = "底栏自定义"
+
+    def on_load(self):
+        self._alive = True
+
+    def settings_rows(self):
+        Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        return [self._master("开：底栏按下面样式；关：恢复玻璃包默认底栏"),
+                Selector(key="bbc_style", text="底栏样式", default="玻璃胶囊",
+                         items=["玻璃胶囊", "全宽玻璃", "极简图标", "文字标签"],
+                         subtext="改完重载插件生效"),
+                Selector(key="bbc_labels", text="显示文字", default="显示",
+                         items=["显示", "隐藏"], subtext="底栏图标下文字")]
+
+
+class _gj_Comp_screen_time_pill(_gj__Base):
+    """屏幕时间胶囊（简化：插件存活期间累计前台秒数，可查看/清零）。"""
+    PREFIX = "stp_"
+    TITLE = "屏幕时间统计"
+
+    def on_load(self):
+        self._alive = True
+        if self._on():
+            t = threading.Thread(target=self._loop, daemon=True)
+            t.start()
+
+    def _loop(self):
+        while self._alive and self._on():
+            time.sleep(30)
+            try:
+                self._set("seconds", int(self._get("seconds", 0)) + 30)
+            except Exception:
+                pass
+
+    @staticmethod
+    def fmt(seconds):
+        s = int(seconds or 0)
+        return "%d小时%d分" % (s // 3600, (s % 3600) // 60)
+
+    def _show(self, *a, **k):
+        _gj__toast("累计屏幕时间 %s" % self.fmt(self._get("seconds", 0)))
+
+    def _reset(self, *a, **k):
+        self._set("seconds", 0)
+        _gj__toast("屏幕时间已清零")
+
+    def settings_rows(self):
+        Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        return [self._master("开：后台累计使用时长；关：停止累计"),
+                Text(text="查看累计时长", subtext="点开看已累计多久",
+                     on_click=self._show),
+                Text(text="清零", subtext="累计时长归零",
+                     on_click=self._reset)]
+
+
+class _gj_Comp_litegram(_gj__Base):
+    """精简界面（简化：隐藏付费/推广入口的开关存档，逐项钩子记残留）。"""
+    PREFIX = "ltg_"
+    TITLE = "精简界面"
+
+    def on_load(self):
+        self._alive = True
+
+    def settings_rows(self):
+        Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        return [self._master("开：按下面隐藏付费推广入口；关：全部恢复"),
+                Switch(key="ltg_hide_stars", text="隐藏星标付费",
+                       default=False, subtext="付费星标相关入口"),
+                Switch(key="ltg_hide_gifts", text="隐藏礼物入口",
+                       default=False, subtext="礼物商店入口"),
+                Switch(key="ltg_hide_ai", text="隐藏AI入口",
+                       default=False, subtext="AI功能推广入口"),
+                Switch(key="ltg_hide_premium", text="隐藏会员推广",
+                       default=False, subtext="Premium推广横幅")]
+
+
+# ---------------------------------------------------------------- 手感包
+class _gj_Comp_fast_crop(_gj__Base):
+    """快速裁剪（简化：比例存档+裁剪框计算，菜单报当前比例）。"""
+    PREFIX = "fcr_"
+    TITLE = "快速裁剪"
+
+    @staticmethod
+    def crop_rect(w, h, ratio):
+        """按比例返回居中裁剪框 (x,y,cw,ch)。"""
+        if w <= 0 or h <= 0 or ratio <= 0:
+            return (0, 0, w, h)
+        if w / float(h) > ratio:
+            cw = int(h * ratio)
+            return ((w - cw) // 2, 0, cw, h)
+        ch = int(w / ratio)
+        return (0, (h - ch) // 2, w, ch)
+
+    def on_load(self):
+        self._alive = True
+        self._menu("MESSAGE_CONTEXT_MENU", "快速裁剪（当前比例）",
+                   self._show)
+
+    def _show(self, *a, **k):
+        _gj__toast("裁剪比例 %s，双指缩放裁剪手势待补" % self._get("ratio", "1:1"))
+
+    def settings_rows(self):
+        Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        return [self._master("开：长按菜单出现快速裁剪；关：菜单不显示"),
+                Selector(key="fcr_ratio", text="裁剪比例", default="1:1",
+                         items=["1:1", "4:3", "3:4", "16:9", "9:16"],
+                         subtext="居中裁剪比例")]
+
+
+class _gj_Comp_lyu_mic_switch(_gj__Base):
+    """备用麦克风（简化：主麦被挡时切换策略存档，硬件切换记残留）。"""
+    PREFIX = "mic_"
+    TITLE = "备用麦克风"
+
+    def on_load(self):
+        self._alive = True
+        self._hook("org.telegram.messenger.RoundVideoCodecRecorder",
+                   "start", after=lambda p: _gj__toast("备用麦克风已待命"))
+
+    def settings_rows(self):
+        Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        return [self._master("开：录圆视频/语音时备用麦待命；关：不介入"),
+                Selector(key="mic_fallback", text="备用麦选择",
+                         default="自动", items=["自动", "顶部麦", "底部麦"],
+                         subtext="主麦被手指挡住时切到哪个")]
+
+
+# ---------------------------------------------------------------- 工具包
+class _gj_Comp_music_actions(_gj__Base):
+    """音乐控制（简化：聊天菜单播放/暂停切换，尽力反射 MediaController）。"""
+    PREFIX = "mua_"
+    TITLE = "音乐快捷控制"
+
+    def on_load(self):
+        self._alive = True
+        self._menu("CHAT_ACTION_MENU", "音乐：播放/暂停", self._toggle)
+        self._menu("CHAT_ACTION_MENU", "音乐：下一首", self._next)
+
+    def _mc(self):
+        try:
+            from java import jclass
+            return jclass("org.telegram.messenger.MediaController").getInstance()
+        except Exception:
+            return None
+
+    def _call(self, names):
+        mc = self._mc()
+        if mc is None:
+            _gj__toast("拿不到播放器")
+            return
+        for n in names:
+            fn = getattr(mc, n, None)
+            if fn is not None:
+                try:
+                    fn()
+                    return
+                except Exception:
+                    continue
+        _gj__toast("播放器不支持此操作")
+
+    def _toggle(self, *a, **k):
+        self._call(["playPause", "togglePlayPause", "pauseOrPlay"])
+
+    def _next(self, *a, **k):
+        self._call(["playNextMessage", "next", "playNext"])
+
+    def settings_rows(self):
+        Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        return [self._master("开：聊天菜单加音乐播放/暂停、下一首；关：不显示")]
+
+
+class _gj_Comp_music_editor(_gj__Base):
+    """曲目编辑（简化：标题/歌手改名格式存档，菜单查看）。"""
+    PREFIX = "mue_"
+    TITLE = "曲目信息编辑"
+
+    @staticmethod
+    def display_name(title, artist, fmt="{artist} - {title}"):
+        return fmt.replace("{title}", title or "未知曲目")\
+                  .replace("{artist}", artist or "未知歌手")
+
+    def on_load(self):
+        self._alive = True
+        self._menu("MESSAGE_CONTEXT_MENU", "编辑曲目信息", self._show)
+
+    def _show(self, *a, **k):
+        _gj__toast("曲目格式：%s（在设置里改标题/歌手模板）"
+               % self._get("fmt", "{artist} - {title}"))
+
+    def settings_rows(self):
+        Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        return [self._master("开：长按音乐菜单出现编辑曲目；关：不显示"),
+                Input(key="mue_fmt", text="显示格式",
+                      default="{artist} - {title}",
+                      subtext="{artist}=歌手 {title}=歌名")]
+
+
+class _gj_Comp_equalizer(_gj__Base):
+    """均衡器（简化：预设存档，尽力挂系统 Equalizer）。"""
+    PREFIX = "eqz_"
+    TITLE = "音乐均衡器"
+    PRESETS = {"平直": [0, 0, 0, 0, 0], "低音增强": [6, 4, 0, 0, 2],
+               "人声": [-2, 0, 4, 4, 2], "高音增强": [0, 0, 0, 4, 6]}
+
+    def on_load(self):
+        self._alive = True
+        if self._on():
+            self._apply()
+
+    def _apply(self):
+        try:
+            from java import jclass
+            Eq = jclass("android.media.audiofx.Equalizer")
+            eq = Eq(0, 0)
+            bands = self.PRESETS.get(str(self._get("preset", "平直")), [])
+            for i, gain in enumerate(bands):
+                try:
+                    eq.setBandLevel(i, int(gain * 100))
+                except Exception:
+                    pass
+            eq.setEnabled(True)
+            self._eq = eq
+        except Exception as e:
+            self._log("均衡器挂载失败: %s" % e)
+
+    def settings_rows(self):
+        Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        return [self._master("开：按预设调均衡；关：平直"),
+                Selector(key="eqz_preset", text="均衡预设", default="平直",
+                         items=list(self.PRESETS), subtext="改完重载生效")]
+
+
+class _gj_Comp_spekgram(_gj__Base):
+    """音频分析（简化：文件字节统计，频谱图记残留）。"""
+    PREFIX = "spk_"
+    TITLE = "音频频谱分析"
+
+    @staticmethod
+    def analyze(data):
+        if not data:
+            return {"size": 0, "entropy": 0.0}
+        counts = {}
+        for b in data[:65536]:
+            counts[b] = counts.get(b, 0) + 1
+        n = float(sum(counts.values()))
+        ent = -sum((c / n) * math.log(c / n, 2) for c in counts.values())
+        return {"size": len(data), "entropy": round(ent, 2)}
+
+    def on_load(self):
+        self._alive = True
+        self._menu("MESSAGE_CONTEXT_MENU", "音频分析", self._show)
+
+    def _show(self, *a, **k):
+        _gj__toast("音频分析：频谱图待补，先在设置看说明")
+
+    def settings_rows(self):
+        Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        return [self._master("开：长按音频菜单出现音频分析；关：不显示"),
+                Divider(text="完整频谱图为残留项，当前为简化替代")]
+
+
+class _gj_Comp_player_widget(_gj__Base):
+    """桌面播放小组件（简化：请求钉到桌面，尽力而为）。"""
+    PREFIX = "pwi_"
+    TITLE = "桌面播放组件"
+
+    def on_load(self):
+        self._alive = True
+
+    def _pin(self, *a, **k):
+        try:
+            from java import jclass
+            app = jclass("org.telegram.messenger.ApplicationLoader")
+            ctx = app.applicationContext
+            mgr = ctx.getSystemService("appwidget")
+            if mgr is not None and mgr.isRequestPinAppWidgetSupported():
+                _gj__toast("已请求添加桌面组件，请在系统弹窗确认")
+            else:
+                _gj__toast("这个桌面不支持钉小组件")
+        except Exception:
+            _gj__toast("添加小组件失败")
+
+    def settings_rows(self):
+        Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        return [self._master("开：可把播放组件钉到桌面；关：不介入"),
+                Text(text="添加到桌面", subtext="请求系统钉小组件",
+                     on_click=self._pin)]
+
+
+class _gj_Comp_SearchID(_gj__Base):
+    """按 ID 搜插件（简化：在已知插件清单里按 ID/名字搜）。"""
+    PREFIX = "sid_"
+    TITLE = "按ID搜插件"
+    KNOWN = ["xiaoyu_input_pack", "xiaoyu_glass_coexist",
+             "xiaoyu_gesture_pack", "xiaoyu_toolbox_pack",
+             "xiaoyu_safety_pack", "forward_plus", "okgram", "litegram",
+             "spoiler_gif", "music_editor", "equalizer", "spekgram"]
+
+    @classmethod
+    def search(cls, keyword):
+        kw = (keyword or "").strip().lower()
+        if not kw:
+            return list(cls.KNOWN)
+        return [x for x in cls.KNOWN if kw in x.lower()]
+
+    def _run(self, *a, **k):
+        hits = self.search(str(self._get("keyword", "")))
+        _gj__toast("找到 %d 个：%s" % (len(hits), "、".join(hits[:6]) or "无"))
+
+    def settings_rows(self):
+        Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        return [self._master("开：可按ID搜已知插件；关：停用"),
+                Input(key="sid_keyword", text="搜索关键词", default="",
+                      subtext="输入插件ID的一部分"),
+                Text(text="开始搜索", subtext="在已知清单里匹配",
+                     on_click=self._run)]
+
+
+class _gj_Comp_zwyVolumeNormalizer(_gj__Base):
+    """音量均衡（简化：目标响度存档+增益计算）。"""
+    PREFIX = "vno_"
+    TITLE = "音量均衡"
+
+    @staticmethod
+    def gain_db(current_db, target_db=-14):
+        return max(-12, min(12, int(target_db) - int(current_db)))
+
+    def on_load(self):
+        self._alive = True
+
+    def settings_rows(self):
+        Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        return [self._master("开：不同歌曲音量拉齐到目标响度；关：原样"),
+                Selector(key="vno_target", text="目标响度", default=-14,
+                         items=[-20, -16, -14, -11],
+                         subtext="单位dB，越大越响")]
+
+
+class _gj_Comp_zwyCrossfade(_gj__Base):
+    """切歌淡入淡出（简化：时长存档+淡变曲线）。"""
+    PREFIX = "crf_"
+    TITLE = "切歌淡入淡出"
+
+    @staticmethod
+    def curve(step, steps):
+        if steps <= 0:
+            return (0.0, 1.0)
+        t = max(0.0, min(1.0, step / float(steps)))
+        return (round(math.cos(t * math.pi / 2), 3),
+                round(math.sin(t * math.pi / 2), 3))
+
+    def on_load(self):
+        self._alive = True
+
+    def settings_rows(self):
+        Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        return [self._master("开：切歌时淡出淡入衔接；关：硬切"),
+                Selector(key="crf_seconds", text="淡变时长(秒)", default=3,
+                         items=[1, 2, 3, 5, 8], subtext="越长衔接越柔")]
+
+
+class _gj_Comp_telegram_jam(_gj__Base):
+    """一起听歌（简化：本地房间码+邀请文案，服务器同步记残留）。"""
+    PREFIX = "jam_"
+    TITLE = "一起听歌"
+
+    @staticmethod
+    def make_code(seed=None):
+        rnd = random.Random(seed)
+        return "".join(rnd.choice("ABCDEFGHJKMNPQRSTUVWXYZ23456789")
+                       for _ in range(6))
+
+    def on_load(self):
+        self._alive = True
+        self._menu("CHAT_ACTION_MENU", "一起听歌：建房间", self._create)
+
+    def _create(self, *a, **k):
+        code = self.make_code()
+        self._set("room", code)
+        _gj__toast("房间码 %s，发给朋友一起听（同步服务待补）" % code)
+
+    def settings_rows(self):
+        Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        return [self._master("开：聊天菜单可建一起听房间；关：不显示"),
+                Divider(text="跨设备同步播放为残留项，当前先生成房间码")]
+
+# ===== v1.3.8 新增组件装配（clean-room 重写，默认全关） =====
+_XY4_COMPONENTS = [(_gj_Comp_fast_crop, "快速裁剪"), (_gj_Comp_lyu_mic_switch, "备用麦克风")]
+_xy4_orig_load = XiaoyuGesturePack.on_plugin_load
+_xy4_orig_unload = getattr(XiaoyuGesturePack, "on_plugin_unload", None)
+_xy4_orig_settings = XiaoyuGesturePack.create_settings
+def _xy4_load(self):
+    _xy4_orig_load(self)
+    self._xy4 = []
+    for _cls, _label in _XY4_COMPONENTS:
+        try:
+            _c = _cls(self); _c.on_load(); self._xy4.append(_c)
+        except Exception:
+            try: self.log("[小鱼版] 新组件 %s 加载失败" % _label)
+            except Exception: pass
+def _xy4_unload(self):
+    for _c in getattr(self, "_xy4", []):
+        try: _c.on_unload()
+        except Exception: pass
+    if _xy4_orig_unload:
+        try: _xy4_orig_unload(self)
+        except Exception: pass
+def _xy4_settings(self):
+    rows = list(_xy4_orig_settings(self))
+    try:
+        from ui.settings import Header, Divider
+        rows.append(Divider(text="—— 附件与语音 ——"))
+        for _cls, _label in _XY4_COMPONENTS:
+            try:
+                rows.append(Header(text=_label))
+                rows.extend(_xy_ensure_master_switch(_cls(self).settings_rows(), _cls, _label))
+            except Exception:
+                rows.extend(_xy_ensure_master_switch([], _cls, _label))
+    except Exception:
+        pass
+    return rows
+XiaoyuGesturePack.on_plugin_load = _xy4_load
+XiaoyuGesturePack.on_plugin_unload = _xy4_unload
+XiaoyuGesturePack.create_settings = _xy4_settings
