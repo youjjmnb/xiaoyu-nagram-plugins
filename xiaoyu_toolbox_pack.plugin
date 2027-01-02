@@ -242,7 +242,7 @@ __id__ = "xiaoyu_toolbox_pack"
 __name__ = "实用工具合集·小鱼版"
 __description__ = '日常小工具合集。\n侧边栏入口、定位头像、保存文件、内存小组件、媒体工具、迷你悬浮窗、拖放发送、防剧透、话题播放、保存贴纸、图片识字、下载速度、文档查看、刷屏折叠、批量下音乐、时长排序、定时动态、屏幕取色、贴纸克隆、语录图、搜歌下载、礼物搜索、字幕条、快捷入口、音乐快捷控制、曲目信息编辑、音乐均衡器、音频频谱分析、桌面播放组件、按ID搜插件、音量均衡、切歌淡入淡出、一起听歌、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.25"
+__version__ = "1.3.26"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -8717,10 +8717,12 @@ class OutgoingDragController:
         if self._is_message_playing(msg_obj):
             return
 
-        selected_msgs = self._get_selected_messages(chat_activity)
-        is_cell_checked = (hasattr(cell, "isChecked") and bool(cell.isChecked())) or (
-            any(int(m.getId()) == int(msg_obj.getId()) for m in selected_msgs)
-        )
+        # v1.3.26: 已勾选直接短路, 不再每次按下都扫选中列表。
+        is_cell_checked = hasattr(cell, "isChecked") and bool(cell.isChecked())
+        if not is_cell_checked:
+            selected_msgs = self._get_selected_messages(chat_activity)
+            is_cell_checked = any(
+                int(m.getId()) == int(msg_obj.getId()) for m in selected_msgs)
 
         self._arm_timer(
             cell,
@@ -10110,6 +10112,7 @@ class MediaSuiteComponent(_HostComponent):
     # ---- 万/亿计数 ------------------------------------------------------
     def _wan_count(self, param):
         # formatShortNumber(value, ...) 原生给 48K / 1.2M，换成 4.8万 / 120万 / 1.2亿
+        # v1.3.26: 列表绑定反复格式化同一批计数, 结果按值缓存。
         try:
             if not param.args:
                 return
@@ -10118,12 +10121,21 @@ class MediaSuiteComponent(_HostComponent):
             return
         if abs(value) < 10000:
             return
-        if abs(value) >= 100000000:
-            text = "%.1f亿" % (value / 100000000.0)
-        else:
-            text = "%.1f万" % (value / 10000.0)
-        if text.endswith(".0万") or text.endswith(".0亿"):
-            text = text[:-3] + text[-1]
+        cache = getattr(self, "_wan_cache", None)
+        if cache is None:
+            cache = {}
+            self._wan_cache = cache
+        text = cache.get(value)
+        if text is None:
+            if abs(value) >= 100000000:
+                text = "%.1f亿" % (value / 100000000.0)
+            else:
+                text = "%.1f万" % (value / 10000.0)
+            if text.endswith(".0万") or text.endswith(".0亿"):
+                text = text[:-3] + text[-1]
+            if len(cache) > 512:
+                cache.clear()
+            cache[value] = text
         try:
             param.setResult(text)
         except Exception:
@@ -13865,6 +13877,28 @@ class _gc_Comp_spam_collapse(_gc__Base):
         cell = _gc__param_this(param)
         args = _gc__param_args(param)
         msg = args[0] if args else None
+        # v1.3.26 流畅度: 判定按(会话,消息id)缓存。滚动时同一条
+        # 消息反复重绑, 原来每次都反射摸文本/发送者/媒体标识并
+        # 重新计数(还会把重绑误数成重复)。命中缓存直接套结果。
+        _ck = None
+        try:
+            _ck = (int(msg.getDialogId()), int(msg.getId()))
+            if not _ck[1]:
+                _ck = None
+        except Exception:
+            _ck = None
+        _cache = getattr(self, "_spam_decide_cache", None)
+        if _cache is None:
+            _cache = {}
+            self._spam_decide_cache = _cache
+        if _ck is not None and _ck in _cache:
+            if _cache[_ck] and self._get("spam_hide_cell", True) \
+                    and cell is not None:
+                try:
+                    cell.setVisibility(8)
+                except Exception:
+                    pass
+            return None
         text = sender = None
         for attr in ("messageText", "text", "caption"):
             try:
@@ -13883,6 +13917,10 @@ class _gc_Comp_spam_collapse(_gc__Base):
         if not text and not self._get("spam_media", True):
             return None
         collapse, count = self.check_message(sender, text=text, media=msg)
+        if _ck is not None:
+            if len(_cache) > 1024:
+                _cache.clear()
+            _cache[_ck] = bool(collapse)
         if collapse:
             self._log("刷屏折叠：第 %d 次重复「%s」" % (
                 count, (text or "[图片/贴纸]")[:40]))
@@ -19666,7 +19704,7 @@ def _xy_rec23_settings(self):
 XiaoyuToolboxPack.create_settings = _xy_rec23_settings
 
 
-# ===== v1.3.25 流畅度优化: 设置读缓存 =====
+# ===== v1.3.25/1.3.26 流畅度优化: 设置读缓存 =====
 # 主人反馈卡卡掉帧。热钩子(气泡绘制/消息绑定/聊天列表/
 # 输入框)每帧反复 get_setting 读宿主存档, 是 Python 钩子
 # 里最贵的一步。现在主插件层加 1 秒读缓存: 只缓存标量
@@ -19675,6 +19713,7 @@ XiaoyuToolboxPack.create_settings = _xy_rec23_settings
 # 仍读真存档), 打开设置页清缓存。开关改完最多晚 1 秒
 # 被读到, 需重启生效的功能不受影响。
 import time as _xy_perf_time
+_xy_perf_mono = _xy_perf_time.monotonic
 _xy_perf_orig_get = getattr(XiaoyuToolboxPack, "get_setting", None)
 _xy_perf_orig_set = getattr(XiaoyuToolboxPack, "set_setting", None)
 _xy_perf_orig_settings = XiaoyuToolboxPack.create_settings
@@ -19687,10 +19726,10 @@ def _xy_perf_get(self, *args, **kwargs):
         if cache is None:
             cache = {}
             self.__dict__["_settings_cache"] = cache
-        ck = (key, repr(default))
+        ck = (key, type(default), default) if default is None or isinstance(default, (bool, int, float, str)) else (key, repr(default))
         hit = cache.get(ck)
-        now = _xy_perf_time.monotonic()
-        if hit is not None and now - hit[0] < 1.0:
+        now = _xy_perf_mono()
+        if hit is not None and now - hit[0] < 3.0:
             return hit[1]
         value = _xy_perf_orig_get(self, *args, **kwargs)
         if value is None or isinstance(value, (bool, int, float, str)):
@@ -19709,6 +19748,13 @@ def _xy_perf_set(self, *args, **kwargs):
         if cache:
             for ck in [c for c in cache if c[0] == key]:
                 cache.pop(ck, None)
+        _sc = self.__dict__.get("_setting_cache")
+        if _sc:
+            _sc.pop(key, None)
+            _sc.pop("__theme__", None)
+        for _an in ("_cap_fast", "_active_fast"):
+            if _an in self.__dict__:
+                del self.__dict__[_an]
     except Exception:
         pass
     return result
@@ -19718,6 +19764,12 @@ def _xy_perf_settings(self, *args, **kwargs):
         cache = self.__dict__.get("_settings_cache")
         if cache:
             cache.clear()
+        _sc = self.__dict__.get("_setting_cache")
+        if _sc:
+            _sc.clear()
+        for _an in ("_cap_fast", "_active_fast"):
+            if _an in self.__dict__:
+                del self.__dict__[_an]
     except Exception:
         pass
     return _xy_perf_orig_settings(self, *args, **kwargs)

@@ -74,7 +74,7 @@ __id__ = "xiaoyu_gesture_pack"
 __name__ = "滑动手感优化·小鱼版"
 __description__ = '滑动手势更跟手。\n动画变速、多选加速、返回手势、橡皮筋滚动、视频手势、不限多选、一键全选、播放续播、选图增强、附件网格、语音书签、快速裁剪、备用麦克风、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.25"
+__version__ = "1.3.26"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -2934,7 +2934,8 @@ class _VgTouchHook(MethodHook):
                 except Exception:
                     pass
         except Exception:
-            self.comp._log_once("touch", traceback.format_exc())
+            if "touch" not in self.comp._logged:
+                self.comp._log_once("touch", traceback.format_exc())
 
 
 class _VgViewerHook(MethodHook):
@@ -3182,26 +3183,56 @@ class VideoGestureComponent(_ComponentBase):
     def handle_view_touch(self, view, event):
         """View.dispatchTouchEvent 入口：只认 PhotoViewer 窗口根视图。
 
-        根视图先收到整段手势；子视图的重复派发一律放行，避免状态机跑两遍。
-        根视图未知时，仅在首次按下时定位一次（不给普通界面加负担）。
+        v1.3.26 流畅度拉满: 这个钩子挂在全局 View 上, 滚动时每个
+        子视图的 MOVE 派发都会进 Python。快拒三层:
+        1) 查看器根视图未知且刚探过不在视频里(0.8 秒内): 直接放行,
+           连 getActionMasked 都不调, 滚动 MOVE 洪流零 Java 调用;
+           查看器打开时有专门钩子登记根视图, 不受节流影响, 只有
+           登记钩子全失效时首次触摸最多晚 0.8 秒被认。
+        2) 根视图已知且就是它(identity): 直走处理。
+        3) 根视图已知但不是它: 非 DOWN 直接放行, 不做 equals 比较。
+        探到查看器已关时清掉过期根视图, 不再每 tap 重探反射。
         """
         if not self._active or event is None or view is None:
+            return False
+        root = self._viewer_root
+        if root is not None and view is root:
+            try:
+                action = int(event.getActionMasked())
+            except Exception:
+                return False
+            if action == _VG_ACTION_DOWN:
+                viewer, player = self._viewer_state()
+                if viewer is None or player is None:
+                    self._viewer_root = None
+                    self._viewer = None
+                    self._vg_neg_t = time.monotonic()
+                    return False
+                self._register_viewer(viewer)
+                root = self._viewer_root or root
+            activity = self._activity_for(self._viewer, root)
+            return self.handle_touch(activity, event, root)
+        if root is None and time.monotonic() - getattr(self, "_vg_neg_t", 0.0) < 0.8:
             return False
         try:
             action = int(event.getActionMasked())
         except Exception:
             return False
-        root = self._viewer_root
         if root is not None and self._same(view, root):
             if action == _VG_ACTION_DOWN:
                 viewer, player = self._viewer_state()
                 if viewer is None or player is None:
+                    self._viewer_root = None
+                    self._viewer = None
+                    self._vg_neg_t = time.monotonic()
                     return False
                 self._register_viewer(viewer)
                 root = self._viewer_root or root
             activity = self._activity_for(self._viewer, root)
             return self.handle_touch(activity, event, root)
         if action != _VG_ACTION_DOWN:
+            if root is None:
+                self._vg_neg_t = time.monotonic()
             return False
         # 同一次按下已在根视图处理过：子视图派发放行
         try:
@@ -3212,13 +3243,15 @@ class VideoGestureComponent(_ComponentBase):
             return False
         viewer, player = self._viewer_state()
         if viewer is None or player is None:
+            self._vg_neg_t = time.monotonic()
+            if root is not None:
+                self._viewer_root = None
+                self._viewer = None
             return False
         root = self._register_viewer(viewer)
         if root is None or not self._is_descendant(view, root):
             return False
         # 按下先落在子视图（根视图钩子未命中时）：以根视图坐标系处理。
-        # 事件坐标是子视图相对坐标时与根视图有偏移，这里用原始坐标
-        # （getRawX/Y）减根视图屏幕位置换算，失败则退回事件坐标。
         activity = self._activity_for(viewer, root)
         return self.handle_touch(activity, event, root, from_child=True)
 
@@ -9540,14 +9573,26 @@ class _gi_Comp_voice_chapters(_gg__Base):
         return _gg__field(cell, "currentMessageObject")
 
     def _marker_child(self, cell, create=False):
+        # v1.3.26: 标记是 addView 追加的, 在子视图末尾附近。
+        # 每条消息绑定先查末尾 3 个, 查不到且只是隐藏就放行,
+        # 不再全扫子视图逐个 getTag; 真要显示(create)才全扫兜底。
         try:
-            for i in range(int(cell.getChildCount())):
+            count = int(cell.getChildCount())
+            for i in range(count - 1, max(-1, count - 4), -1):
                 child = cell.getChildAt(i)
                 try:
                     if str(child.getTag()) == "vch_marker":
                         return child
                 except Exception:
                     continue
+            if create:
+                for i in range(max(0, count - 3)):
+                    child = cell.getChildAt(i)
+                    try:
+                        if str(child.getTag()) == "vch_marker":
+                            return child
+                    except Exception:
+                        continue
         except Exception:
             return None
         if not create:
@@ -9577,9 +9622,12 @@ class _gi_Comp_voice_chapters(_gg__Base):
                     and self.is_voice(message))
             entries, duration = [], 0
             if show:
-                duration = self.duration_of(message)
-                key = self.voice_key(message)
-                entries = self.entries_of(key, duration) if key else []
+                # v1.3.26: 没存过任何书签时不算时长/键, 直接无标记。
+                _raw = self._get(self._DB_KEY, "")
+                if _raw and _raw != "{}":
+                    duration = self.duration_of(message)
+                    key = self.voice_key(message)
+                    entries = self.entries_of(key, duration) if key else []
             label = self._marker_child(cell, create=bool(entries))
             if label is None:
                 return
@@ -11308,7 +11356,7 @@ def _xy_rec23_settings(self):
 XiaoyuGesturePack.create_settings = _xy_rec23_settings
 
 
-# ===== v1.3.25 流畅度优化: 设置读缓存 =====
+# ===== v1.3.25/1.3.26 流畅度优化: 设置读缓存 =====
 # 主人反馈卡卡掉帧。热钩子(气泡绘制/消息绑定/聊天列表/
 # 输入框)每帧反复 get_setting 读宿主存档, 是 Python 钩子
 # 里最贵的一步。现在主插件层加 1 秒读缓存: 只缓存标量
@@ -11317,6 +11365,7 @@ XiaoyuGesturePack.create_settings = _xy_rec23_settings
 # 仍读真存档), 打开设置页清缓存。开关改完最多晚 1 秒
 # 被读到, 需重启生效的功能不受影响。
 import time as _xy_perf_time
+_xy_perf_mono = _xy_perf_time.monotonic
 _xy_perf_orig_get = getattr(XiaoyuGesturePack, "get_setting", None)
 _xy_perf_orig_set = getattr(XiaoyuGesturePack, "set_setting", None)
 _xy_perf_orig_settings = XiaoyuGesturePack.create_settings
@@ -11329,10 +11378,10 @@ def _xy_perf_get(self, *args, **kwargs):
         if cache is None:
             cache = {}
             self.__dict__["_settings_cache"] = cache
-        ck = (key, repr(default))
+        ck = (key, type(default), default) if default is None or isinstance(default, (bool, int, float, str)) else (key, repr(default))
         hit = cache.get(ck)
-        now = _xy_perf_time.monotonic()
-        if hit is not None and now - hit[0] < 1.0:
+        now = _xy_perf_mono()
+        if hit is not None and now - hit[0] < 3.0:
             return hit[1]
         value = _xy_perf_orig_get(self, *args, **kwargs)
         if value is None or isinstance(value, (bool, int, float, str)):
@@ -11351,6 +11400,13 @@ def _xy_perf_set(self, *args, **kwargs):
         if cache:
             for ck in [c for c in cache if c[0] == key]:
                 cache.pop(ck, None)
+        _sc = self.__dict__.get("_setting_cache")
+        if _sc:
+            _sc.pop(key, None)
+            _sc.pop("__theme__", None)
+        for _an in ("_cap_fast", "_active_fast"):
+            if _an in self.__dict__:
+                del self.__dict__[_an]
     except Exception:
         pass
     return result
@@ -11360,6 +11416,12 @@ def _xy_perf_settings(self, *args, **kwargs):
         cache = self.__dict__.get("_settings_cache")
         if cache:
             cache.clear()
+        _sc = self.__dict__.get("_setting_cache")
+        if _sc:
+            _sc.clear()
+        for _an in ("_cap_fast", "_active_fast"):
+            if _an in self.__dict__:
+                del self.__dict__[_an]
     except Exception:
         pass
     return _xy_perf_orig_settings(self, *args, **kwargs)

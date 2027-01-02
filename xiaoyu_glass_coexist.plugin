@@ -66,6 +66,7 @@ import hashlib
 import json
 import os
 import threading
+import time
 import zlib
 
 from base_plugin import BasePlugin, BaseHook, PyMethodHook, PluginsController, XposedBridge
@@ -110,7 +111,7 @@ __id__ = "xiaoyu_glass_coexist"
 __name__ = "玻璃界面美化·小鱼版"
 __description__ = '界面变玻璃、更好看。\n气泡玻璃、玻璃底栏、页头玻璃、资料页玻璃、折叠介绍、迷你应用域名、未回复提醒、无限置顶、@我的文件夹、本地改名、诈骗标记、截图遮隐私、每账号主题、隐藏空动态、底栏入口、未读徽标、搜索开资料、隐藏话题钮、帖子加宽、侧边菜单、页签排序、在线绿点、一行式列表、底栏自定义、屏幕时间统计、精简界面、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.25"
+__version__ = "1.3.26"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -1534,12 +1535,12 @@ class XiaoyuGlassFusion(BasePlugin):
         return items
 
     def _setting_bool(self, key, default=True):
-        # v1.3.18 性能：热钩子（气泡 draw/页头绘制/触摸/侧边栏布局）
-        # 每帧都读设置，0.5 秒缓存挡住重复读取；开关改完最多晚半秒。
-        import time as _time
-        now = _time.monotonic()
+        # v1.3.18 性能：热钩子每帧都读设置，缓存挡住重复读取。
+        # v1.3.26: TTL 拉到 2 秒, set_setting/开设置页主动失效,
+        # 宿主绕过插件直写时最多晚 2 秒。
+        now = time.monotonic()
         hit = self._setting_cache.get(key)
-        if hit is not None and now - hit[0] < 0.5:
+        if hit is not None and now - hit[0] < 2.0:
             return hit[1]
         try:
             v = self.get_setting(key)
@@ -1550,10 +1551,9 @@ class XiaoyuGlassFusion(BasePlugin):
         return value
 
     def theme_index(self):
-        import time as _time
-        now = _time.monotonic()
+        now = time.monotonic()
         hit = self._setting_cache.get("__theme__")
-        if hit is not None and now - hit[0] < 0.5:
+        if hit is not None and now - hit[0] < 2.0:
             return hit[1]
         try:
             v = self.get_setting("theme")
@@ -1564,7 +1564,15 @@ class XiaoyuGlassFusion(BasePlugin):
         return value
 
     def _active(self):
-        return self._setting_bool("enabled", False) and self.theme_index() != _THEME_NATIVE
+        # v1.3.26: 玻璃开关/模糊/强制开启钩子每帧问激活状态,
+        # 合并成 1 秒一查(写设置/开设置页失效)。
+        now = time.monotonic()
+        fast = getattr(self, "_active_fast", None)
+        if fast is not None and now < fast[0]:
+            return fast[1]
+        value = self._setting_bool("enabled", False) and self.theme_index() != _THEME_NATIVE
+        self._active_fast = (now + 1.0, value)
+        return value
 
     def _hit(self, name):
         try:
@@ -1573,13 +1581,15 @@ class XiaoyuGlassFusion(BasePlugin):
             # 首次触发和每满 25 次把计数存进设置存档：干活的实例
             # 和看设置页的实例可能不是同一个，存档是唯一跨实例、
             # 跨重启都读得到的账本。
-            # v1.3.18 性能：气泡 draw 每帧计数，原来每 25 次写一次
-            # 设置存档（落盘），滚动时一直在写。改最多 60 秒写一次。
-            import time as _time
-            now = _time.monotonic()
-            if now - self._diag_last_flush >= 60:
-                self._diag_last_flush = now
-                self._diag_flush()
+            # v1.3.18 性能：最多 60 秒写一次存档。
+            # v1.3.26: 计数本身也采样, 每 256 次才看一次时钟,
+            # 热钩子(玻璃开关/模糊)不再每帧 monotonic。
+            self._hit_n = getattr(self, "_hit_n", 0) + 1
+            if self._hit_n % 256 == 0:
+                now = time.monotonic()
+                if now - self._diag_last_flush >= 60:
+                    self._diag_last_flush = now
+                    self._diag_flush()
         except Exception:
             pass
 
@@ -1712,14 +1722,13 @@ class XiaoyuGlassFusion(BasePlugin):
         try:
             if self._in_alpha:
                 return
-            import time as _time
-            now = _time.monotonic()
+            now = time.monotonic()
             fast = getattr(self, "_cap_fast", None)
             if fast is None or now >= fast[0]:
                 cap = None
                 if self._active() and self._setting_bool("clear_bubbles", False):
                     cap = _BUBBLE_CAPS[self.theme_index()]
-                fast = (now + 1.0, cap)
+                fast = (now + 2.0, cap)
                 self._cap_fast = fast
             cap = fast[1]
             if cap is None:
@@ -16364,7 +16373,7 @@ def _xy_rec23_settings(self):
 XiaoyuGlassFusion.create_settings = _xy_rec23_settings
 
 
-# ===== v1.3.25 流畅度优化: 设置读缓存 =====
+# ===== v1.3.25/1.3.26 流畅度优化: 设置读缓存 =====
 # 主人反馈卡卡掉帧。热钩子(气泡绘制/消息绑定/聊天列表/
 # 输入框)每帧反复 get_setting 读宿主存档, 是 Python 钩子
 # 里最贵的一步。现在主插件层加 1 秒读缓存: 只缓存标量
@@ -16373,6 +16382,7 @@ XiaoyuGlassFusion.create_settings = _xy_rec23_settings
 # 仍读真存档), 打开设置页清缓存。开关改完最多晚 1 秒
 # 被读到, 需重启生效的功能不受影响。
 import time as _xy_perf_time
+_xy_perf_mono = _xy_perf_time.monotonic
 _xy_perf_orig_get = getattr(XiaoyuGlassFusion, "get_setting", None)
 _xy_perf_orig_set = getattr(XiaoyuGlassFusion, "set_setting", None)
 _xy_perf_orig_settings = XiaoyuGlassFusion.create_settings
@@ -16385,10 +16395,10 @@ def _xy_perf_get(self, *args, **kwargs):
         if cache is None:
             cache = {}
             self.__dict__["_settings_cache"] = cache
-        ck = (key, repr(default))
+        ck = (key, type(default), default) if default is None or isinstance(default, (bool, int, float, str)) else (key, repr(default))
         hit = cache.get(ck)
-        now = _xy_perf_time.monotonic()
-        if hit is not None and now - hit[0] < 1.0:
+        now = _xy_perf_mono()
+        if hit is not None and now - hit[0] < 3.0:
             return hit[1]
         value = _xy_perf_orig_get(self, *args, **kwargs)
         if value is None or isinstance(value, (bool, int, float, str)):
@@ -16407,6 +16417,13 @@ def _xy_perf_set(self, *args, **kwargs):
         if cache:
             for ck in [c for c in cache if c[0] == key]:
                 cache.pop(ck, None)
+        _sc = self.__dict__.get("_setting_cache")
+        if _sc:
+            _sc.pop(key, None)
+            _sc.pop("__theme__", None)
+        for _an in ("_cap_fast", "_active_fast"):
+            if _an in self.__dict__:
+                del self.__dict__[_an]
     except Exception:
         pass
     return result
@@ -16416,6 +16433,12 @@ def _xy_perf_settings(self, *args, **kwargs):
         cache = self.__dict__.get("_settings_cache")
         if cache:
             cache.clear()
+        _sc = self.__dict__.get("_setting_cache")
+        if _sc:
+            _sc.clear()
+        for _an in ("_cap_fast", "_active_fast"):
+            if _an in self.__dict__:
+                del self.__dict__[_an]
     except Exception:
         pass
     return _xy_perf_orig_settings(self, *args, **kwargs)
