@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-实用工具合集·小鱼版 v1.3.52（小鱼合并版）
+实用工具合集·小鱼版 v1.3.53（小鱼合并版）
 v1.3.51：pending 回写雷已除（点推荐/流畅后重启不复写、手动改动不被盖）；自动检查更新默认关，手动一键更新照常。
 v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 ================================================
@@ -525,7 +525,7 @@ __id__ = "xiaoyu_toolbox_pack"
 __name__ = "实用工具合集·小鱼版"
 __description__ = '日常小工具合集，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.52"
+__version__ = "1.3.53"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -21324,7 +21324,7 @@ try:
     XiaoyuToolboxPack.on_plugin_load=_xy51_load; XiaoyuToolboxPack.on_plugin_unload=_xy51_unload; XiaoyuToolboxPack.create_settings=_xy51_settings
 except Exception: pass
 
-# ===== v1.3.52 挖入新件（默认关带开关，关着不加载不进菜单）=====
+# ===== v1.3.53 挖入新件（默认关带开关，关着不加载不进菜单）=====
 def _xy52_load_xy52_tts():
     __id__ = "listen_message_tts"
     __name__ = "Прослушать сообщение"
@@ -24615,7 +24615,7 @@ def _xy52_settings(self,*a,**k):
     rows=list(_xy52_orig_settings(self,*a,**k))
     try:
         from ui.settings import Header,Switch
-        rows.append(Header(text="v1.3.52 新挖入（默认关）"))
+        rows.append(Header(text="v1.3.53 新挖入（默认关）"))
         for _loader,_key,_zh,_desc in _XY52_ITEMS:
             rows.append(Switch(key=_key,text=_zh,subtext=_desc,default=False))
     except Exception: pass
@@ -24624,3 +24624,797 @@ try:
     XiaoyuToolboxPack.on_plugin_load=_xy52_load; XiaoyuToolboxPack.on_plugin_unload=_xy52_unload; XiaoyuToolboxPack.create_settings=_xy52_settings
 except Exception: pass
 
+
+# v1.3.53
+def _xy53_load_xy53_no_autoplay():
+    from base_plugin import BasePlugin, MethodHook
+    from hook_utils import find_class
+    from ui.settings import Header, Switch
+
+
+    __id__ = "no_auto_play"
+    __name__ = "No Auto Play"
+    __description__ = "Disables automatic playback of the next voice message, video message, or track."
+    __author__ = "@kvucoPlugins"
+    __version__ = "2.0"
+    __icon__ = "EKCTEPArAM/28"
+    __app_version__ = ">=12.5.1"
+
+
+    def _is_java_true(value):
+        return value is True or str(value).lower() == "true"
+
+
+    class CleanupPlayerHook(MethodHook):
+        def __init__(self, plugin):
+            self.plugin = plugin
+
+        def before_hooked_method(self, param):
+            try:
+                if (
+                    len(param.args) >= 3
+                    and _is_java_true(param.args[2])
+                    and self.plugin.should_stop_voice_autoplay(param.thisObject)
+                ):
+                    if len(param.args) >= 2:
+                        param.args[1] = True
+                    param.args[2] = False
+            except Exception as e:
+                self.plugin.log(f"cleanupPlayer hook failed: {e}")
+
+
+    class AutoNextHook(MethodHook):
+        def __init__(self, plugin):
+            self.plugin = plugin
+
+        def before_hooked_method(self, param):
+            try:
+                if not param.args or not _is_java_true(param.args[0]):
+                    return
+                if not self.plugin.should_stop_track_autoplay():
+                    return
+
+                param.setResult(None)
+                try:
+                    param.thisObject.cleanupPlayer(True, True)
+                except Exception as cleanup_error:
+                    self.plugin.log(f"auto-next cleanup failed: {cleanup_error}")
+            except Exception as e:
+                self.plugin.log(f"playNextMessageWithoutOrder hook failed: {e}")
+
+
+    class NoAutoPlay(BasePlugin):
+        MEDIA_CONTROLLER_CLASS = "org.telegram.messenger.MediaController"
+        SETTING_STOP_TRACK_AUTOPLAY = "stop_track_autoplay"
+        SETTING_STOP_VOICE_AUTOPLAY = "stop_voice_autoplay"
+        SETTING_STOP_SEPARATED_VOICE_ONLY = "stop_separated_voice_only"
+
+        def __init__(self):
+            super().__init__()
+            self.unhook_objects = []
+            self.private_fields = {}
+
+        def is_voice_autoplay_stop_enabled(self):
+            return _is_java_true(self.get_setting(self.SETTING_STOP_VOICE_AUTOPLAY, True))
+
+        def on_stop_voice_autoplay_changed(self, value):
+            try:
+                self.set_setting(self.SETTING_STOP_VOICE_AUTOPLAY, value, reload_settings=True)
+            except Exception as e:
+                self.log(f"voice setting update failed: {e}")
+
+        def _create_stop_voice_switch(self):
+            return Switch(
+                key=self.SETTING_STOP_VOICE_AUTOPLAY,
+                text="Stop voice/video messages",
+                default=True,
+                subtext="Stops the next voice message or round video after playback.",
+                on_change=self.on_stop_voice_autoplay_changed,
+            )
+
+        def create_settings(self):
+            settings = [
+                Header("Playback"),
+                Switch(
+                    key=self.SETTING_STOP_TRACK_AUTOPLAY,
+                    text="Stop track autoplay",
+                    default=True,
+                    subtext="Stops the next music track when the current one ends.",
+                ),
+                self._create_stop_voice_switch(),
+            ]
+
+            if self.is_voice_autoplay_stop_enabled():
+                settings.append(
+                    Switch(
+                        key=self.SETTING_STOP_SEPARATED_VOICE_ONLY,
+                        text="Only separated voice/video messages",
+                        default=False,
+                        subtext="Allows adjacent voice messages and round videos, stops when another message is between them.",
+                    )
+                )
+
+            return settings
+
+        def on_plugin_load(self):
+            self.on_plugin_unload()
+
+            try:
+                media_controller = find_class(self.MEDIA_CONTROLLER_CLASS)
+            except Exception as e:
+                self.log(f"Class lookup failed: {e}")
+                return
+
+            if media_controller is None:
+                self.log(f"Class not found: {self.MEDIA_CONTROLLER_CLASS}")
+                return
+
+            self._hook_cleanup_player(media_controller)
+            self._hook_auto_next(media_controller)
+
+        def on_plugin_unload(self):
+            for unhook in list(self.unhook_objects):
+                try:
+                    self.unhook_method(unhook)
+                except Exception as e:
+                    self.log(f"unhook failed: {e}")
+            self.unhook_objects.clear()
+            self.private_fields.clear()
+
+        def _hook_cleanup_player(self, media_controller):
+            try:
+                unhooks = self.hook_all_methods(
+                    media_controller,
+                    "cleanupPlayer",
+                    CleanupPlayerHook(self),
+                )
+                self._register_hooks(unhooks, "cleanupPlayer")
+            except Exception as e:
+                self.log(f"Failed to hook cleanupPlayer: {e}")
+
+        def _hook_auto_next(self, media_controller):
+            try:
+                unhooks = self.hook_all_methods(
+                    media_controller,
+                    "playNextMessageWithoutOrder",
+                    AutoNextHook(self),
+                )
+                self._register_hooks(unhooks, "playNextMessageWithoutOrder")
+            except Exception as e:
+                self.log(f"Failed to hook playNextMessageWithoutOrder: {e}")
+
+        def _register_hooks(self, unhooks, name):
+            if not unhooks:
+                self.log(f"Hook returned no cleanup handles: {name}")
+                return
+            try:
+                unhook_list = list(unhooks)
+            except TypeError:
+                unhook_list = [unhooks]
+            for unhook in unhook_list:
+                if unhook is not None:
+                    self.unhook_objects.append(unhook)
+
+        def should_stop_track_autoplay(self):
+            return _is_java_true(self.get_setting(self.SETTING_STOP_TRACK_AUTOPLAY, True))
+
+        def should_stop_voice_autoplay(self, media_controller):
+            if not self.is_voice_autoplay_stop_enabled():
+                return False
+            current_message = self._get_current_voice_or_round_message(media_controller)
+            if current_message is None:
+                return False
+            if not _is_java_true(self.get_setting(self.SETTING_STOP_SEPARATED_VOICE_ONLY, False)):
+                return True
+            return self._has_separated_next_voice_message(media_controller, current_message)
+
+        def _get_current_voice_or_round_message(self, media_controller):
+            try:
+                current_message = self._get_private_field_silent(media_controller, "playingMessageObject")
+                if current_message is None:
+                    return None
+                if current_message.isVoice() or current_message.isRoundVideo():
+                    return current_message
+            except Exception:
+                pass
+            return None
+
+        def _has_separated_next_voice_message(self, media_controller, current_message):
+            try:
+                playlist = self._get_private_field_silent(media_controller, "voiceMessagesPlaylist")
+                if playlist is None:
+                    return True
+
+                index = playlist.indexOf(current_message)
+                if index < 0:
+                    return True
+
+                next_index = index + 1
+                if next_index >= playlist.size():
+                    return True
+
+                next_message = playlist.get(next_index)
+                if next_message is None:
+                    return True
+
+                if current_message.getDialogId() != next_message.getDialogId():
+                    return True
+
+                return abs(current_message.getId() - next_message.getId()) > 1
+            except Exception:
+                return True
+
+        def _get_private_field_silent(self, obj, field_name):
+            if obj is None:
+                return None
+
+            try:
+                cls = obj.getClass()
+            except Exception:
+                cls = None
+
+            cache_key = self._private_field_cache_key(cls, field_name)
+            field = self.private_fields.get(cache_key)
+            if field is not None:
+                try:
+                    return field.get(obj)
+                except Exception:
+                    self.private_fields.pop(cache_key, None)
+
+            while cls is not None:
+                try:
+                    field = cls.getDeclaredField(field_name)
+                    field.setAccessible(True)
+                    self.private_fields[cache_key] = field
+                    return field.get(obj)
+                except Exception:
+                    try:
+                        cls = cls.getSuperclass()
+                    except Exception:
+                        cls = None
+            return None
+
+        def _private_field_cache_key(self, cls, field_name):
+            try:
+                return f"{cls.getName()}#{field_name}"
+            except Exception:
+                return field_name
+    return NoAutoPlay
+_XY53_XY53_NO_AUTOPLAY=(_xy53_load_xy53_no_autoplay,"xy53_no_autoplay","禁止自动播放","视频GIF不自动播放省流量；默认关")
+def _xy53_load_xy53_no_profile_auto():
+    from base_plugin import BasePlugin, MethodHook
+    from hook_utils import find_class
+    from ui.settings import Switch
+    from java.lang import Thread
+
+    __id__ = "no_profile_autoplay"
+    __name__ = "disable profile playlist autoplay"
+    __description__ = "pauses music once if it was played from the user's profile"
+    __author__ = "@hehcker"
+    __icon__ = "zzzseason2/68"
+    __min_version__ = "12.5.1"
+    __app_version__ = ">=12.5.1"
+    __version__ = "1"
+
+    class PlayMessageHook(MethodHook):
+        def __init__(self, plugin):
+            self.plugin = plugin
+
+        def after_hooked_method(self, param):
+            msg_obj = param.args[0]
+            if not msg_obj or not msg_obj.isMusic():
+                return
+            stack_trace = Thread.currentThread().getStackTrace()
+        
+            has_profile_activity = False
+            has_audio_player = False
+            has_shared_media = False
+        
+            for element in stack_trace:
+                class_name = element.getClassName()
+                if "ProfileActivity" in class_name:
+                    has_profile_activity = True
+                if "AudioPlayerAlert" in class_name:
+                    has_audio_player = True
+                if "SharedMediaLayout" in class_name:
+                    has_shared_media = True
+
+            if has_profile_activity and not has_audio_player and not has_shared_media:
+                try:
+                    param.thisObject.pauseMessage(msg_obj)
+                except Exception as e:
+                    self.plugin.log(f"pauseMessage e: {e}")
+
+    class NoProfileAutoplayPlugin(BasePlugin):
+        def on_plugin_load(self):
+            MediaControllerClass = find_class("org.telegram.messenger.MediaController")
+            MessageObjectClass = find_class("org.telegram.messenger.MessageObject")
+            if MediaControllerClass and MessageObjectClass:
+                try:
+                    play_message_method = MediaControllerClass.getClass().getDeclaredMethod("playMessage", MessageObjectClass)
+                    self.hook_method(play_message_method, PlayMessageHook(self))
+                except Exception as e:
+                    self.log(f"hook_method e: {e}")
+    return NoProfileAutoplayPlugin
+_XY53_XY53_NO_PROFILE_AUTO=(_xy53_load_xy53_no_profile_auto,"xy53_no_profile_auto","禁止资料页自动播放","资料页音乐不自动播；默认关")
+def _xy53_load_xy53_ping():
+    import time
+
+    from android.os import SystemClock
+    from base_plugin import BasePlugin, HookResult, HookStrategy
+
+    __id__ = "ping"
+    __name__ = "Ping"
+    __version__ = "1.1.0"
+    __description__ = "Показывает задержку ответа Telegram."
+    __author__ = "@extera_plugin"
+    __min_version__ = "11.9.0"
+    __icon__ = "SpottyAnimated/46"
+
+
+    class PingPlugin(BasePlugin):
+        def on_plugin_load(self):
+            self.add_on_send_message_hook()
+
+        def get_uptime_string(self):
+            uptime_ms = SystemClock.elapsedRealtime()
+            uptime_seconds = int(uptime_ms / 1000)
+            days = uptime_seconds // 86400
+            hours = (uptime_seconds % 86400) // 3600
+            minutes = (uptime_seconds % 3600) // 60
+            seconds = uptime_seconds % 60
+            return f"{days}d {hours}h {minutes}m {seconds}s"
+
+        def create_message(self, params):
+            start_time = time.monotonic_ns() // 1_000_000
+            time.sleep(0.05)
+            end_time = time.monotonic_ns() // 1_000_000
+
+            ping = round(end_time - start_time)
+
+            uptime_str = self.get_uptime_string()
+            return f"Ping: {ping} ms\nUptime: {uptime_str}"
+
+        def on_send_message_hook(self, account, params):
+            if not hasattr(params, 'message') or not isinstance(params.message, str):
+                return HookResult()
+
+            command_prefix = ".ping"
+            if params.message.startswith(command_prefix):
+
+                text = self.create_message(params)
+                params.message = text
+
+                return HookResult(strategy=HookStrategy.MODIFY, params=params)
+
+            return HookResult()
+    return PingPlugin
+_XY53_XY53_PING=(_xy53_load_xy53_ping,"xy53_ping","延迟测试","测连接延迟；默认关")
+def _xy53_load_xy53_plugin_drawer():
+    # plugin_drawer.plugin
+    __id__ = "plugin_drawer"
+    __name__ = "Плагины в меню"
+    __description__ = "Добавляет настройки других плагинов в боковое меню."
+    __author__ = "V1SiOH"
+    __version__ = "2.1.0"
+
+    import ast
+    import os
+    from base_plugin import BasePlugin, MenuItemData, MenuItemType
+    from android_utils import log, run_on_ui_thread
+    from client_utils import get_last_fragment
+    from ui.alert import AlertDialogBuilder
+    from ui.bulletin import BulletinHelper
+    from ui.settings import Header, Text, Divider
+
+    from android.widget import EditText
+    from org.telegram.messenger import AndroidUtilities
+
+    _PINNED_KEY = "pinned_plugins"
+
+    class PluginDrawer(BasePlugin):
+        def __init__(self):
+            super().__init__()
+            self._active_items = {}  # plugin_id -> item_id в боковом меню
+            self._scan_cache   = None
+
+        def on_plugin_load(self):
+            self.add_menu_item(MenuItemData(
+                menu_type=MenuItemType.DRAWER_MENU,
+                text="📌 Плагины в меню",
+                icon="msg_settings",
+                on_click=lambda ctx: self._open_own_settings()
+            ))
+            self._restore_pinned()
+            log("PluginDrawer v2.1: Loaded")
+
+        def on_plugin_unload(self):
+            for item_id in self._active_items.values():
+                try: self.remove_menu_item(item_id)
+                except: pass
+            self._active_items.clear()
+
+        # ==========================================
+        # --- ВОССТАНОВЛЕНИЕ ПРИ ЗАПУСКЕ
+        # ==========================================
+        def _restore_pinned(self):
+            for plugin_id in self._get_pinned():
+                label = self._get_display_name(plugin_id)
+                self._add_drawer_item(plugin_id, label)
+
+        # ==========================================
+        # --- ОТКРЫТИЕ СВОИХ НАСТРОЕК
+        # ==========================================
+        def _open_own_settings(self):
+            try:
+                from com.exteragram.messenger.plugins import PluginsController
+                run_on_ui_thread(lambda: self._do_open(PluginsController.getInstance(), self.id))
+            except Exception as e:
+                log(f"PluginDrawer: error opening own settings: {e}")
+
+        def _do_open(self, pc, plugin_id):
+            try:
+                pc.openPluginSettings(plugin_id)
+            except TypeError:
+                try:
+                    pc.openPluginSettings(plugin_id, "")
+                except Exception as e:
+                    run_on_ui_thread(lambda: BulletinHelper.show_error(
+                        "Плагин выключен или не имеет настроек"
+                    ))
+                    log(f"PluginDrawer: openPluginSettings failed for {plugin_id}: {e}")
+
+        # ==========================================
+        # --- ЭКРАН НАСТРОЕК
+        # ==========================================
+        def create_settings(self):
+            if self._scan_cache is None:
+                self._scan_cache = self._scan_all_plugins()
+
+            pinned = self._get_pinned()
+            items  = []
+
+            # --- Закреплённые ---
+            if pinned:
+                items.append(Header(text="В боковом меню"))
+                total = len(pinned)
+                for i, plugin_id in enumerate(pinned):
+                    custom  = self.get_setting(f"custom_name_{plugin_id}", "")
+                    orig    = self._orig_name_from_cache(plugin_id)
+                    display = custom if custom else orig
+                    pos_text = f"#{i + 1} из {total}"
+
+                    def make_handlers(pid, pname, idx):
+                        def do_unpin(view):
+                            self._unpin_plugin(pid, pname)
+                        def do_long(view):
+                            self._show_action_dialog(pid, pname, idx)
+                        return do_unpin, do_long
+
+                    do_unpin, do_long = make_handlers(plugin_id, display, i)
+
+                    items.append(Text(
+                        text=display,
+                        subtext=f"{pos_text}  •  Зажмите для действий",
+                        icon="msg_settings",
+                        on_click=do_unpin,
+                        on_long_click=do_long
+                    ))
+
+            # --- Доступные ---
+            available = [(pid, name) for pid, name in self._scan_cache if pid not in pinned]
+            if available:
+                items.append(Divider())
+                items.append(Header(text="Доступные плагины"))
+                for plugin_id, name in available:
+                    def make_pin_handler(pid, pname):
+                        def do_pin(view):
+                            self._pin_plugin(pid, pname)
+                        return do_pin
+
+                    items.append(Text(
+                        text=name,
+                        subtext="Нажмите, чтобы добавить в боковое меню",
+                        icon="msg_arrow_forward",
+                        accent=True,
+                        on_click=make_pin_handler(plugin_id, name)
+                    ))
+
+            if not pinned and not available:
+                items.append(Text(text="Нет других плагинов с настройками."))
+
+            return items
+
+        # ==========================================
+        # --- ДИАЛОГ ДЕЙСТВИЙ (зажатие на закреплённом)
+        # ==========================================
+        def _show_action_dialog(self, plugin_id: str, display_name: str, idx: int):
+            pinned = self._get_pinned()
+            total  = len(pinned)
+
+            # Формируем список доступных действий динамически
+            actions = []
+            if idx > 0:
+                actions.append(("⬆️  Переместить выше",   lambda: self._move_plugin(idx, idx - 1)))
+            if idx < total - 1:
+                actions.append(("⬇️  Переместить ниже",   lambda: self._move_plugin(idx, idx + 1)))
+            actions.append(    ("✏️  Переименовать",       lambda: self._show_rename_dialog(plugin_id, display_name)))
+            actions.append(    ("🗑  Убрать из меню",      lambda: self._unpin_plugin(plugin_id, display_name)))
+
+            labels = [a[0] for a in actions]
+            fns    = [a[1] for a in actions]
+
+            def on_pick(bld, which):
+                bld.dismiss()
+                fns[which]()
+
+            def show():
+                try:
+                    fragment = get_last_fragment()
+                    if not fragment:
+                        return
+                    activity = fragment.getParentActivity()
+                    if not activity:
+                        return
+                    builder = AlertDialogBuilder(activity)
+                    builder.set_title(display_name)
+                    builder.set_items(labels, on_pick)
+                    builder.set_negative_button("Отмена", lambda b, w: b.dismiss())
+                    builder.show()
+                except Exception as e:
+                    log(f"PluginDrawer: action dialog error: {e}")
+
+            run_on_ui_thread(show)
+
+        # ==========================================
+        # --- ПЕРЕИМЕНОВАНИЕ
+        # ==========================================
+        def _show_rename_dialog(self, plugin_id: str, current_display: str):
+            def show():
+                try:
+                    fragment = get_last_fragment()
+                    if not fragment:
+                        return
+                    activity = fragment.getParentActivity()
+                    if not activity:
+                        return
+
+                    input_field = EditText(activity)
+                    input_field.setText(self.get_setting(f"custom_name_{plugin_id}", current_display))
+                    input_field.setSelectAllOnFocus(True)
+                    pad = AndroidUtilities.dp(16)
+                    input_field.setPadding(pad, pad, pad, pad)
+
+                    builder = AlertDialogBuilder(activity)
+                    builder.set_title(f"Переименовать")
+                    builder.set_view(input_field)
+                    builder.set_positive_button("Сохранить", lambda b, w: self._apply_rename(
+                        plugin_id, str(input_field.getText()).strip(), b
+                    ))
+                    builder.set_neutral_button("Сбросить", lambda b, w: self._apply_rename(
+                        plugin_id, "", b
+                    ))
+                    builder.set_negative_button("Отмена", lambda b, w: b.dismiss())
+                    builder.show()
+                except Exception as e:
+                    log(f"PluginDrawer: rename dialog error: {e}")
+
+            run_on_ui_thread(show)
+
+        def _apply_rename(self, plugin_id: str, new_name: str, dialog):
+            dialog.dismiss()
+            self.set_setting(f"custom_name_{plugin_id}", new_name)
+            orig    = self._orig_name_from_cache(plugin_id)
+            display = new_name if new_name else orig
+            # Пересоздаём кнопку в боковом меню с новым именем
+            item_id = self._active_items.pop(plugin_id, None)
+            if item_id:
+                try: self.remove_menu_item(item_id)
+                except: pass
+            self._add_drawer_item(plugin_id, display)
+            self._scan_cache = None
+            self.set_setting(_PINNED_KEY, ",".join(self._get_pinned()), reload_settings=True)
+            run_on_ui_thread(lambda: BulletinHelper.show_info(
+                f"✏️ {display}" if new_name else f"↩️ Сброшено: {orig}"
+            ))
+
+        # ==========================================
+        # --- ПОРЯДОК
+        # ==========================================
+        def _move_plugin(self, from_idx: int, to_idx: int):
+            pinned = self._get_pinned()
+            if to_idx < 0 or to_idx >= len(pinned):
+                return
+            pinned[from_idx], pinned[to_idx] = pinned[to_idx], pinned[from_idx]
+            self._save_pinned(pinned)
+            # Пересоздаём все кнопки в боковом меню в новом порядке
+            for item_id in self._active_items.values():
+                try: self.remove_menu_item(item_id)
+                except: pass
+            self._active_items.clear()
+            for plugin_id in pinned:
+                self._add_drawer_item(plugin_id, self._get_display_name(plugin_id))
+            self._scan_cache = None
+            self.set_setting(_PINNED_KEY, ",".join(pinned), reload_settings=True)
+
+        # ==========================================
+        # --- ЗАКРЕПЛЕНИЕ / ОТКРЕПЛЕНИЕ
+        # ==========================================
+        def _pin_plugin(self, plugin_id: str, name: str):
+            pinned = self._get_pinned()
+            if plugin_id in pinned:
+                return
+            pinned.append(plugin_id)
+            self._save_pinned(pinned)
+            self.set_setting(f"orig_name_{plugin_id}", name)
+            self._add_drawer_item(plugin_id, name)
+            self._scan_cache = None
+            self.set_setting(_PINNED_KEY, ",".join(pinned), reload_settings=True)
+            run_on_ui_thread(lambda: BulletinHelper.show_info(f"📌 {name}"))
+
+        def _unpin_plugin(self, plugin_id: str, name: str):
+            pinned = self._get_pinned()
+            if plugin_id not in pinned:
+                return
+            pinned.remove(plugin_id)
+            self._save_pinned(pinned)
+            item_id = self._active_items.pop(plugin_id, None)
+            if item_id:
+                try: self.remove_menu_item(item_id)
+                except: pass
+            self._scan_cache = None
+            self.set_setting(_PINNED_KEY, ",".join(pinned), reload_settings=True)
+            run_on_ui_thread(lambda: BulletinHelper.show_info(f"🗑 Убрано: {name}"))
+
+        def _add_drawer_item(self, plugin_id: str, label: str):
+            item_id = f"drawer_{plugin_id}"
+
+            def open_settings(ctx):
+                try:
+                    from com.exteragram.messenger.plugins import PluginsController
+                    run_on_ui_thread(lambda: self._do_open(PluginsController.getInstance(), plugin_id))
+                except Exception as e:
+                    log(f"PluginDrawer: error opening {plugin_id}: {e}")
+
+            self.add_menu_item(MenuItemData(
+                menu_type=MenuItemType.DRAWER_MENU,
+                text=label,
+                icon="msg_settings",
+                item_id=item_id,
+                on_click=open_settings
+            ))
+            self._active_items[plugin_id] = item_id
+
+        # ==========================================
+        # --- СКАНИРОВАНИЕ
+        # ==========================================
+        def _scan_all_plugins(self):
+            plugins_dir = self._get_plugins_dir()
+            if not plugins_dir or not os.path.isdir(plugins_dir):
+                log(f"PluginDrawer: plugins dir not found: {plugins_dir}")
+                return []
+
+            result = []
+            for filename in os.listdir(plugins_dir):
+                if not filename.endswith(".plugin") and not filename.endswith(".py"):
+                    continue
+                filepath = os.path.join(plugins_dir, filename)
+                try:
+                    info = self._parse_plugin_file(filepath)
+                    if info and info["id"] != self.id:
+                        result.append((info["id"], info["name"]))
+                except Exception as e:
+                    log(f"PluginDrawer: error parsing {filename}: {e}")
+
+            return result
+
+        def _parse_plugin_file(self, filepath: str):
+            with open(filepath, "r", encoding="utf-8") as f:
+                source = f.read()
+            tree = ast.parse(source, filename=filepath)
+
+            plugin_id   = None
+            plugin_name = None
+            has_settings = False
+
+            for node in ast.iter_child_nodes(tree):
+                if isinstance(node, ast.Assign):
+                    for target in node.targets:
+                        if not isinstance(target, ast.Name):
+                            continue
+                        if target.id == "__id__" and isinstance(node.value, ast.Constant):
+                            plugin_id = str(node.value.value)
+                        elif target.id == "__name__" and isinstance(node.value, ast.Constant):
+                            plugin_name = str(node.value.value)
+
+            if not plugin_id:
+                return None
+
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.ClassDef):
+                    continue
+                inherits = any(
+                    (isinstance(b, ast.Name) and b.id == "BasePlugin") or
+                    (isinstance(b, ast.Attribute) and b.attr in ("Plugin", "BasePlugin", "CactusPlugin", "CactusModule"))
+                    for b in node.bases
+                )
+                if not inherits:
+                    continue
+                for item in node.body:
+                    if isinstance(item, ast.FunctionDef) and item.name == "create_settings":
+                        has_settings = True
+                        break
+                if has_settings:
+                    break
+
+            if not has_settings:
+                return None
+
+            return {"id": plugin_id, "name": plugin_name or plugin_id}
+
+        # ==========================================
+        # --- ВСПОМОГАТЕЛЬНЫЕ МЕТОДЫ
+        # ==========================================
+        def _get_display_name(self, plugin_id: str) -> str:
+            custom = self.get_setting(f"custom_name_{plugin_id}", "")
+            return custom if custom else self._orig_name_from_cache(plugin_id)
+
+        def _orig_name_from_cache(self, plugin_id: str) -> str:
+            if self._scan_cache:
+                for pid, name in self._scan_cache:
+                    if pid == plugin_id:
+                        return name
+            return self.get_setting(f"orig_name_{plugin_id}", plugin_id)
+
+        def _get_plugins_dir(self) -> str:
+            try:
+                from com.exteragram.messenger.plugins import PluginsController
+                return str(PluginsController.getInstance().pluginsDir.getAbsolutePath())
+            except Exception as e:
+                log(f"PluginDrawer: failed to get plugins dir: {e}")
+                return ""
+
+        def _get_pinned(self) -> list:
+            raw = self.get_setting(_PINNED_KEY, "")
+            return [x for x in raw.split(",") if x] if raw else []
+
+        def _save_pinned(self, pinned: list):
+            self.set_setting(_PINNED_KEY, ",".join(pinned))
+    return PluginDrawer
+_XY53_XY53_PLUGIN_DRAWER=(_xy53_load_xy53_plugin_drawer,"xy53_plugin_drawer","插件抽屉菜单","菜单里快速进插件；默认关")
+_XY53_ITEMS=[_XY53_XY53_NO_AUTOPLAY,_XY53_XY53_NO_PROFILE_AUTO,_XY53_XY53_PING,_XY53_XY53_PLUGIN_DRAWER]
+
+_xy53_orig_load=getattr(XiaoyuToolboxPack,"on_plugin_load",None)
+_xy53_orig_unload=getattr(XiaoyuToolboxPack,"on_plugin_unload",None)
+_xy53_orig_settings=XiaoyuToolboxPack.create_settings
+def _xy53_load(self,*a,**k):
+    r=_xy53_orig_load(self,*a,**k) if _xy53_orig_load else None
+    self._xy53_subs=[]
+    for _loader,_key,_zh,_desc in _XY53_ITEMS:
+        try:
+            if not self.get_setting(_key,False): continue
+            _sub=_loader()()
+            try:
+                _sub.get_setting=self.get_setting; _sub.set_setting=self.set_setting
+            except Exception: pass
+            _sub.on_plugin_load(); self._xy53_subs.append(_sub)
+        except Exception: pass
+    return r
+def _xy53_unload(self,*a,**k):
+    for _sub in getattr(self,"_xy53_subs",[]):
+        try: _sub.on_plugin_unload()
+        except Exception: pass
+    self._xy53_subs=[]
+    return _xy53_orig_unload(self,*a,**k) if _xy53_orig_unload else None
+def _xy53_settings(self,*a,**k):
+    rows=list(_xy53_orig_settings(self,*a,**k))
+    try:
+        from ui.settings import Header,Switch
+        rows.append(Header(text="v1.3.53 新挖入（默认关）"))
+        for _loader,_key,_zh,_desc in _XY53_ITEMS:
+            rows.append(Switch(key=_key,text=_zh,subtext=_desc,default=False))
+    except Exception: pass
+    return rows
+try:
+    XiaoyuToolboxPack.on_plugin_load=_xy53_load; XiaoyuToolboxPack.on_plugin_unload=_xy53_unload; XiaoyuToolboxPack.create_settings=_xy53_settings
+except Exception: pass
