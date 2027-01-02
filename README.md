@@ -1,5 +1,7 @@
 # 小鱼 Nagram 插件五件套
 
+
+![Nagram](https://img.shields.io/badge/NagramXF-插件五件套-blue) ![版本](https://img.shields.io/badge/版本-1.3.20-green)
 > 给 NagramXF 用的五个插件包，装上就能用，每个开关都有大白话说明，设置里可切中英文。个人自用。
 
 ## 五个包是干嘛的
