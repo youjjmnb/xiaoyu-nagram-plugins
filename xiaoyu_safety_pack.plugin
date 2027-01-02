@@ -10,7 +10,7 @@ __id__ = "xiaoyu_safety_pack"
 __name__ = "安全工具合集·小鱼版"
 __description__ = '隐私安全和清理。\n自动归档、清服务消息、独立文件夹、隐藏锁、批量删消息、前台保活、链接下载、隐藏文件夹、网络工具、自动退频道、链接防护、机房测速、聊天存档、详情查看、安静反应、相册防窥、专注模式、实时变声预设、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.11"
+__version__ = "1.3.13"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -269,6 +269,15 @@ def _upd_install(payload, filename):
     return "downloads", where
 
 
+_UPDATE_BUSY = [False]
+_UPDATE_INTERVAL = 12 * 3600
+try:
+    from android_utils import run_on_ui_thread
+except Exception:
+    def run_on_ui_thread(fn):
+        fn()
+
+
 class _UpdateChecker:
     """宿主插件的更新检查器：自动检查只提示，点下载/手动按钮才下载。"""
 
@@ -330,6 +339,7 @@ class _UpdateChecker:
         if _UPDATE_BUSY[0]:
             self._notify("更新检查进行中，请稍等")
             return
+        self._notify("正在检查更新，稍等几秒…")
         import time as _time
         try:
             self._host.set_setting("upd_last_check", int(_time.time()))
@@ -367,6 +377,7 @@ class _UpdateChecker:
         if _UPDATE_BUSY[0]:
             self._notify("更新检查进行中，请稍等")
             return
+        self._notify("正在检查五个包的新版，稍等几秒…")
         import time as _time
         try:
             self._host.set_setting("upd_last_check", int(_time.time()))
@@ -6918,11 +6929,22 @@ def _gd__dialog_id(dialog):
 
 
 def _gd__show_text(title, body):
-    """能弹框就弹框，不能就返回 False 让调用方记日志。
+    """能弹框就弹框，弹不出来就用提示条把结果报出来，绝不静默。
 
-    v1.3.10：调用方多在工作线程里，弹框必须切回 UI 线程，
-    否则 AlertDialog.show() 静默失败、结果永远弹不出来。
+    v1.3.10：调用方多在工作线程里，弹框必须切回 UI 线程。
+    v1.3.12：ui.alert 的 AlertDialogBuilder 方法是下划线写法
+    set_title/set_message/set_positive_button（原版插件都这么写），
+    旧版只写驼峰 setTitle 等，真机抛错被吞——服务器状态测完
+    结果框永远弹不出来。现下划线优先、驼峰兜底；再失败就
+    退化为提示条报结果摘要，不让用户干等没反应。
     """
+    def _ok(builder=None, *_a):
+        try:
+            if builder is not None:
+                builder.dismiss()
+        except Exception:
+            pass
+
     def _show():
         try:
             from ui.alert import AlertDialogBuilder
@@ -6930,11 +6952,24 @@ def _gd__show_text(title, body):
             frag = get_last_fragment()
             ctx = frag.getParentActivity() if frag is not None else None
             if ctx is None:
-                return False
-            AlertDialogBuilder(ctx).setTitle(title).setMessage(body)\
-                .setPositiveButton("好", None).show()
+                raise RuntimeError("no activity")
+            builder = AlertDialogBuilder(ctx)
+            try:
+                builder.set_title(str(title))
+                builder.set_message(str(body))
+                builder.set_positive_button("好", _ok)
+            except Exception:
+                builder.setTitle(str(title))
+                builder.setMessage(str(body))
+                builder.setPositiveButton("好", None)
+            builder.show()
             return True
         except Exception:
+            try:
+                _gd__toast("%s：%s" % (
+                    title, str(body).replace("\n", "；")[:180]))
+            except Exception:
+                pass
             return False
     try:
         from android_utils import run_on_ui_thread
@@ -7807,45 +7842,75 @@ class _gd_Comp_server_status(_gd__Base):
                   self._on_click)
 
     def _on_click(self, *args, **kwargs):
-        # 侧边栏点击回调：先给可见反馈，再开测（v1.3.10）
+        # 侧边栏点击回调：反馈在 run_check 里统一给，不重复弹
         self.log("服务器状态入口被点击")
-        _gd__toast("正在测服务器状态，稍等几秒")
         self.run_check()
 
     def run_check(self):
+        def _ping_all(pairs):
+            # v1.3.12：并行测。旧版 12 个地址挨个测、每个超时 3 秒，
+            # 全超时要等半分多钟，看起来像没反应；并行约 3 秒出结果。
+            results = [None] * len(pairs)
+
+            def _one(i, host):
+                results[i] = _gd_srv_ping(host)
+            threads = [threading.Thread(target=_one, args=(i, host),
+                                         daemon=True)
+                       for i, (_name, host) in enumerate(pairs)]
+            for th in threads:
+                th.start()
+            for th in threads:
+                th.join(timeout=4)
+            return results
+
         def work():
-            lines = ["【数据中心】"]
-            for name, ip in _gd__DC:
-                ms = _gd_srv_ping(ip)
-                lines.append("%s %s：%s" % (
-                    name, ip, ("%d ms" % ms) if ms is not None else "连不上"))
-            if bool(self.get("srv_check_web", True)):
-                lines.append("【网页服务】")
-                for host in _gd__WEB:
-                    ms = _gd_srv_ping(host)
-                    lines.append("%s：%s" % (
-                        host, ("%d ms" % ms) if ms is not None else "连不上"))
-            if bool(self.get("srv_download_test", False)):
-                url = str(self.get("srv_download_url", "") or "").strip()
-                if not url:
-                    lines.append("【下载测速】没填测速地址，跳过")
-                else:
-                    try:
-                        cap_mb = float(self.get("srv_download_mb", "2") or 2)
-                    except Exception:
-                        cap_mb = 2.0
-                    res = _gd_srv_download_speed(
-                        url, max_bytes=int(max(0.1, min(cap_mb, 20)) * 1024 * 1024))
-                    if res:
-                        lines.append("【下载测速】%.2f Mbps（下了 %d 字节，%.2f 秒）"
-                                     % (res["mbps"], res["bytes"], res["seconds"]))
+            try:
+                check_web = bool(self.get("srv_check_web", True))
+                web_pairs = [(host, host) for host in _gd__WEB] \
+                    if check_web else []
+                # 数据中心和网页合成一批并行，全超时也约 3 秒出结果
+                all_ms = _ping_all(list(_gd__DC) + web_pairs)
+                lines = ["【数据中心】"]
+                for (name, ip), ms in zip(_gd__DC, all_ms):
+                    lines.append("%s %s：%s" % (
+                        name, ip,
+                        ("%d ms" % ms) if ms is not None else "连不上"))
+                if check_web:
+                    lines.append("【网页服务】")
+                    for (host, _h), ms in zip(
+                            web_pairs, all_ms[len(_gd__DC):]):
+                        lines.append("%s：%s" % (
+                            host,
+                            ("%d ms" % ms) if ms is not None else "连不上"))
+                if bool(self.get("srv_download_test", False)):
+                    url = str(self.get("srv_download_url", "") or "").strip()
+                    if not url:
+                        lines.append("【下载测速】没填测速地址，跳过")
                     else:
-                        lines.append("【下载测速】测不了（地址连不上或没数据）")
-            body = "\n".join(lines)
+                        try:
+                            cap_mb = float(
+                                self.get("srv_download_mb", "2") or 2)
+                        except Exception:
+                            cap_mb = 2.0
+                        res = _gd_srv_download_speed(
+                            url,
+                            max_bytes=int(
+                                max(0.1, min(cap_mb, 20)) * 1024 * 1024))
+                        if res:
+                            lines.append(
+                                "【下载测速】%.2f Mbps（下了 %d 字节，%.2f 秒）"
+                                % (res["mbps"], res["bytes"],
+                                   res["seconds"]))
+                        else:
+                            lines.append(
+                                "【下载测速】测不了（地址连不上或没数据）")
+                body = "\n".join(lines)
+            except Exception as e:
+                body = "测的时候出错：%r" % (e,)
             self.log(body)
-            _gd__safe(lambda: _gd__show_text("服务器状态", body))
+            _gd__show_text("服务器状态", body)
         _gd__toast("正在测，稍等几秒")
-        threading.Thread(target=lambda: _gd__safe(work), daemon=True).start()
+        threading.Thread(target=work, daemon=True).start()
 
     def settings_rows(self):
         return self._rows([
@@ -11767,6 +11832,35 @@ class _gj__Base(object):
         return Switch(key=self.PREFIX + "enabled", text=self.TITLE,
                       default=False, subtext=subtext)
 
+    # v1.3.12：Selector 只认 default=序号(int)、无 subtext，存档也是
+    # 序号（原版插件都这么用）。下面三个帮手统一序号存取，并兼容
+    # 旧版可能存下的值本身（如 92、"人声"、"16:9"）。
+    @staticmethod
+    def _resolve_idx(value, items, default_idx=0):
+        if isinstance(value, bool) or value is None:
+            return default_idx
+        if isinstance(value, int):
+            if 0 <= value < len(items):
+                return value
+            if value in items:
+                return items.index(value)
+            return default_idx
+        s = str(value).strip()
+        if s in [str(x) for x in items]:
+            return [str(x) for x in items].index(s)
+        try:
+            return _gj__Base._resolve_idx(int(s), items, default_idx)
+        except Exception:
+            return default_idx
+
+    def _sel_idx(self, key, items, default_idx=0):
+        return self._resolve_idx(self._get(key, None), items, default_idx)
+
+    def _sel_pick(self, key, items, value, default_idx=0):
+        idx = self._resolve_idx(value, items, default_idx)
+        self._set(key, idx)
+        return idx
+
 
 # ---------------------------------------------------------------- 输入包
 class _gj_Comp_spoiler_gif(_gj__Base):
@@ -11821,6 +11915,7 @@ class _gj_Comp_jpeg_quality(_gj__Base):
     """发图 JPEG 质量（简化：钩 Bitmap.compress 改质量参数）。"""
     PREFIX = "jpg_"
     TITLE = "JPEG发送质量"
+    QUALITIES = [60, 75, 85, 92, 98, 100]
 
     def on_load(self):
         self._alive = True
@@ -11828,10 +11923,7 @@ class _gj_Comp_jpeg_quality(_gj__Base):
                    before=self._before)
 
     def quality(self):
-        try:
-            return max(30, min(100, int(self._get("quality", 92))))
-        except Exception:
-            return 92
+        return self.QUALITIES[self._sel_idx("quality", self.QUALITIES, 3)]
 
     def _before(self, param):
         args = getattr(param, "args", None)
@@ -11845,10 +11937,15 @@ class _gj_Comp_jpeg_quality(_gj__Base):
 
     def settings_rows(self):
         Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        cur = self._sel_idx("quality", self.QUALITIES, 3)
         return [self._master("开：发图压缩按下面质量；关：用系统默认"),
-                Selector(key="jpg_quality", text="JPEG质量", default=92,
-                         items=[60, 75, 85, 92, 98, 100],
-                         subtext="越高越清晰文件越大")]
+                Selector(key="jpg_quality",
+                         text="JPEG质量（当前：%d）" % self.QUALITIES[cur],
+                         default=cur,
+                         items=[str(q) for q in self.QUALITIES],
+                         on_change=lambda v: self._sel_pick(
+                             "quality", self.QUALITIES, v, 3)),
+                Divider(text="越高越清晰、文件越大")]
 
 
 class _gj_Comp_voice_changer_rt(_gj__Base):
@@ -11938,18 +12035,34 @@ class _gj_Comp_bottom_bar_customizer(_gj__Base):
     """底栏自定义（简化：样式/顺序存档，重载后由玻璃层读取）。"""
     PREFIX = "bbc_"
     TITLE = "底栏自定义"
+    STYLES = ["玻璃胶囊", "全宽玻璃", "极简图标", "文字标签"]
+    LABELS = ["显示", "隐藏"]
 
     def on_load(self):
         self._alive = True
 
+    def style(self):
+        return self.STYLES[self._sel_idx("style", self.STYLES, 0)]
+
+    def labels(self):
+        return self.LABELS[self._sel_idx("labels", self.LABELS, 0)]
+
     def settings_rows(self):
         Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        cur_s = self._sel_idx("style", self.STYLES, 0)
+        cur_l = self._sel_idx("labels", self.LABELS, 0)
         return [self._master("开：底栏按下面样式；关：恢复玻璃包默认底栏"),
-                Selector(key="bbc_style", text="底栏样式", default="玻璃胶囊",
-                         items=["玻璃胶囊", "全宽玻璃", "极简图标", "文字标签"],
-                         subtext="改完重载插件生效"),
-                Selector(key="bbc_labels", text="显示文字", default="显示",
-                         items=["显示", "隐藏"], subtext="底栏图标下文字")]
+                Selector(key="bbc_style",
+                         text="底栏样式（当前：%s）" % self.STYLES[cur_s],
+                         default=cur_s, items=list(self.STYLES),
+                         on_change=lambda v: self._sel_pick(
+                             "style", self.STYLES, v, 0)),
+                Selector(key="bbc_labels",
+                         text="显示文字（当前：%s）" % self.LABELS[cur_l],
+                         default=cur_l, items=list(self.LABELS),
+                         on_change=lambda v: self._sel_pick(
+                             "labels", self.LABELS, v, 0)),
+                Divider(text="改完重载插件生效；显示文字指底栏图标下文字")]
 
 
 class _gj_Comp_screen_time_pill(_gj__Base):
@@ -12018,6 +12131,7 @@ class _gj_Comp_fast_crop(_gj__Base):
     """快速裁剪（简化：比例存档+裁剪框计算，菜单报当前比例）。"""
     PREFIX = "fcr_"
     TITLE = "快速裁剪"
+    RATIOS = ["1:1", "4:3", "3:4", "16:9", "9:16"]
 
     @staticmethod
     def crop_rect(w, h, ratio):
@@ -12035,21 +12149,32 @@ class _gj_Comp_fast_crop(_gj__Base):
         self._menu("MESSAGE_CONTEXT_MENU", "快速裁剪（当前比例）",
                    self._show)
 
+    def ratio(self):
+        return self.RATIOS[self._sel_idx("ratio", self.RATIOS, 0)]
+
     def _show(self, *a, **k):
-        _gj__toast("裁剪比例 %s，双指缩放裁剪手势待补" % self._get("ratio", "1:1"))
+        _gj__toast("裁剪比例 %s，双指缩放裁剪手势待补" % self.ratio())
 
     def settings_rows(self):
         Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        cur = self._sel_idx("ratio", self.RATIOS, 0)
         return [self._master("开：长按菜单出现快速裁剪；关：菜单不显示"),
-                Selector(key="fcr_ratio", text="裁剪比例", default="1:1",
-                         items=["1:1", "4:3", "3:4", "16:9", "9:16"],
-                         subtext="居中裁剪比例")]
+                Selector(key="fcr_ratio",
+                         text="裁剪比例（当前：%s）" % self.RATIOS[cur],
+                         default=cur, items=list(self.RATIOS),
+                         on_change=lambda v: self._sel_pick(
+                             "ratio", self.RATIOS, v, 0)),
+                Divider(text="居中裁剪比例")]
 
 
 class _gj_Comp_lyu_mic_switch(_gj__Base):
     """备用麦克风（简化：主麦被挡时切换策略存档，硬件切换记残留）。"""
     PREFIX = "mic_"
     TITLE = "备用麦克风"
+    OPTIONS = ["自动", "顶部麦", "底部麦"]
+
+    def fallback(self):
+        return self.OPTIONS[self._sel_idx("fallback", self.OPTIONS, 0)]
 
     def on_load(self):
         self._alive = True
@@ -12058,10 +12183,14 @@ class _gj_Comp_lyu_mic_switch(_gj__Base):
 
     def settings_rows(self):
         Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        cur = self._sel_idx("fallback", self.OPTIONS, 0)
         return [self._master("开：录圆视频/语音时备用麦待命；关：不介入"),
-                Selector(key="mic_fallback", text="备用麦选择",
-                         default="自动", items=["自动", "顶部麦", "底部麦"],
-                         subtext="主麦被手指挡住时切到哪个")]
+                Selector(key="mic_fallback",
+                         text="备用麦选择（当前：%s）" % self.OPTIONS[cur],
+                         default=cur, items=list(self.OPTIONS),
+                         on_change=lambda v: self._sel_pick(
+                             "fallback", self.OPTIONS, v, 0)),
+                Divider(text="主麦被手指挡住时切到哪个")]
 
 
 # ---------------------------------------------------------------- 工具包
@@ -12151,7 +12280,7 @@ class _gj_Comp_equalizer(_gj__Base):
             from java import jclass
             Eq = jclass("android.media.audiofx.Equalizer")
             eq = Eq(0, 0)
-            bands = self.PRESETS.get(str(self._get("preset", "平直")), [])
+            bands = self.PRESETS.get(self.preset_name(), [])
             for i, gain in enumerate(bands):
                 try:
                     eq.setBandLevel(i, int(gain * 100))
@@ -12162,11 +12291,26 @@ class _gj_Comp_equalizer(_gj__Base):
         except Exception as e:
             self._log("均衡器挂载失败: %s" % e)
 
+    def preset_name(self):
+        names = list(self.PRESETS)
+        return names[self._sel_idx("preset", names, 0)]
+
+    def _pick_preset(self, value):
+        names = list(self.PRESETS)
+        self._sel_pick("preset", names, value, 0)
+        if self._on():
+            self._apply()
+
     def settings_rows(self):
         Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        names = list(self.PRESETS)
+        cur = self._sel_idx("preset", names, 0)
         return [self._master("开：按预设调均衡；关：平直"),
-                Selector(key="eqz_preset", text="均衡预设", default="平直",
-                         items=list(self.PRESETS), subtext="改完重载生效")]
+                Selector(key="eqz_preset",
+                         text="均衡预设（当前：%s）" % names[cur],
+                         default=cur, items=names,
+                         on_change=self._pick_preset),
+                Divider(text="开着时选完立即生效")]
 
 
 class _gj_Comp_spekgram(_gj__Base):
@@ -12259,26 +12403,39 @@ class _gj_Comp_zwyVolumeNormalizer(_gj__Base):
     """音量均衡（简化：目标响度存档+增益计算）。"""
     PREFIX = "vno_"
     TITLE = "音量均衡"
+    TARGETS = [-20, -16, -14, -11]
 
     @staticmethod
     def gain_db(current_db, target_db=-14):
         return max(-12, min(12, int(target_db) - int(current_db)))
+
+    def target(self):
+        return self.TARGETS[self._sel_idx("target", self.TARGETS, 2)]
 
     def on_load(self):
         self._alive = True
 
     def settings_rows(self):
         Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        cur = self._sel_idx("target", self.TARGETS, 2)
         return [self._master("开：不同歌曲音量拉齐到目标响度；关：原样"),
-                Selector(key="vno_target", text="目标响度", default=-14,
-                         items=[-20, -16, -14, -11],
-                         subtext="单位dB，越大越响")]
+                Selector(key="vno_target",
+                         text="目标响度（当前：%d dB）" % self.TARGETS[cur],
+                         default=cur,
+                         items=[str(x) for x in self.TARGETS],
+                         on_change=lambda v: self._sel_pick(
+                             "target", self.TARGETS, v, 2)),
+                Divider(text="单位 dB，越大越响")]
 
 
 class _gj_Comp_zwyCrossfade(_gj__Base):
     """切歌淡入淡出（简化：时长存档+淡变曲线）。"""
     PREFIX = "crf_"
     TITLE = "切歌淡入淡出"
+    SECONDS = [1, 2, 3, 5, 8]
+
+    def seconds(self):
+        return self.SECONDS[self._sel_idx("seconds", self.SECONDS, 2)]
 
     @staticmethod
     def curve(step, steps):
@@ -12293,9 +12450,15 @@ class _gj_Comp_zwyCrossfade(_gj__Base):
 
     def settings_rows(self):
         Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        cur = self._sel_idx("seconds", self.SECONDS, 2)
         return [self._master("开：切歌时淡出淡入衔接；关：硬切"),
-                Selector(key="crf_seconds", text="淡变时长(秒)", default=3,
-                         items=[1, 2, 3, 5, 8], subtext="越长衔接越柔")]
+                Selector(key="crf_seconds",
+                         text="淡变时长（当前：%d 秒）" % self.SECONDS[cur],
+                         default=cur,
+                         items=[str(x) for x in self.SECONDS],
+                         on_change=lambda v: self._sel_pick(
+                             "seconds", self.SECONDS, v, 2)),
+                Divider(text="越长衔接越柔")]
 
 
 class _gj_Comp_telegram_jam(_gj__Base):

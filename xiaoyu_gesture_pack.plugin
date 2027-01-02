@@ -74,7 +74,7 @@ __id__ = "xiaoyu_gesture_pack"
 __name__ = "滑动手感优化·小鱼版"
 __description__ = '滑动手势更跟手。\n动画变速、多选加速、返回手势、橡皮筋滚动、视频手势、不限多选、一键全选、播放续播、选图增强、附件网格、语音书签、快速裁剪、备用麦克风、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.11"
+__version__ = "1.3.13"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -4193,6 +4193,9 @@ def _upd_install(payload, filename):
     return "downloads", where
 
 
+_UPDATE_INTERVAL = 12 * 3600
+
+
 class _UpdateChecker:
     """宿主插件的更新检查器：自动检查只提示，手动按钮才下载。"""
 
@@ -4237,6 +4240,7 @@ class _UpdateChecker:
         if _UPDATE_BUSY[0]:
             self._notify("更新检查进行中，请稍等")
             return
+        self._notify("正在检查更新，稍等几秒…")
         _UPDATE_LAST_CHECK[0] = time.monotonic()
         self._run_async(lambda: self._check(download=True, manual=True))
 
@@ -4263,6 +4267,7 @@ class _UpdateChecker:
         if _UPDATE_BUSY[0]:
             self._notify("更新检查进行中，请稍等")
             return
+        self._notify("正在检查五个包的新版，稍等几秒…")
         _UPDATE_LAST_CHECK[0] = time.monotonic()
         self._run_async(lambda: self._check_all(manual=True))
 
@@ -11733,6 +11738,35 @@ class _gj__Base(object):
         return Switch(key=self.PREFIX + "enabled", text=self.TITLE,
                       default=False, subtext=subtext)
 
+    # v1.3.12：Selector 只认 default=序号(int)、无 subtext，存档也是
+    # 序号（原版插件都这么用）。下面三个帮手统一序号存取，并兼容
+    # 旧版可能存下的值本身（如 92、"人声"、"16:9"）。
+    @staticmethod
+    def _resolve_idx(value, items, default_idx=0):
+        if isinstance(value, bool) or value is None:
+            return default_idx
+        if isinstance(value, int):
+            if 0 <= value < len(items):
+                return value
+            if value in items:
+                return items.index(value)
+            return default_idx
+        s = str(value).strip()
+        if s in [str(x) for x in items]:
+            return [str(x) for x in items].index(s)
+        try:
+            return _gj__Base._resolve_idx(int(s), items, default_idx)
+        except Exception:
+            return default_idx
+
+    def _sel_idx(self, key, items, default_idx=0):
+        return self._resolve_idx(self._get(key, None), items, default_idx)
+
+    def _sel_pick(self, key, items, value, default_idx=0):
+        idx = self._resolve_idx(value, items, default_idx)
+        self._set(key, idx)
+        return idx
+
 
 # ---------------------------------------------------------------- 输入包
 class _gj_Comp_spoiler_gif(_gj__Base):
@@ -11787,6 +11821,7 @@ class _gj_Comp_jpeg_quality(_gj__Base):
     """发图 JPEG 质量（简化：钩 Bitmap.compress 改质量参数）。"""
     PREFIX = "jpg_"
     TITLE = "JPEG发送质量"
+    QUALITIES = [60, 75, 85, 92, 98, 100]
 
     def on_load(self):
         self._alive = True
@@ -11794,10 +11829,7 @@ class _gj_Comp_jpeg_quality(_gj__Base):
                    before=self._before)
 
     def quality(self):
-        try:
-            return max(30, min(100, int(self._get("quality", 92))))
-        except Exception:
-            return 92
+        return self.QUALITIES[self._sel_idx("quality", self.QUALITIES, 3)]
 
     def _before(self, param):
         args = getattr(param, "args", None)
@@ -11811,10 +11843,15 @@ class _gj_Comp_jpeg_quality(_gj__Base):
 
     def settings_rows(self):
         Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        cur = self._sel_idx("quality", self.QUALITIES, 3)
         return [self._master("开：发图压缩按下面质量；关：用系统默认"),
-                Selector(key="jpg_quality", text="JPEG质量", default=92,
-                         items=[60, 75, 85, 92, 98, 100],
-                         subtext="越高越清晰文件越大")]
+                Selector(key="jpg_quality",
+                         text="JPEG质量（当前：%d）" % self.QUALITIES[cur],
+                         default=cur,
+                         items=[str(q) for q in self.QUALITIES],
+                         on_change=lambda v: self._sel_pick(
+                             "quality", self.QUALITIES, v, 3)),
+                Divider(text="越高越清晰、文件越大")]
 
 
 class _gj_Comp_voice_changer_rt(_gj__Base):
@@ -11904,18 +11941,34 @@ class _gj_Comp_bottom_bar_customizer(_gj__Base):
     """底栏自定义（简化：样式/顺序存档，重载后由玻璃层读取）。"""
     PREFIX = "bbc_"
     TITLE = "底栏自定义"
+    STYLES = ["玻璃胶囊", "全宽玻璃", "极简图标", "文字标签"]
+    LABELS = ["显示", "隐藏"]
 
     def on_load(self):
         self._alive = True
 
+    def style(self):
+        return self.STYLES[self._sel_idx("style", self.STYLES, 0)]
+
+    def labels(self):
+        return self.LABELS[self._sel_idx("labels", self.LABELS, 0)]
+
     def settings_rows(self):
         Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        cur_s = self._sel_idx("style", self.STYLES, 0)
+        cur_l = self._sel_idx("labels", self.LABELS, 0)
         return [self._master("开：底栏按下面样式；关：恢复玻璃包默认底栏"),
-                Selector(key="bbc_style", text="底栏样式", default="玻璃胶囊",
-                         items=["玻璃胶囊", "全宽玻璃", "极简图标", "文字标签"],
-                         subtext="改完重载插件生效"),
-                Selector(key="bbc_labels", text="显示文字", default="显示",
-                         items=["显示", "隐藏"], subtext="底栏图标下文字")]
+                Selector(key="bbc_style",
+                         text="底栏样式（当前：%s）" % self.STYLES[cur_s],
+                         default=cur_s, items=list(self.STYLES),
+                         on_change=lambda v: self._sel_pick(
+                             "style", self.STYLES, v, 0)),
+                Selector(key="bbc_labels",
+                         text="显示文字（当前：%s）" % self.LABELS[cur_l],
+                         default=cur_l, items=list(self.LABELS),
+                         on_change=lambda v: self._sel_pick(
+                             "labels", self.LABELS, v, 0)),
+                Divider(text="改完重载插件生效；显示文字指底栏图标下文字")]
 
 
 class _gj_Comp_screen_time_pill(_gj__Base):
@@ -11984,6 +12037,7 @@ class _gj_Comp_fast_crop(_gj__Base):
     """快速裁剪（简化：比例存档+裁剪框计算，菜单报当前比例）。"""
     PREFIX = "fcr_"
     TITLE = "快速裁剪"
+    RATIOS = ["1:1", "4:3", "3:4", "16:9", "9:16"]
 
     @staticmethod
     def crop_rect(w, h, ratio):
@@ -12001,21 +12055,32 @@ class _gj_Comp_fast_crop(_gj__Base):
         self._menu("MESSAGE_CONTEXT_MENU", "快速裁剪（当前比例）",
                    self._show)
 
+    def ratio(self):
+        return self.RATIOS[self._sel_idx("ratio", self.RATIOS, 0)]
+
     def _show(self, *a, **k):
-        _gj__toast("裁剪比例 %s，双指缩放裁剪手势待补" % self._get("ratio", "1:1"))
+        _gj__toast("裁剪比例 %s，双指缩放裁剪手势待补" % self.ratio())
 
     def settings_rows(self):
         Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        cur = self._sel_idx("ratio", self.RATIOS, 0)
         return [self._master("开：长按菜单出现快速裁剪；关：菜单不显示"),
-                Selector(key="fcr_ratio", text="裁剪比例", default="1:1",
-                         items=["1:1", "4:3", "3:4", "16:9", "9:16"],
-                         subtext="居中裁剪比例")]
+                Selector(key="fcr_ratio",
+                         text="裁剪比例（当前：%s）" % self.RATIOS[cur],
+                         default=cur, items=list(self.RATIOS),
+                         on_change=lambda v: self._sel_pick(
+                             "ratio", self.RATIOS, v, 0)),
+                Divider(text="居中裁剪比例")]
 
 
 class _gj_Comp_lyu_mic_switch(_gj__Base):
     """备用麦克风（简化：主麦被挡时切换策略存档，硬件切换记残留）。"""
     PREFIX = "mic_"
     TITLE = "备用麦克风"
+    OPTIONS = ["自动", "顶部麦", "底部麦"]
+
+    def fallback(self):
+        return self.OPTIONS[self._sel_idx("fallback", self.OPTIONS, 0)]
 
     def on_load(self):
         self._alive = True
@@ -12024,10 +12089,14 @@ class _gj_Comp_lyu_mic_switch(_gj__Base):
 
     def settings_rows(self):
         Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        cur = self._sel_idx("fallback", self.OPTIONS, 0)
         return [self._master("开：录圆视频/语音时备用麦待命；关：不介入"),
-                Selector(key="mic_fallback", text="备用麦选择",
-                         default="自动", items=["自动", "顶部麦", "底部麦"],
-                         subtext="主麦被手指挡住时切到哪个")]
+                Selector(key="mic_fallback",
+                         text="备用麦选择（当前：%s）" % self.OPTIONS[cur],
+                         default=cur, items=list(self.OPTIONS),
+                         on_change=lambda v: self._sel_pick(
+                             "fallback", self.OPTIONS, v, 0)),
+                Divider(text="主麦被手指挡住时切到哪个")]
 
 
 # ---------------------------------------------------------------- 工具包
@@ -12117,7 +12186,7 @@ class _gj_Comp_equalizer(_gj__Base):
             from java import jclass
             Eq = jclass("android.media.audiofx.Equalizer")
             eq = Eq(0, 0)
-            bands = self.PRESETS.get(str(self._get("preset", "平直")), [])
+            bands = self.PRESETS.get(self.preset_name(), [])
             for i, gain in enumerate(bands):
                 try:
                     eq.setBandLevel(i, int(gain * 100))
@@ -12128,11 +12197,26 @@ class _gj_Comp_equalizer(_gj__Base):
         except Exception as e:
             self._log("均衡器挂载失败: %s" % e)
 
+    def preset_name(self):
+        names = list(self.PRESETS)
+        return names[self._sel_idx("preset", names, 0)]
+
+    def _pick_preset(self, value):
+        names = list(self.PRESETS)
+        self._sel_pick("preset", names, value, 0)
+        if self._on():
+            self._apply()
+
     def settings_rows(self):
         Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        names = list(self.PRESETS)
+        cur = self._sel_idx("preset", names, 0)
         return [self._master("开：按预设调均衡；关：平直"),
-                Selector(key="eqz_preset", text="均衡预设", default="平直",
-                         items=list(self.PRESETS), subtext="改完重载生效")]
+                Selector(key="eqz_preset",
+                         text="均衡预设（当前：%s）" % names[cur],
+                         default=cur, items=names,
+                         on_change=self._pick_preset),
+                Divider(text="开着时选完立即生效")]
 
 
 class _gj_Comp_spekgram(_gj__Base):
@@ -12225,26 +12309,39 @@ class _gj_Comp_zwyVolumeNormalizer(_gj__Base):
     """音量均衡（简化：目标响度存档+增益计算）。"""
     PREFIX = "vno_"
     TITLE = "音量均衡"
+    TARGETS = [-20, -16, -14, -11]
 
     @staticmethod
     def gain_db(current_db, target_db=-14):
         return max(-12, min(12, int(target_db) - int(current_db)))
+
+    def target(self):
+        return self.TARGETS[self._sel_idx("target", self.TARGETS, 2)]
 
     def on_load(self):
         self._alive = True
 
     def settings_rows(self):
         Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        cur = self._sel_idx("target", self.TARGETS, 2)
         return [self._master("开：不同歌曲音量拉齐到目标响度；关：原样"),
-                Selector(key="vno_target", text="目标响度", default=-14,
-                         items=[-20, -16, -14, -11],
-                         subtext="单位dB，越大越响")]
+                Selector(key="vno_target",
+                         text="目标响度（当前：%d dB）" % self.TARGETS[cur],
+                         default=cur,
+                         items=[str(x) for x in self.TARGETS],
+                         on_change=lambda v: self._sel_pick(
+                             "target", self.TARGETS, v, 2)),
+                Divider(text="单位 dB，越大越响")]
 
 
 class _gj_Comp_zwyCrossfade(_gj__Base):
     """切歌淡入淡出（简化：时长存档+淡变曲线）。"""
     PREFIX = "crf_"
     TITLE = "切歌淡入淡出"
+    SECONDS = [1, 2, 3, 5, 8]
+
+    def seconds(self):
+        return self.SECONDS[self._sel_idx("seconds", self.SECONDS, 2)]
 
     @staticmethod
     def curve(step, steps):
@@ -12259,9 +12356,15 @@ class _gj_Comp_zwyCrossfade(_gj__Base):
 
     def settings_rows(self):
         Header, Switch, Input, Selector, Divider, Text = _gj__rows()
+        cur = self._sel_idx("seconds", self.SECONDS, 2)
         return [self._master("开：切歌时淡出淡入衔接；关：硬切"),
-                Selector(key="crf_seconds", text="淡变时长(秒)", default=3,
-                         items=[1, 2, 3, 5, 8], subtext="越长衔接越柔")]
+                Selector(key="crf_seconds",
+                         text="淡变时长（当前：%d 秒）" % self.SECONDS[cur],
+                         default=cur,
+                         items=[str(x) for x in self.SECONDS],
+                         on_change=lambda v: self._sel_pick(
+                             "seconds", self.SECONDS, v, 2)),
+                Divider(text="越长衔接越柔")]
 
 
 class _gj_Comp_telegram_jam(_gj__Base):
