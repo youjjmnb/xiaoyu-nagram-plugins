@@ -111,7 +111,7 @@ __id__ = "xiaoyu_glass_coexist"
 __name__ = "玻璃界面美化·小鱼版"
 __description__ = '界面变玻璃、更好看。\n气泡玻璃、玻璃底栏、页头玻璃、资料页玻璃、折叠介绍、迷你应用域名、未回复提醒、无限置顶、@我的文件夹、本地改名、诈骗标记、截图遮隐私、每账号主题、隐藏空动态、底栏入口、未读徽标、搜索开资料、隐藏话题钮、帖子加宽、侧边菜单、页签排序、在线绿点、一行式列表、底栏自定义、屏幕时间统计、精简界面、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.32"
+__version__ = "1.3.33"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -310,7 +310,20 @@ class _ExpEngine:
             folder = os.path.join(str(context.getFilesDir().getAbsolutePath()), "iosexp")
             path = os.path.join(folder, "%s-%s.dex" % (_EXP_ID, _EXP_DEX_SHA1[:10]))
             if os.path.exists(path):
-                return path
+                # 落盘文件也要验哈希: 损坏/被换掉的同名文件不能直接加载。
+                try:
+                    with open(path, "rb") as _f:
+                        if hashlib.sha1(_f.read()).hexdigest() == _EXP_DEX_SHA1:
+                            return path
+                    _exp_log("on-disk dex sha1 mismatch, re-extracting")
+                    try:
+                        os.chmod(path, 0o644)
+                    except OSError:
+                        pass
+                    os.remove(path)
+                except OSError as _e:
+                    _exp_log("on-disk dex verify failed", _e)
+                    return None
             os.makedirs(folder, exist_ok=True)
             for name in os.listdir(folder):                 # dex files of older plugin versions
                 if name.startswith(_EXP_ID + "-") and name.endswith(".dex"):
@@ -611,6 +624,23 @@ class _ProfEngine:
     def _extract_dex_file(context, data):
         folder = os.path.join(str(context.getFilesDir().getAbsolutePath()), "profile_v2")
         path = os.path.join(folder, "%s-%s.dex" % (_PROF_ID, _PROF_DEX_SHA1[:10]))
+        if os.path.exists(path):
+            # 落盘文件验哈希 (内存 data 已验, 磁盘副本可能损坏/被换)。
+            try:
+                with open(path, "rb") as _f:
+                    _disk_ok = hashlib.sha1(_f.read()).hexdigest() == _PROF_DEX_SHA1
+            except OSError:
+                _disk_ok = False
+            if not _disk_ok:
+                _prof_log("on-disk dex sha1 mismatch, re-extracting")
+                try:
+                    os.chmod(path, 0o644)
+                except OSError:
+                    pass
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
         if not os.path.exists(path):
             os.makedirs(folder, exist_ok=True)
             for name in os.listdir(folder):
@@ -637,7 +667,15 @@ class _ProfEngine:
                 return ""
             folder = os.path.join(str(context.getFilesDir().getAbsolutePath()), "profile_v2")
             path = os.path.join(folder, "icon-%s.tgs" % _PROF_ICON_TGS_SHA1[:10])
-            if not os.path.exists(path) or os.path.getsize(path) != len(data):
+            _icon_ok = False
+            if os.path.exists(path):
+                try:
+                    with open(path, "rb") as _f:
+                        _icon_ok = (hashlib.sha1(_f.read()).hexdigest()
+                                    == _PROF_ICON_TGS_SHA1)
+                except OSError:
+                    _icon_ok = False
+            if not _icon_ok:
                 os.makedirs(folder, exist_ok=True)
                 tmp = path + ".tmp"
                 with open(tmp, "wb") as f:
@@ -1479,9 +1517,11 @@ class _UpdateChecker:
             Switch(key="upd_enabled",
                    text=t("自动检查更新", "Check updates automatically"),
                    default=True,
-                   subtext=t("开了：隔段时间悄悄看有没有新版，有就提醒你，不会自动装",
-                             "On: checks now and then for a new version and reminds "
-                             "you; never installs by itself")),
+                   subtext=t("默认开：隔段时间悄悄看有没有新版，有就提醒你，不会自动装；"
+                             "关了启动时不联网检查（手动按钮照常可用）",
+                             "On by default: checks now and then for a new version "
+                             "and reminds you; never installs by itself. Off: no "
+                             "network check at startup (manual button still works)")),
             Text(text=t("检查并下载更新", "Check and download update"),
                  subtext=t("点一下：有新版就下载校验并直接覆盖本包，重启应用生效，不用手动导入",
                            "Tap: downloads, verifies and directly overwrites "
@@ -2845,9 +2885,15 @@ class XiaoyuGlassFusion(BasePlugin):
             pass
         # 花屏守卫：主页恢复时把聊天列表的缩放/位移/透明度
         # 恢复原样（变换残留会让整页平铺重影）。只在恢复时跑
-        # 一次，不进绘制热路径。
+        # 一次，不进绘制热路径。按开关装：只有改布局/绘制的层
+        # 开着才挂钩，全关时零挂载（改开关重载插件生效）。
         try:
-            self._install_dialogs_guard()
+            if any(self._setting_bool(_k, False) for _k in (
+                    "glass_bottom_bar", "exp_enabled", "prof_enabled",
+                    "bbc_enabled", "olc_enabled", "wdp_enabled",
+                    "sdp_enabled", "tbo_enabled", "ptn_enabled",
+                    "owed_enabled")):
+                self._install_dialogs_guard()
         except Exception:
             pass
         # 关着零挂载：只在对应总开关开着时才装钩子/起引擎。
@@ -2877,12 +2923,19 @@ class XiaoyuGlassFusion(BasePlugin):
                 _prof_log("Profile V2 DEX engine could not start; stock profile remains")
         else:
             _prof_log("profile layer off by default (prof_enabled)")
+        # 弹窗字色守卫按开关装：只有页头/资料层开着才挂钩
+        # （回调内也再查一次），全关零挂载。
         try:
-            self._install_popup_guard()
+            if (self._setting_bool("prof_enabled", False)
+                    or self._setting_bool("exp_enabled", False)):
+                self._install_popup_guard()
         except Exception as e:
             _plog("popup guard install failed: %s" % e)
+        # 联网检查按开关装：upd_enabled 默认开（与设置页文案一致），
+        # 关掉后启动时不联网；手动检查按钮不受影响。
         try:
-            self._updater.maybe_check()
+            if self._setting_bool("upd_enabled", True):
+                self._updater.maybe_check()
         except Exception:
             pass
 
@@ -6628,7 +6681,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.32 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.33 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -7115,7 +7168,7 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.32 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.33 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -7256,14 +7309,22 @@ class _gb_Comp_local_contact_override(_gb__Base):
 
     # ---- 数据（纯逻辑，可离线测）----
     def _data(self):
+        # 热路径缓存：putUser/putChat 每调都来，按原始字符串缓存
+        # 解析结果，存档没变不重复 json 解析。
+        raw = self._get("lco_data", "") or "{}"
+        cached = self.__dict__.get("_lco_data_cache")
+        if cached is not None and cached[0] == raw:
+            return cached[1]
+        data = {"user": {}, "chat": {}, "was": {}}
         try:
-            d = json.loads(self._get("lco_data", "") or "{}")
+            d = json.loads(raw)
             if isinstance(d, dict):
-                return {"user": d.get("user") or {}, "chat": d.get("chat") or {},
+                data = {"user": d.get("user") or {}, "chat": d.get("chat") or {},
                         "was": d.get("was") or {}}
         except Exception:
             pass
-        return {"user": {}, "chat": {}, "was": {}}
+        self.__dict__["_lco_data_cache"] = (raw, data)
+        return data
 
     def list_entries(self):
         """逐条列出改名：[(kind, id, fields, was_fields)]。"""
@@ -7307,7 +7368,9 @@ class _gb_Comp_local_contact_override(_gb__Base):
             pass
 
     def _save_data(self, data):
-        self._set("lco_data", json.dumps(data, ensure_ascii=False))
+        raw = json.dumps(data, ensure_ascii=False)
+        self.__dict__["_lco_data_cache"] = (raw, data)
+        self._set("lco_data", raw)
 
     def set_override(self, kind, obj_id, fields):
         data = self._data()
@@ -7513,20 +7576,6 @@ class _gb_Comp_local_contact_override(_gb__Base):
 
 
 # ================================================================ 3. 文档查看
-_gb__DOC_CATEGORIES = (
-    ("pdf", "PDF", "pdf"),
-    ("docs", "办公文档", "docx xlsx pptx odt ods odp rtf eml"),
-    ("books", "电子书", "epub fb2"),
-    ("web", "网页类", "md markdown svg html htm"),
-    ("text", "文本和代码", "txt md markdown csv json ipynb log ini toml yaml yml "
-                           "xml html htm svg py js ts java c cpp h sh"),
-    ("archive", "压缩包", "zip tar gz tgz"),
-    ("image", "图片", "jpg jpeg png webp gif bmp"),
-)
-_gb__EXT_TO_CAT = {}
-for _cat, _label, _exts in _gb__DOC_CATEGORIES:
-    for _e in _exts.split():
-        _gb__EXT_TO_CAT.setdefault(_e, _cat)
 
 
 # ================================================================ 4. 下载速度
@@ -7869,14 +7918,8 @@ NagramXF 插件 clean-room 重写 · C 组（小鱼版）
 类名/方法名等接口事实，用自己的结构重新实现简化替代，未整抄、
 未逐行翻译原代码。原插件均无许可证，作者署名如下（仅署名，
 不含作者引流链接）：
-  save_emoji          原作者 @uipurple
-  OCR_2_Clip          原作者 @Iorela
-  spam_collapse       原作者 @dekma0091 && @DefinitelyNotDekma
-  downloader          原作者 @itsv1eds
   screenshot_privacy  原作者 @idkwhatlhavetodotobewithyou & @meeownnews
-  Hidden_Folder       原作者 @anivplugins（原 __id__ 为 local_hidden_folder）
-  networktools        原作者 @yzewe（原 __id__ 为 whoisZ）
-  unlimited_select    原作者 @mishabotov
+（本组其余件此前未装配、从未生效，已删除死代码，只留截图隐私。）
 
 契约：每件一个类 Comp_<原id>，__init__(self, host)；host 提供
 get_setting/set_setting/log/hook_method/add_menu_item；
@@ -7940,7 +7983,7 @@ class _gc__Base(object):
             pass
 
     def _enabled(self):
-        # v1.3.32: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
+        # v1.3.33: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
         _now = time.monotonic()
         _c = self.__dict__.get("_enabled_cache")
         if _c is not None and _now - _c[0] < 2.0:
@@ -7958,7 +8001,7 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
-        if self.PREFIX and not self._enabled():  # v1.3.32 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._enabled():  # v1.3.33 关着零挂载, 改开关重载生效
             return False
         def _wrapped(*args, **kwargs):
             try:
@@ -8139,986 +8182,6 @@ def _gc__param_args(param):
     return []
 
 
-def _gc__safe_name(name, fallback="file"):
-    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", str(name or "")).strip(" .")
-    return name[:120] or fallback
-
-
-def _gc__downloads_dir():
-    for cand in ("/storage/emulated/0/Download",
-                 os.path.expanduser("~/Download"),
-                 os.path.expanduser("~/Downloads")):
-        try:
-            if os.path.isdir(cand):
-                return cand
-        except Exception:
-            pass
-    return os.path.expanduser("~")
-
-
-# ==================================================================
-# 1) save_emoji：把表情/贴纸存到下载文件夹
-# ==================================================================
-class _gc_Comp_save_emoji(_gc__Base):
-    PREFIX = "sem_"
-    TITLE = "保存表情贴纸"
-
-    def settings_rows(self):
-        return self._rows([
-            self._master("保存表情贴纸", "开了长按菜单多一项保存"),
-            ("input", "sem_folder", "存到哪个文件夹",
-             "留空存到系统下载文件夹；填名字就在下载里建子文件夹", "NagramEmoji"),
-            ("switch", "sem_include_stickers", "贴纸也能存",
-             "关了只存自定义表情，贴纸不给存", True),
-            ("switch", "sem_overwrite", "同名直接覆盖",
-             "关了同名会自动加数字，不覆盖旧的", False),
-            ("input", "sem_batch_limit", "批量存包最多几个",
-             "防一次存太多；整套表情包按这个数截断", "100"),
-            ("switch", "sem_batch_subfolder", "批量存进单独子文件夹",
-             "整包存到一个以包名命名的子文件夹里", True),
-        ])
-
-    def on_load(self):
-        super().on_load()
-        self._menu("保存表情/贴纸", self._on_menu)
-        self._menu("批量保存表情包", self._on_menu_batch)
-
-    def _dest_dir(self, subfolder=None):
-        folder = str(self._get("sem_folder", "NagramEmoji") or "").strip()
-        dest_dir = os.path.join(_gc__downloads_dir(), _gc__safe_name(folder)) if folder\
-            else _gc__downloads_dir()
-        if subfolder:
-            dest_dir = os.path.join(dest_dir, _gc__safe_name(subfolder, "pack"))
-        os.makedirs(dest_dir, exist_ok=True)
-        return dest_dir
-
-    # 核心：真落盘（可单测）
-    def save_file(self, src_path, suggested_name=None, subfolder=None):
-        if not src_path or not os.path.isfile(src_path):
-            raise IOError("源文件不存在: %s" % src_path)
-        dest_dir = self._dest_dir(subfolder)
-        os.makedirs(dest_dir, exist_ok=True)
-        name = _gc__safe_name(suggested_name or os.path.basename(src_path), "emoji")
-        dest = os.path.join(dest_dir, name)
-        if os.path.exists(dest) and not self._get("sem_overwrite", False):
-            stem, ext = os.path.splitext(name)
-            i = 1
-            while os.path.exists(dest):
-                dest = os.path.join(dest_dir, "%s (%d)%s" % (stem, i, ext))
-                i += 1
-        shutil.copyfile(src_path, dest)
-        return dest
-
-    def save_bytes(self, data, suggested_name="emoji.png", subfolder=None):
-        dest_dir = self._dest_dir(subfolder)
-        dest = os.path.join(dest_dir, _gc__safe_name(suggested_name, "emoji.png"))
-        if os.path.exists(dest) and not self._get("sem_overwrite", False):
-            stem, ext = os.path.splitext(os.path.basename(dest))
-            i = 1
-            while os.path.exists(dest):
-                dest = os.path.join(dest_dir, "%s (%d)%s" % (stem, i, ext))
-                i += 1
-        with open(dest, "wb") as fh:
-            fh.write(data)
-        return dest
-
-    def _batch_limit(self):
-        try:
-            return max(1, min(1000, int(self._get("sem_batch_limit", 100) or 100)))
-        except Exception:
-            return 100
-
-    def save_pack(self, items, pack_name=None):
-        """批量存整套：items 可为路径、(路径,名字)、{'path'/'data','name'}。
-        返回 {'saved':[...],'failed':[(项,原因)],'truncated':n}，单件失败不拖垮整包。"""
-        items = list(items or [])
-        limit = self._batch_limit()
-        truncated = max(0, len(items) - limit)
-        sub = None
-        if self._get("sem_batch_subfolder", True):
-            sub = pack_name or ("pack-%s" % time.strftime("%Y%m%d-%H%M%S"))
-        saved, failed = [], []
-        for item in items[:limit]:
-            try:
-                if isinstance(item, dict) and item.get("data") is not None:
-                    saved.append(self.save_bytes(
-                        item["data"], item.get("name") or "emoji.png", sub))
-                elif isinstance(item, (list, tuple)) and len(item) >= 1:
-                    saved.append(self.save_file(
-                        item[0], item[1] if len(item) > 1 else None, sub))
-                elif isinstance(item, dict):
-                    saved.append(self.save_file(
-                        item.get("path"), item.get("name"), sub))
-                else:
-                    saved.append(self.save_file(item, None, sub))
-            except Exception as exc:
-                failed.append((str(item)[:80], str(exc)))
-        return {"saved": saved, "failed": failed, "truncated": truncated,
-                "folder": os.path.dirname(saved[0]) if saved else None}
-
-    def _extract_paths(self, obj):
-        """从回调对象/列表/文件夹里摸出全部本地文件路径（去重保序）。"""
-        found, seen_obj, seen_path = [], set(), set()
-        stack = [obj]
-        while stack and len(found) < self._batch_limit():
-            cur = stack.pop(0)
-            if cur is None or id(cur) in seen_obj:
-                continue
-            seen_obj.add(id(cur))
-            if isinstance(cur, str):
-                if os.path.isdir(cur):
-                    try:
-                        for name in sorted(os.listdir(cur)):
-                            stack.append(os.path.join(cur, name))
-                    except Exception:
-                        pass
-                elif os.path.isfile(cur) and cur not in seen_path:
-                    seen_path.add(cur)
-                    found.append(cur)
-                continue
-            if isinstance(cur, dict):
-                stack.extend(cur.values())
-                continue
-            if isinstance(cur, (list, tuple, set)):
-                stack.extend(list(cur))
-                continue
-            for attr in ("path", "file_path", "local_path", "getPath",
-                         "stickers", "documents", "items", "emoji",
-                         "messageObject", "message", "media", "document",
-                         "sticker", "photo"):
-                try:
-                    v = getattr(cur, attr)
-                    stack.append(v() if callable(v) else v)
-                except Exception:
-                    pass
-            if len(seen_obj) > 300:
-                break
-        return found
-
-    def _extract_path(self, obj):
-        """从菜单回调传来的消息/媒体对象里尽量摸出本地文件路径。"""
-        seen = set()
-        stack = [obj]
-        while stack:
-            cur = stack.pop()
-            if cur is None or id(cur) in seen:
-                continue
-            seen.add(id(cur))
-            if isinstance(cur, str) and os.path.isfile(cur):
-                return cur
-            for attr in ("path", "file_path", "local_path", "getPath",
-                         "messageObject", "message", "media", "document",
-                         "sticker", "photo"):
-                try:
-                    v = getattr(cur, attr)
-                    stack.append(v() if callable(v) else v)
-                except Exception:
-                    pass
-            if len(seen) > 40:
-                break
-        return None
-
-    def _on_menu(self, *args, **kwargs):
-        path = None
-        for a in list(args) + list(kwargs.values()):
-            path = self._extract_path(a)
-            if path:
-                break
-        if not path:
-            self._log("没拿到这个表情的本地文件，先点开让它下载完再存")
-            return None
-        dest = self.save_file(path)
-        self._log("已保存到 %s" % dest)
-        return dest
-
-    def _on_menu_batch(self, *args, **kwargs):
-        paths, pack_name = [], None
-        for a in list(args) + list(kwargs.values()):
-            if isinstance(a, str) and not os.path.exists(a) and pack_name is None:
-                pack_name = a  # 宿主若传包名就用它做子文件夹名
-                continue
-            paths.extend(p for p in self._extract_paths(a) if p not in paths)
-        if not paths:
-            self._log("没拿到整包的本地文件，先打开表情包让它下载完再批量存")
-            return None
-        result = self.save_pack(paths, pack_name)
-        self._log("批量保存：成 %d、败 %d、截断 %d，目录 %s" % (
-            len(result["saved"]), len(result["failed"]),
-            result["truncated"], result["folder"]))
-        return result
-
-
-# ==================================================================
-# 2) OCR_2_Clip：图片识字到剪贴板（ocr.space / Gemini，key 自填）
-# ==================================================================
-class _gc_Comp_OCR_2_Clip(_gc__Base):
-    PREFIX = "ocr_"
-    TITLE = "图片识字"
-
-    def settings_rows(self):
-        return self._rows([
-            self._master("图片识字", "开了菜单里多一项识字"),
-            ("input", "ocr_api_key", "接口密钥（自己填）",
-             "填 Gemini 或 ocr.space 的 key；不填就没法识字，本插件不内置共享 key", ""),
-            ("selector", "ocr_provider", "用哪家识字",
-             "自动判断按 key 样子猜；猜不准就手动选", 0,
-             ["自动判断", "ocr.space", "Gemini"]),
-            ("input", "ocr_custom_endpoint", "自定义接口地址",
-             "自备兼容接口时填，留空用官方地址", ""),
-            ("switch", "ocr_auto_translate", "识完顺手翻译",
-             "只有 Gemini 能翻；开了按下面语言翻", False),
-            ("input", "ocr_target_language", "翻成什么语言",
-             "比如 Chinese、English", "Chinese"),
-            ("switch", "ocr_copy_clipboard", "结果复制到剪贴板",
-             "关了只记日志，不动剪贴板", True),
-            ("switch", "ocr_show_popup", "结果弹窗（可编辑）",
-             "识完弹出来能改，点保存/复制就按改后的复制", True),
-        ])
-
-    def on_load(self):
-        super().on_load()
-        self._menu("图片识字", self._on_menu)
-        self._menu("查看上次识字结果", self._on_show_last)
-
-    def _provider(self, key):
-        choice = int(self._get("ocr_provider", 0) or 0)
-        if choice == 1:
-            return "ocrspace"
-        if choice == 2:
-            return "gemini"
-        return "gemini" if str(key).startswith("AIza") else "ocrspace"
-
-    # 核心：真发请求（key 用户自填，无内置 key）
-    def ocr_image(self, image_path, timeout=60):
-        key = str(self._get("ocr_api_key", "") or "").strip()
-        if not key:
-            raise RuntimeError("没填接口密钥，去设置里填自己的 Gemini 或 ocr.space key")
-        with open(image_path, "rb") as fh:
-            data = fh.read()
-        if self._provider(key) == "gemini":
-            return self._ocr_gemini(key, data, timeout)
-        return self._ocr_space(key, data, image_path, timeout)
-
-    def _ocr_space(self, key, data, image_path, timeout):
-        endpoint = str(self._get("ocr_custom_endpoint", "") or "").strip()\
-            or "https://api.ocr.space/parse/image"
-        boundary = "----xiaoyu%d" % int(time.time() * 1000)
-        fname = _gc__safe_name(os.path.basename(image_path), "image.jpg")
-        body = b""
-        for field, value in (("apikey", key), ("OCREngine", "2"),
-                             ("isOverlayRequired", "false")):
-            body += ("--%s\r\nContent-Disposition: form-data; name=\"%s\"\r\n\r\n%s\r\n"
-                     % (boundary, field, value)).encode()
-        body += ("--%s\r\nContent-Disposition: form-data; name=\"file\"; "
-                 "filename=\"%s\"\r\nContent-Type: application/octet-stream\r\n\r\n"
-                 % (boundary, fname)).encode() + data +\
-            ("\r\n--%s--\r\n" % boundary).encode()
-        req = urllib.request.Request(
-            endpoint, data=body,
-            headers={"Content-Type": "multipart/form-data; boundary=%s" % boundary})
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            payload = json.loads(resp.read().decode("utf-8", "ignore"))
-        texts = []
-        for item in payload.get("ParsedResults") or []:
-            texts.append(str(item.get("ParsedText") or ""))
-        text = "\n".join(t for t in texts if t.strip()).strip()
-        if not text:
-            raise RuntimeError("没识出字，接口返回: %s"
-                               % str(payload.get("ErrorMessage") or payload)[:200])
-        return text
-
-    def _ocr_gemini(self, key, data, timeout):
-        endpoint = str(self._get("ocr_custom_endpoint", "") or "").strip() or (
-            "https://generativelanguage.googleapis.com/v1beta/models/"
-            "gemini-2.0-flash:generateContent")
-        prompt = "Extract all text from this image exactly as written. " \
-                 "Return only the text, keep paragraph breaks."
-        if self._get("ocr_auto_translate", False):
-            lang = str(self._get("ocr_target_language", "Chinese") or "Chinese")
-            prompt += " Then translate it into %s and return only the translation." % lang
-        payload = {"contents": [{"parts": [
-            {"text": prompt},
-            {"inline_data": {"mime_type": "image/jpeg",
-                             "data": base64.b64encode(data).decode()}}]}]}
-        req = urllib.request.Request(
-            endpoint, data=json.dumps(payload).encode(),
-            headers={"Content-Type": "application/json", "x-goog-api-key": key})
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            out = json.loads(resp.read().decode("utf-8", "ignore"))
-        try:
-            parts = out["candidates"][0]["content"]["parts"]
-            text = "".join(str(p.get("text") or "") for p in parts).strip()
-        except Exception:
-            text = ""
-        if not text:
-            raise RuntimeError("Gemini 没返回文字，检查 key 和额度")
-        return text
-
-    def _copy(self, text):
-        if not self._get("ocr_copy_clipboard", True):
-            return False
-        try:  # 宿主内才有
-            from org.telegram.messenger import AndroidUtilities
-            AndroidUtilities.addToClipboard(text)
-            return True
-        except Exception:
-            self._log("复制剪贴板失败（不在宿主里？），识字结果记日志")
-            return False
-
-    def present_result(self, text):
-        """存上次结果 + 复制 + 弹窗（可编辑，改后保存/复制）。返回状态 dict。"""
-        text = str(text or "")
-        self._set("ocr_last_result", text[:20000])
-        copied = self._copy(text)
-        shown = False
-        if self._get("ocr_show_popup", True):
-            def _save(edited):
-                self._set("ocr_last_result", str(edited)[:20000])
-                self._copy(str(edited))
-                self._log("识字结果已按编辑后保存/复制（%d 字）" % len(str(edited)))
-            shown = self._show_text("识字结果", text, editable=True, on_save=_save)
-        self._log("识字完成（%d 字，复制=%s，弹窗=%s）" % (len(text), copied, shown))
-        return {"text": text, "copied": copied, "popup": shown}
-
-    def _on_show_last(self, *args, **kwargs):
-        text = str(self._get("ocr_last_result", "") or "")
-        if not text:
-            self._log("还没有识字结果")
-            return None
-        return self.present_result(text)
-
-    def _on_menu(self, *args, **kwargs):
-        path = None
-        for a in list(args) + list(kwargs.values()):
-            if isinstance(a, str) and os.path.isfile(a):
-                path = a
-                break
-        if not path:
-            self._log("没拿到图片文件，先点开大图让它下载完再识字")
-            return None
-
-        def work():
-            try:
-                self.present_result(self.ocr_image(path))
-            except Exception as exc:
-                self._log("识字失败: %s" % exc)
-                try:
-                    self._show_text("识字失败", str(exc))
-                except Exception:
-                    pass
-        threading.Thread(target=work, daemon=True).start()
-        return None
-
-
-# ==================================================================
-# 3) spam_collapse：重复刷屏消息折叠
-# ==================================================================
-class _gc__RepeatTracker(object):
-    """纯逻辑：同发送者短时间内重复同一句/同一媒体，数到阈值判刷屏。
-    内部键只存哈希，不存消息原文，方便跨重启持久化。"""
-
-    def __init__(self, threshold=3, window_sec=120):
-        self.threshold = max(2, int(threshold))
-        self.window = max(1, int(window_sec))
-        self._seen = {}  # (sender, keyhash) -> [timestamps]
-
-    @staticmethod
-    def normalize(text):
-        return re.sub(r"\s+", " ", str(text or "")).strip().lower()
-
-    @staticmethod
-    def _hash(raw):
-        return hashlib.sha256(str(raw).encode("utf-8", "ignore")).hexdigest()[:24]
-
-    def feed_key(self, sender, raw_key, now=None):
-        now = time.time() if now is None else now
-        if not raw_key:
-            return (False, 0)
-        key = (str(sender), self._hash(raw_key))
-        stamps = [t for t in self._seen.get(key, []) if now - t <= self.window]
-        stamps.append(now)
-        self._seen[key] = stamps
-        if len(self._seen) > 500:  # 防无限涨
-            self._seen = {k: v for k, v in self._seen.items()
-                          if v and now - v[-1] <= self.window}
-        return (len(stamps) >= self.threshold, len(stamps))
-
-    def feed(self, sender, text, now=None):
-        """返回 (是否该折叠, 这是第几次重复)。"""
-        norm = self.normalize(text)
-        if not norm:
-            return (False, 0)
-        return self.feed_key(sender, "text:" + norm, now=now)
-
-    def snapshot(self, now=None, max_entries=300):
-        now = time.time() if now is None else now
-        rows = []
-        for (sender, keyhash), stamps in self._seen.items():
-            live = [t for t in stamps if now - t <= self.window]
-            if live:
-                rows.append([sender, keyhash, live])
-        rows.sort(key=lambda r: r[2][-1], reverse=True)
-        return rows[:max_entries]
-
-    def restore(self, rows, now=None):
-        now = time.time() if now is None else now
-        restored = 0
-        for row in rows or []:
-            try:
-                sender, keyhash, stamps = row[0], row[1], row[2]
-                live = [float(t) for t in stamps if now - float(t) <= self.window]
-                if live:
-                    self._seen[(str(sender), str(keyhash))] = live
-                    restored += 1
-            except Exception:
-                continue
-        return restored
-
-
-class _gc_Comp_spam_collapse(_gc__Base):
-    PREFIX = "spam_"
-    TITLE = "折叠刷屏"
-
-    def __init__(self, host):
-        super().__init__(host)
-        self._tracker = None
-        self._last_persist = 0
-
-    def settings_rows(self):
-        return self._rows([
-            self._master("折叠刷屏", "开了重复消息会收起来"),
-            ("input", "spam_threshold", "重复几次算刷屏",
-             "同一人同一句发到这个次数，后面的就折叠", "3"),
-            ("input", "spam_window_sec", "多久内算连发（秒）",
-             "超过这个时间再发同一句，不算刷屏", "120"),
-            ("switch", "spam_same_sender_only", "只管同一个人发的",
-             "关了不同人发同一句也一起数", True),
-            ("switch", "spam_hide_cell", "直接藏起来",
-             "关了只记日志不藏，方便先看看判得准不准", True),
-            ("switch", "spam_persist", "跨重启记住计数",
-             "只存哈希和时间，不存消息原文；过窗口自动失效", True),
-            ("switch", "spam_media", "图片/贴纸刷屏也算",
-             "同一张图/贴纸连发同样计数折叠", True),
-        ])
-
-    def on_load(self):
-        super().on_load()
-        try:
-            threshold = int(self._get("spam_threshold", 3) or 3)
-        except Exception:
-            threshold = 3
-        try:
-            window = int(self._get("spam_window_sec", 120) or 120)
-        except Exception:
-            window = 120
-        self._tracker = _gc__RepeatTracker(threshold, window)
-        self._restore()
-        self._menu("重置刷屏计数", self._on_reset)
-        # 接口事实：消息格子绑定内容走 ChatMessageCell.setMessageContent
-        self._hook("org.telegram.ui.Cells.ChatMessageCell",
-                   "setMessageContent", self._on_cell)
-
-    def on_unload(self):
-        self._persist(force=True)
-        super().on_unload()
-        self._tracker = None
-
-    def _ensure_tracker(self):
-        if self._tracker is None:
-            try:
-                threshold = int(self._get("spam_threshold", 3) or 3)
-            except Exception:
-                threshold = 3
-            try:
-                window = int(self._get("spam_window_sec", 120) or 120)
-            except Exception:
-                window = 120
-            self._tracker = _gc__RepeatTracker(threshold, window)
-            self._restore()
-        return self._tracker
-
-    def _restore(self):
-        if not self._get("spam_persist", True) or self._tracker is None:
-            return 0
-        try:
-            rows = json.loads(str(self._get("spam_state_json", "") or "[]"))
-            return self._tracker.restore(rows)
-        except Exception:
-            return 0
-
-    def _persist(self, force=False):
-        if not self._get("spam_persist", True) or self._tracker is None:
-            return False
-        now = time.time()
-        if not force and now - self._last_persist < 2:
-            return False
-        try:
-            self._set("spam_state_json",
-                      json.dumps(self._tracker.snapshot(now=now)))
-            self._last_persist = now
-            return True
-        except Exception:
-            return False
-
-    def _on_reset(self, *args, **kwargs):
-        self._tracker = _gc__RepeatTracker(
-            self._ensure_tracker().threshold, self._ensure_tracker().window)
-        self._set("spam_state_json", "[]")
-        self._log("刷屏计数已重置")
-        return True
-
-    def check(self, sender, text, now=None):
-        tracker = self._ensure_tracker()
-        if not self._get("spam_same_sender_only", True):
-            sender = "*"
-        result = tracker.feed(sender, text, now=now)
-        self._persist()
-        return result
-
-    @staticmethod
-    def media_key_of(obj):
-        """从消息/媒体对象摸稳定标识：文件 id 优先，其次类型+大小+尺寸+表情字。"""
-        if obj is None:
-            return None
-        if isinstance(obj, (str, int)):
-            return "media:%s" % obj
-        if isinstance(obj, dict):
-            for k in ("file_unique_id", "unique_id", "document_id", "photo_id",
-                      "sticker_id", "media_id", "id"):
-                if obj.get(k):
-                    return "media:%s:%s" % (obj.get("kind") or "m", obj[k])
-            parts = [str(obj.get(k)) for k in
-                     ("kind", "mime_type", "size", "width", "height", "emoji")
-                     if obj.get(k)]
-            return "media:" + "|".join(parts) if len(parts) >= 2 else None
-        # 先在消息层找媒体子对象，再在媒体层找 id
-        for attr in ("document", "photo", "sticker", "media", "video",
-                     "animation", "messageObject", "message"):
-            try:
-                sub = getattr(obj, attr)
-                sub = sub() if callable(sub) else sub
-                if sub is not None and sub is not obj:
-                    key = _gc_Comp_spam_collapse.media_key_of(sub)
-                    if key:
-                        return key
-            except Exception:
-                pass
-        for attr in ("file_unique_id", "uniqueId", "documentId", "photoId",
-                     "id", "getId"):
-            try:
-                v = getattr(obj, attr)
-                v = v() if callable(v) else v
-                if v:
-                    return "media:%s:%s" % (type(obj).__name__, v)
-            except Exception:
-                pass
-        parts = []
-        for attr in ("mime_type", "mimeType", "size", "w", "h", "width",
-                     "height", "emoji", "alt"):
-            try:
-                v = getattr(obj, attr)
-                v = v() if callable(v) else v
-                if v:
-                    parts.append(str(v))
-            except Exception:
-                pass
-        return "media:" + "|".join(parts) if len(parts) >= 2 else None
-
-    def check_media(self, sender, media, now=None):
-        if not self._get("spam_media", True):
-            return (False, 0)
-        key = media if isinstance(media, str) and media.startswith("media:")\
-            else self.media_key_of(media)
-        if not key:
-            return (False, 0)
-        if not self._get("spam_same_sender_only", True):
-            sender = "*"
-        result = self._ensure_tracker().feed_key(sender, key, now=now)
-        self._persist()
-        return result
-
-    def check_message(self, sender, text=None, media=None, now=None):
-        """有媒体先按媒体判（图+说明一起重复也算），否则按文本。"""
-        if media is not None and self._get("spam_media", True):
-            key = self.media_key_of(media)
-            if key:
-                if text:
-                    key = key + "|" + _gc__RepeatTracker.normalize(text)
-                if not self._get("spam_same_sender_only", True):
-                    sender = "*"
-                result = self._ensure_tracker().feed_key(sender, key, now=now)
-                self._persist()
-                return result
-        return self.check(sender, text, now=now)
-
-    def _on_cell(self, param):
-        cell = _gc__param_this(param)
-        args = _gc__param_args(param)
-        msg = args[0] if args else None
-        # v1.3.26 流畅度: 判定按(会话,消息id)缓存。滚动时同一条
-        # 消息反复重绑, 原来每次都反射摸文本/发送者/媒体标识并
-        # 重新计数(还会把重绑误数成重复)。命中缓存直接套结果。
-        _ck = None
-        try:
-            _ck = (int(msg.getDialogId()), int(msg.getId()))
-            if not _ck[1]:
-                _ck = None
-        except Exception:
-            _ck = None
-        _cache = getattr(self, "_spam_decide_cache", None)
-        if _cache is None:
-            _cache = {}
-            self._spam_decide_cache = _cache
-        if _ck is not None and _ck in _cache:
-            if _cache[_ck] and self._get("spam_hide_cell", True) \
-                    and cell is not None:
-                try:
-                    cell.setVisibility(8)
-                except Exception:
-                    pass
-            return None
-        text = sender = None
-        for attr in ("messageText", "text", "caption"):
-            try:
-                v = getattr(msg, attr)
-                text = str(v() if callable(v) else v)
-                break
-            except Exception:
-                pass
-        for attr in ("getFromChatId", "fromId", "senderId", "dialogId"):
-            try:
-                v = getattr(msg, attr)
-                sender = v() if callable(v) else v
-                break
-            except Exception:
-                pass
-        if not text and not self._get("spam_media", True):
-            return None
-        collapse, count = self.check_message(sender, text=text, media=msg)
-        if _ck is not None:
-            if len(_cache) > 1024:
-                _cache.clear()
-            _cache[_ck] = bool(collapse)
-        if collapse:
-            self._log("刷屏折叠：第 %d 次重复「%s」" % (
-                count, (text or "[图片/贴纸]")[:40]))
-            if self._get("spam_hide_cell", True) and cell is not None:
-                try:
-                    cell.setVisibility(8)  # View.GONE
-                except Exception:
-                    pass
-        return None
-
-
-# ==================================================================
-# 4) downloader：链接下媒体（直链真下；第三方解析可选自备、默认关）
-# ==================================================================
-class _gc_Comp_downloader(_gc__Base):
-    PREFIX = "dl_"
-    TITLE = "链接下载"
-
-    def __init__(self, host):
-        super().__init__(host)
-        self._jobs = {}      # url -> {"cancel": bool, "done": bytes}（正在下）
-        self._lock = threading.Lock()
-        self._queue = queue.Queue()
-        self._qlock = threading.Lock()
-        self._qjobs = {}     # id -> 队列任务 dict（排队/下中/完成/失败/取消）
-        self._qseq = 0
-        self._workers = 0
-
-    def settings_rows(self):
-        return self._rows([
-            self._master("链接下载", "开了菜单里多一项按链接下载"),
-            ("input", "dl_folder", "存到哪个文件夹",
-             "留空存系统下载；填名字就在下载里建子文件夹", "NagramDownloads"),
-            ("switch", "dl_use_parser", "用第三方解析服务",
-             "默认关。开了才把链接发给下面你自备的解析服务，本插件不内置任何解析站", False),
-            ("input", "dl_parser_url", "解析服务地址（自备）",
-             "你自己的 Cobalt 兼容服务地址；没填就只下直链", ""),
-            ("input", "dl_parser_key", "解析服务密钥（自备）",
-             "你的服务要密钥才填，没有就留空", ""),
-            ("selector", "dl_quality", "想要多清楚",
-             "只对解析服务管用，直链下到什么是什么", 0,
-             ["最高", "1080p", "720p", "480p", "只要声音"]),
-            ("input", "dl_max_mb", "最大下多少兆",
-             "超过就停，防下到一半没空间；0 是不限", "0"),
-            ("input", "dl_concurrency", "同时下几个",
-             "其余排队等；1 最稳，最多 4", "1"),
-            ("input", "dl_queue_max", "队列最多排几个",
-             "排满了再点下载会提示先等", "20"),
-        ])
-
-    def on_load(self):
-        super().on_load()
-        self._menu("按链接下载", self._on_menu)
-        self._menu("下载队列状态", self._on_queue_status)
-        self._menu("取消全部下载", self._on_cancel_all)
-
-    def on_unload(self):
-        try:
-            self.cancel_all()
-        except Exception:
-            pass
-        super().on_unload()
-
-    # --- 队列：排队/去重/并发/取消/状态（真实现）---
-    def _concurrency(self):
-        try:
-            return max(1, min(4, int(self._get("dl_concurrency", 1) or 1)))
-        except Exception:
-            return 1
-
-    def _queue_max(self):
-        try:
-            return max(1, min(200, int(self._get("dl_queue_max", 20) or 20)))
-        except Exception:
-            return 20
-
-    def enqueue(self, url, filename=None):
-        """入队，返回任务 dict 副本；同链接排队/下中不重复入队。"""
-        url = str(url or "").strip()
-        if not re.match(r"^https?://", url):
-            raise ValueError("只认 http/https 链接")
-        with self._qlock:
-            for job in self._qjobs.values():
-                if job["url"] == url and job["state"] in ("queued", "running"):
-                    return dict(job, duplicate=True)
-            waiting = sum(1 for j in self._qjobs.values()
-                          if j["state"] in ("queued", "running"))
-            if waiting >= self._queue_max():
-                raise RuntimeError("下载队列满了（%d 个），等下完再加" % waiting)
-            self._qseq += 1
-            job = {"id": self._qseq, "url": url, "filename": filename,
-                   "state": "queued", "progress": 0, "done_bytes": 0,
-                   "dest": None, "error": None, "enqueued_at": time.time(),
-                   "position": waiting + 1}
-            self._qjobs[job["id"]] = job
-            # 历史只留最近 50 条，防无限涨
-            done_ids = [i for i, j in self._qjobs.items()
-                        if j["state"] not in ("queued", "running")]
-            for old in sorted(done_ids)[:-50]:
-                self._qjobs.pop(old, None)
-        self._queue.put(job["id"])
-        self._ensure_workers()
-        self._log("已排队下载（第 %d 个）: %s" % (job["position"], url[:80]))
-        return dict(job)
-
-    def _ensure_workers(self):
-        with self._qlock:
-            want = self._concurrency()
-            while self._workers < want:
-                self._workers += 1
-                threading.Thread(target=self._worker, daemon=True).start()
-
-    def _worker(self):
-        while True:
-            job_id = self._queue.get()
-            try:
-                with self._qlock:
-                    job = self._qjobs.get(job_id)
-                    if job is None or job["state"] == "cancelled":
-                        continue
-                    job["state"] = "running"
-                    url, filename = job["url"], job["filename"]
-                try:
-                    dest = self.download(url) if not filename else\
-                        self.download_direct(url, filename)
-                    with self._qlock:
-                        job.update(state="done", dest=dest, progress=100)
-                    self._log("下载完成: %s" % dest)
-                except Exception as exc:
-                    with self._qlock:
-                        job.update(
-                            state="cancelled" if "已取消" in str(exc) else "failed",
-                            error=str(exc))
-                    self._log("下载%s: %s" % (
-                        "已取消" if job["state"] == "cancelled" else "失败", exc))
-            except Exception as exc:
-                self._log("下载队列出错: %s" % exc)
-            finally:
-                self._queue.task_done()
-
-    def queue_status(self):
-        with self._qlock:
-            jobs = [dict(j) for j in sorted(
-                self._qjobs.values(), key=lambda j: j["id"])]
-        pos = 0
-        for job in jobs:
-            if job["state"] in ("queued", "running"):
-                pos += 1
-                job["position"] = pos
-        return jobs
-
-    def wait_idle(self, timeout=30):
-        """等队列下完（自检/调用方用），超时返回 False。"""
-        deadline = time.time() + timeout
-        while time.time() < deadline:
-            if not any(j["state"] in ("queued", "running")
-                       for j in self.queue_status()):
-                return True
-            time.sleep(0.02)
-        return False
-
-    def cancel_all(self):
-        count = 0
-        for job in self.queue_status():
-            if job["state"] in ("queued", "running") and self.cancel(job["url"]):
-                count += 1
-        return count
-
-    def _on_queue_status(self, *args, **kwargs):
-        jobs = self.queue_status()
-        if not jobs:
-            text = "下载队列是空的"
-        else:
-            text = "\n".join(
-                "#%d [%s] %d%% %s%s" % (
-                    j["id"], j["state"], j["progress"], j["url"][:60],
-                    (" -> " + str(j["dest"])) if j["dest"] else
-                    (("（" + str(j["error"]) + "）") if j["error"] else ""))
-                for j in jobs[-20:])
-        self._show_text("下载队列", text)
-        return jobs
-
-    def _on_cancel_all(self, *args, **kwargs):
-        count = self.cancel_all()
-        self._log("已取消 %d 个下载" % count)
-        return count
-
-    # --- 核心：直链下载（真实现，带取消/限速上限/进度日志）---
-    def download_direct(self, url, filename=None, timeout=30):
-        url = str(url or "").strip()
-        if not re.match(r"^https?://", url):
-            raise ValueError("只认 http/https 链接")
-        folder = str(self._get("dl_folder", "NagramDownloads") or "").strip()
-        dest_dir = os.path.join(_gc__downloads_dir(), _gc__safe_name(folder)) if folder\
-            else _gc__downloads_dir()
-        os.makedirs(dest_dir, exist_ok=True)
-        name = _gc__safe_name(filename or urllib.parse.unquote(
-            urllib.parse.urlparse(url).path.rsplit("/", 1)[-1]), "download.bin")
-        dest = os.path.join(dest_dir, name)
-        part = dest + ".part"
-        try:
-            max_bytes = int(float(self._get("dl_max_mb", 0) or 0) * 1024 * 1024)
-        except Exception:
-            max_bytes = 0
-        job = {"cancel": False, "done": 0}
-        with self._lock:
-            self._jobs[url] = job
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp,\
-                    open(part, "wb") as fh:
-                total = int(resp.headers.get("Content-Length") or 0)
-                last_log = 0
-                while True:
-                    if job["cancel"]:
-                        raise RuntimeError("已取消")
-                    chunk = resp.read(256 * 1024)
-                    if not chunk:
-                        break
-                    fh.write(chunk)
-                    job["done"] += len(chunk)
-                    if max_bytes and job["done"] > max_bytes:
-                        raise RuntimeError("超过设置的最大大小，停了")
-                    with self._qlock:  # 同步队列进度，状态页能看
-                        running = [q for q in self._qjobs.values()
-                                   if q["state"] == "running"]
-                        targets = [q for q in running if q["url"] == url] or\
-                            (running if len(running) == 1 else [])
-                        for qjob in targets:
-                            qjob["done_bytes"] = job["done"]
-                            if total:
-                                qjob["progress"] = job["done"] * 100 // total
-                    if total and job["done"] - last_log > total // 10:
-                        last_log = job["done"]
-                        self._log("下载中 %s：%d%%" % (name, job["done"] * 100 // total))
-            os.replace(part, dest)
-            return dest
-        except Exception:
-            try:
-                os.remove(part)
-            except Exception:
-                pass
-            raise
-        finally:
-            with self._lock:
-                self._jobs.pop(url, None)
-
-    def cancel(self, url):
-        """排队中的直接标取消；正在下的置取消标记，下一块就停。"""
-        found = False
-        with self._qlock:
-            for qjob in self._qjobs.values():
-                if qjob["url"] == url and qjob["state"] == "queued":
-                    qjob["state"] = "cancelled"
-                    found = True
-                elif qjob["url"] == url and qjob["state"] == "running":
-                    found = True
-        with self._lock:
-            job = self._jobs.get(url)
-            if job:
-                job["cancel"] = True
-                found = True
-        return found
-
-    # --- 可选：用户自备的第三方解析服务（默认关）---
-    def resolve_via_parser(self, url, timeout=30):
-        if not self._get("dl_use_parser", False):
-            raise RuntimeError("第三方解析没开（设置里开，并填你自备的服务地址）")
-        base = str(self._get("dl_parser_url", "") or "").strip().rstrip("/")
-        if not base:
-            raise RuntimeError("没填解析服务地址，需自备，本插件不内置解析站")
-        qualities = ["max", "1080", "720", "480", "audio"]
-        try:
-            quality = qualities[int(self._get("dl_quality", 0) or 0)]
-        except Exception:
-            quality = "max"
-        payload = {"url": url, "videoQuality": quality,
-                   "downloadMode": "audio" if quality == "audio" else "auto"}
-        headers = {"Content-Type": "application/json", "Accept": "application/json"}
-        key = str(self._get("dl_parser_key", "") or "").strip()
-        if key:
-            headers["Authorization"] = "Api-Key " + key
-        req = urllib.request.Request(base + "/", data=json.dumps(payload).encode(),
-                                     headers=headers)
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            out = json.loads(resp.read().decode("utf-8", "ignore"))
-        direct = out.get("url") or ""
-        if not direct and out.get("picker"):
-            direct = (out["picker"][0] or {}).get("url") or ""
-        if not direct:
-            raise RuntimeError("解析服务没给出直链: %s" % str(out)[:200])
-        return direct
-
-    def download(self, url):
-        """先试直链；不是直链且开了自备解析，才走解析。"""
-        url = str(url or "").strip()
-        if re.search(r"\.(mp4|mov|mkv|webm|mp3|m4a|ogg|jpg|jpeg|png|webp|gif)"
-                     r"(\?|$)", url, re.I):
-            return self.download_direct(url)
-        if self._get("dl_use_parser", False):
-            return self.download_direct(self.resolve_via_parser(url))
-        # 没开解析也先按直链试一次，很多站给的就是文件本身
-        return self.download_direct(url)
-
-    def _on_menu(self, *args, **kwargs):
-        url = None
-        for a in list(args) + list(kwargs.values()):
-            if isinstance(a, str) and a.startswith("http"):
-                url = a
-                break
-        if not url:
-            self._log("没拿到链接，长按一条带链接的消息再点下载")
-            return None
-        try:
-            return self.enqueue(url)
-        except Exception as exc:
-            self._log("入队失败: %s" % exc)
-            return None
-
-
 # ==================================================================
 # 5) screenshot_privacy：截图前把名字/头像/时间糊掉
 # ==================================================================
@@ -9164,6 +8227,23 @@ class _gc_Comp_screenshot_privacy(_gc__Base):
         super().on_load()
         self._menu("截图隐私：糊上/还原", self._toggle)
         self._menu("截图隐私：这个聊天例外/取消例外", self._toggle_exception)
+        # 遮蔽钩子（此前误写在 _toggle_exception 的 return 之后，
+        # 永不执行）。_hook/_menu 内部都查总开关，关着零挂载；
+        # 回调内再按手动/一直糊模式与例外名单决定是否真糊。
+        name_cb = lambda p: self._mask_name(p)          # noqa: E731
+        # 接口事实：取名字/时间走下面这些宿主方法
+        for cls, method in (
+                ("org.telegram.messenger.UserObject", "getUserName"),
+                ("org.telegram.messenger.UserObject", "getFirstName"),
+                ("org.telegram.ui.Cells.ChatMessageCell", "getAuthorName"),
+                ("org.telegram.ui.Components.ChatAvatarContainer", "getTitle")):
+            self._hook(cls, method, name_cb)
+        self._hook("org.telegram.ui.Cells.ChatMessageCell", "getNameFromDialogId",
+                   lambda p: self._mask_name(p, key="scp_hide_reply_names"))
+        self._hook("org.telegram.ui.Cells.ChatMessageCell", "timeString",
+                   self._mask_time)
+        self._hook("org.telegram.ui.Cells.ChatMessageCell", "setAvatar",
+                   self._mask_avatar)
 
     def fake_name(self, original):
         """同一原名永远同一假名（哈希选名+数字后缀防撞），纯逻辑可测。"""
@@ -9176,7 +8256,12 @@ class _gc_Comp_screenshot_privacy(_gc__Base):
 
     def exception_ids(self):
         raw = str(self._get("scp_exception_ids", "") or "")
-        return set(x.strip() for x in re.split(r"[,，\s]+", raw) if x.strip())
+        cached = self.__dict__.get("_scp_exc_cache")
+        if cached is not None and cached[0] == raw:
+            return cached[1]
+        ids = set(x.strip() for x in re.split(r"[,，\s]+", raw) if x.strip())
+        self.__dict__["_scp_exc_cache"] = (raw, ids)
+        return ids
 
     def set_exception(self, chat_id, exempt=True):
         ids = self.exception_ids()
@@ -9234,20 +8319,6 @@ class _gc_Comp_screenshot_privacy(_gc__Base):
         self._log("这个聊天已设为例外，截图不糊" if exempt
                   else "已取消例外，这个聊天恢复糊")
         return exempt
-        name_cb = lambda p: self._mask_name(p)          # noqa: E731
-        # 接口事实：取名字/时间走下面这些宿主方法
-        for cls, method in (
-                ("org.telegram.messenger.UserObject", "getUserName"),
-                ("org.telegram.messenger.UserObject", "getFirstName"),
-                ("org.telegram.ui.Cells.ChatMessageCell", "getAuthorName"),
-                ("org.telegram.ui.Components.ChatAvatarContainer", "getTitle")):
-            self._hook(cls, method, name_cb)
-        self._hook("org.telegram.ui.Cells.ChatMessageCell", "getNameFromDialogId",
-                   lambda p: self._mask_name(p, key="scp_hide_reply_names"))
-        self._hook("org.telegram.ui.Cells.ChatMessageCell", "timeString",
-                   self._mask_time)
-        self._hook("org.telegram.ui.Cells.ChatMessageCell", "setAvatar",
-                   self._mask_avatar)
 
     def _active(self):
         try:
@@ -9292,920 +8363,7 @@ class _gc_Comp_screenshot_privacy(_gc__Base):
         return None
 
 
-# ==================================================================
-# 6) Hidden_Folder：本地隐藏聊天（密码锁）
-# ==================================================================
-class _gc_Comp_Hidden_Folder(_gc__Base):
-    PREFIX = "hid_"
-    TITLE = "隐藏聊天"
-
-    def __init__(self, host):
-        super().__init__(host)
-        self._unlocked = False
-
-    def settings_rows(self):
-        return self._rows([
-            self._master("隐藏聊天", "开了能把聊天藏起来"),
-            ("input", "hid_passcode_new", "设密码（填完自动存）",
-             "填了就存成加密样子，原密码不留；留空不改", ""),
-            ("switch", "hid_lock_on_load", "每次打开先锁着",
-             "开了重启后要输密码才看得见藏的聊天", True),
-            ("switch", "hid_hide_unread", "未读数也不算藏的",
-             "简化版只记日志，角标数字可能还会算上", False),
-            ("switch", "hid_hide_search", "搜索里也藏",
-             "锁着时搜索结果里也不出现藏的聊天", True),
-            ("switch", "hid_notification_log", "记通知日志",
-             "默认关。开了只记藏的聊天编号和时间，不记消息内容", False),
-            ("input", "hid_notification_log_max", "通知日志最多留几条",
-             "超了自动删最旧的", "50"),
-            ("text", None, "藏了几个聊天",
-             "在聊天长按菜单里点「藏起这个聊天」增减", None),
-        ])
-
-    def on_load(self):
-        super().on_load()
-        self._unlocked = not self._get("hid_lock_on_load", True)
-        # 设置页填的新密码转成哈希存，原值清掉
-        pending = str(self._get("hid_passcode_new", "") or "")
-        if pending:
-            self.set_passcode(pending)
-            self._set("hid_passcode_new", "")
-        self._menu("藏起/放出这个聊天", self._on_toggle_chat)
-        self._menu("隐藏聊天：上锁/解锁", self._on_lock_toggle)
-        self._menu("查看隐藏通知日志", self._on_show_notification_log)
-        # 接口事实：聊天列表数据走 DialogsActivity.getDialogsArray
-        self._hook("org.telegram.ui.DialogsActivity", "getDialogsArray",
-                   self._filter_dialogs)
-        # 搜索隐藏：搜索适配器/控制器候选口，挂不上只记日志不崩
-        for cls, method in (
-                ("org.telegram.ui.Adapters.DialogsSearchAdapter", "searchDialogs"),
-                ("org.telegram.ui.Adapters.DialogsSearchAdapter", "search"),
-                ("org.telegram.messenger.MessagesController", "searchDialogs")):
-            self._hook(cls, method, self._filter_search)
-        # 通知日志：通知控制器候选口，只记录不拦截（静默未做，见清单）
-        for cls, method in (
-                ("org.telegram.messenger.NotificationsController",
-                 "processNewMessage"),
-                ("org.telegram.messenger.NotificationsController",
-                 "showNotification"),
-                ("org.telegram.messenger.NotificationsController",
-                 "processLoadedUnreadMessages")):
-            self._hook(cls, method, self._on_notification)
-
-    # --- 密码（只存加盐哈希）---
-    def set_passcode(self, code):
-        salt = hashlib.sha256(os.urandom(16)).hexdigest()[:16]
-        digest = hashlib.sha256((salt + str(code)).encode()).hexdigest()
-        self._set("hid_passcode_hash", salt + "$" + digest)
-
-    def verify(self, code):
-        stored = str(self._get("hid_passcode_hash", "") or "")
-        if not stored:
-            return True  # 没设密码就不拦
-        try:
-            salt, digest = stored.split("$", 1)
-        except Exception:
-            return False
-        return hashlib.sha256((salt + str(code)).encode()).hexdigest() == digest
-
-    def unlock(self, code):
-        self._unlocked = self.verify(code)
-        return self._unlocked
-
-    def lock(self):
-        self._unlocked = False
-
-    # --- 藏的名单（存设置，逗号分隔 id）---
-    def hidden_ids(self):
-        raw = str(self._get("hid_chat_ids", "") or "")
-        return set(x.strip() for x in raw.split(",") if x.strip())
-
-    def set_hidden(self, chat_id, hide=True):
-        ids = self.hidden_ids()
-        (ids.add if hide else ids.discard)(str(chat_id))
-        self._set("hid_chat_ids", ",".join(sorted(ids)))
-        return ids
-
-    def is_hidden(self, chat_id):
-        return str(chat_id) in self.hidden_ids()
-
-    def filter_ids(self, chat_ids):
-        """锁着时把藏的剔掉；解锁了原样返回。（纯逻辑可测）"""
-        if self._unlocked:
-            return list(chat_ids)
-        hidden = self.hidden_ids()
-        return [c for c in chat_ids if str(c) not in hidden]
-
-    def filter_search_ids(self, chat_ids):
-        """搜索结果过滤：关了 hid_hide_search 就不拦。"""
-        if not self._get("hid_hide_search", True):
-            return list(chat_ids)
-        return self.filter_ids(chat_ids)
-
-    def _filter_search(self, param):
-        if self._unlocked or not self._get("hid_hide_search", True):
-            return None
-        return self._filter_dialogs(param)
-
-    # --- 通知日志（只记编号/时间/类型，不记内容；不拦截通知本身）---
-    def notification_log(self):
-        try:
-            rows = json.loads(str(
-                self._get("hid_notification_log_json", "") or "[]"))
-            return rows if isinstance(rows, list) else []
-        except Exception:
-            return []
-
-    def record_notification(self, chat_id, when=None, kind="message"):
-        """藏的聊天在锁着时来通知才记；开关关/解锁/没藏都不记。"""
-        if not self._get("hid_notification_log", False):
-            return None
-        if self._unlocked or not self.is_hidden(chat_id):
-            return None
-        try:
-            cap = max(1, min(500, int(
-                self._get("hid_notification_log_max", 50) or 50)))
-        except Exception:
-            cap = 50
-        entry = {"chat_id": str(chat_id),
-                 "time": int(when if when is not None else time.time()),
-                 "kind": str(kind or "message")[:30]}
-        rows = (self.notification_log() + [entry])[-cap:]
-        self._set("hid_notification_log_json", json.dumps(rows))
-        self._log("隐藏聊天有新通知（编号 %s，已记日志）" % chat_id)
-        return entry
-
-    def clear_notification_log(self):
-        self._set("hid_notification_log_json", "[]")
-        return True
-
-    def _on_notification(self, param):
-        try:
-            cid = self._extract_chat_id(_gc__param_args(param), {})
-            if cid is None:
-                obj = _gc__param_this(param)
-                cid = self._extract_chat_id([obj], {}) if obj is not None else None
-            if cid is not None:
-                self.record_notification(cid)
-        except Exception as exc:
-            self._log("记通知日志失败: %s" % exc)
-        return None
-
-    def _on_show_notification_log(self, *args, **kwargs):
-        rows = self.notification_log()
-        if not rows:
-            text = "没有隐藏通知日志（先在设置里打开「记通知日志」）"
-        else:
-            text = "\n".join(
-                "%s 聊天 %s（%s）" % (
-                    time.strftime("%m-%d %H:%M", time.localtime(r.get("time", 0))),
-                    r.get("chat_id"), r.get("kind")) for r in rows[-30:])
-        self._show_text("隐藏通知日志", text)
-        return rows
-
-    def _filter_dialogs(self, param):
-        if self._unlocked:
-            return None
-        result = _gc__param_result(param)
-        if result is None:
-            return None
-        hidden = self.hidden_ids()
-        if not hidden:
-            return None
-        try:
-            kept = []
-            for item in list(result):
-                cid = None
-                for attr in ("dialogId", "id", "chatId", "getDialogId"):
-                    try:
-                        v = getattr(item, attr)
-                        cid = v() if callable(v) else v
-                        break
-                    except Exception:
-                        pass
-                if str(cid) not in hidden:
-                    kept.append(item)
-            _gc__param_set_result(param, kept)
-        except Exception as exc:
-            self._log("过滤聊天列表失败: %s" % exc)
-        return None
-
-    def _extract_chat_id(self, args, kwargs):
-        stack = list(args) + list(kwargs.values())
-        seen = set()
-        while stack:
-            a = stack.pop(0)
-            if a is None or id(a) in seen:
-                continue
-            seen.add(id(a))
-            if isinstance(a, (int, str)) and str(a).lstrip("-").isdigit():
-                return str(a)
-            for attr in ("dialogId", "chatId", "getDialogId", "getChatId"):
-                try:
-                    v = getattr(a, attr)
-                    v = v() if callable(v) else v
-                    if v is not None and str(v).lstrip("-").isdigit():
-                        return str(v)
-                except Exception:
-                    pass
-            if any(k in type(a).__name__ for k in ("Dialog", "Chat", "User")):
-                try:
-                    v = getattr(a, "id")
-                    v = v() if callable(v) else v
-                    if v is not None and str(v).lstrip("-").isdigit():
-                        return str(v)
-                except Exception:
-                    pass
-            for attr in ("messageObject", "message", "dialog", "chat"):
-                try:
-                    v = getattr(a, attr)
-                    stack.append(v() if callable(v) else v)
-                except Exception:
-                    pass
-            if len(seen) > 30:
-                break
-        return None
-
-    def _on_toggle_chat(self, *args, **kwargs):
-        cid = self._extract_chat_id(args, kwargs)
-        if not cid:
-            self._log("没拿到这个聊天的编号")
-            return None
-        now_hidden = not self.is_hidden(cid)
-        self.set_hidden(cid, now_hidden)
-        self._log("已藏起这个聊天" if now_hidden else "已放出这个聊天")
-        return now_hidden
-
-    def _on_lock_toggle(self, *args, **kwargs):
-        code = ""
-        for a in list(args) + list(kwargs.values()):
-            if isinstance(a, str):
-                code = a
-                break
-        if self._unlocked:
-            self.lock()
-            self._log("已上锁，藏的聊天看不见了")
-        else:
-            ok = self.unlock(code)
-            self._log("已解锁" if ok else "密码不对，没解锁")
-        return self._unlocked
-
-
-# ==================================================================
-# 7) networktools：网络小工具命令（.zhelp 看清单）
-# ==================================================================
-class _gc_Comp_networktools(_gc__Base):
-    PREFIX = "net_"
-    TITLE = "网络工具"
-
-    COMMANDS = (".zhelp", ".dns", ".dig", ".ping", ".tcp", ".whois",
-                ".ipcalc", ".cidr", ".hash", ".b64", ".url", ".json",
-                ".curl", ".header", ".redirects", ".cert", ".myip",
-                # 本机可算（不联网）：jwt/mac/puny 等纯逻辑
-                ".jwt", ".mac", ".puny", ".uuid", ".pass", ".ts", ".calc",
-                ".hex", ".rot13", ".rev", ".len", ".ip", ".morse",
-                ".color", ".cron", ".chmod", ".bytes", ".httpstatus",
-                ".mime", ".ptr")
-
-    def settings_rows(self):
-        return self._rows([
-            self._master("网络工具", "开了能用 .zhelp 这类命令"),
-            ("switch", "net_external_enabled", "允许查外部接口",
-             "默认关。开了 .myip/.dig 才去问外部服务，本机能算的不受影响", False),
-            ("input", "net_timeout_sec", "等多久算超时（秒）",
-             "查不到就别死等", "8"),
-            ("switch", "net_log_result", "结果记日志",
-             "关了只返回不记", True),
-        ])
-
-    def on_load(self):
-        super().on_load()
-        self._menu("网络工具说明", lambda *a, **k: self._log(self.help_text()))
-        # 接口事实：发消息走 MessagesController.sendMessage
-        self._hook("org.telegram.messenger.MessagesController", "sendMessage",
-                   self._on_send)
-
-    def _timeout(self):
-        try:
-            return max(1, int(self._get("net_timeout_sec", 8) or 8))
-        except Exception:
-            return 8
-
-    def help_text(self):
-        return ("可用命令: " + " ".join(self.COMMANDS) +
-                "\n例: .dns example.com / .tcp example.com 443 / "
-                ".hash 你好 / .ipcalc 192.168.1.0/24"
-                "\n本机算（不联网）: .jwt 令牌 / .mac AA:BB:CC:DD:EE:FF / "
-                ".puny 中文.com / .calc 1+2*3 / .ts 1700000000 / .uuid")
-
-    def _on_send(self, param):
-        for a in _gc__param_args(param):
-            if isinstance(a, str) and a.strip().startswith("."):
-                result = self.handle_command(a.strip())
-                if result:
-                    self._log(result)
-                return None
-        return None
-
-    # --- 核心：命令分发（纯逻辑 + 标准库网络，真实现子集）---
-    def handle_command(self, text):
-        parts = str(text or "").strip().split()
-        if not parts:
-            return ""
-        cmd, args = parts[0].lower(), parts[1:]
-        arg = args[0] if args else ""
-        try:
-            if cmd == ".zhelp":
-                return self.help_text()
-            if cmd in (".dns", ".dig"):
-                return self._cmd_dns(arg)
-            if cmd == ".ping":
-                return self._cmd_ping(arg)
-            if cmd == ".tcp":
-                return self._cmd_tcp(arg, args[1] if len(args) > 1 else "443")
-            if cmd == ".whois":
-                return self._cmd_whois(arg)
-            if cmd in (".ipcalc", ".cidr"):
-                return self._cmd_ipcalc(arg)
-            if cmd == ".hash":
-                raw = " ".join(args).encode()
-                return "md5=%s\nsha1=%s\nsha256=%s" % (
-                    hashlib.md5(raw).hexdigest(),
-                    hashlib.sha1(raw).hexdigest(),
-                    hashlib.sha256(raw).hexdigest())
-            if cmd == ".b64":
-                raw = " ".join(args)
-                try:
-                    return base64.b64decode(raw, validate=True).decode(
-                        "utf-8", "ignore")
-                except Exception:
-                    return base64.b64encode(raw.encode()).decode()
-            if cmd == ".url":
-                raw = " ".join(args)
-                return urllib.parse.unquote(raw) if "%" in raw\
-                    else urllib.parse.quote(raw)
-            if cmd == ".json":
-                return json.dumps(json.loads(" ".join(args)),
-                                  ensure_ascii=False, indent=2)
-            if cmd in (".curl", ".header", ".redirects"):
-                return self._cmd_http(arg, cmd)
-            if cmd == ".cert":
-                return self._cmd_cert(arg)
-            if cmd == ".myip":
-                return self._cmd_myip()
-            # --- 本机可算（纯逻辑，不联网、不需 key）---
-            if cmd == ".jwt":
-                return self._cmd_jwt(arg)
-            if cmd == ".mac":
-                return self._cmd_mac(arg)
-            if cmd == ".puny":
-                return self._cmd_puny(arg)
-            if cmd == ".uuid":
-                return self._cmd_uuid(arg)
-            if cmd in (".pass", ".password"):
-                return self._cmd_pass(arg)
-            if cmd in (".ts", ".timestamp"):
-                return self._cmd_ts(" ".join(args))
-            if cmd == ".calc":
-                return self._cmd_calc(" ".join(args))
-            if cmd == ".hex":
-                return self._cmd_hex(" ".join(args))
-            if cmd == ".rot13":
-                return codecs.encode(" ".join(args), "rot_13")
-            if cmd == ".rev":
-                return " ".join(args)[::-1]
-            if cmd == ".len":
-                raw = " ".join(args)
-                return "字符 %d / 词 %d / 字节(UTF-8) %d" % (
-                    len(raw), len(raw.split()), len(raw.encode()))
-            if cmd == ".ip":
-                return self._cmd_ip(arg)
-            if cmd == ".morse":
-                return self._cmd_morse(" ".join(args))
-            if cmd == ".color":
-                return self._cmd_color(arg)
-            if cmd == ".cron":
-                return self._cmd_cron(" ".join(args))
-            if cmd == ".chmod":
-                return self._cmd_chmod(arg)
-            if cmd == ".bytes":
-                return self._cmd_bytes(arg)
-            if cmd == ".httpstatus":
-                return self._cmd_httpstatus(arg)
-            if cmd == ".mime":
-                return self._cmd_mime(arg)
-            if cmd == ".ptr":
-                return self._cmd_ptr(arg)
-            return "不认识这个命令，发 .zhelp 看清单"
-        except Exception as exc:
-            return "查失败了: %s" % exc
-
-    def _cmd_dns(self, host):
-        host = re.sub(r"^https?://", "", host).split("/")[0]
-        if not host:
-            return "用法: .dns 域名"
-        infos = socket.getaddrinfo(host, None)
-        addrs = sorted(set(i[4][0] for i in infos))
-        out = "%s -> %s" % (host, ", ".join(addrs) or "没解析到")
-        if self._get("net_external_enabled", False):
-            try:  # 外部 DoH，可选
-                url = "https://dns.google/resolve?name=%s&type=A" %\
-                    urllib.parse.quote(host)
-                with urllib.request.urlopen(url, timeout=self._timeout()) as r:
-                    data = json.loads(r.read().decode())
-                extra = [a.get("data") for a in data.get("Answer") or []]
-                if extra:
-                    out += "\nDoH: " + ", ".join(str(x) for x in extra)
-            except Exception as exc:
-                out += "\nDoH 查失败: %s" % exc
-        return out
-
-    def _cmd_ping(self, host):
-        host = re.sub(r"^https?://", "", host).split("/")[0].split(":")[0]
-        if not host:
-            return "用法: .ping 域名或IP"
-        times = []
-        for _ in range(3):  # 无 root 用 TCP 握手计时代替 ICMP
-            start = time.time()
-            try:
-                with socket.create_connection((host, 443),
-                                              timeout=self._timeout()):
-                    times.append((time.time() - start) * 1000)
-            except Exception:
-                try:
-                    with socket.create_connection((host, 80),
-                                                  timeout=self._timeout()):
-                        times.append((time.time() - start) * 1000)
-                except Exception:
-                    pass
-        if not times:
-            return "%s 连不上（443/80 都不通）" % host
-        return "%s 通了，平均 %.0fms（TCP 测的，不是真 ping）" % (
-            host, sum(times) / len(times))
-
-    def _cmd_tcp(self, host, port):
-        if not host:
-            return "用法: .tcp 域名 端口"
-        port = int(port)
-        start = time.time()
-        try:
-            with socket.create_connection((host, port), timeout=self._timeout()):
-                return "%s:%d 开着（%.0fms）" % (host, port,
-                                                 (time.time() - start) * 1000)
-        except Exception as exc:
-            return "%s:%d 没开或连不上: %s" % (host, port, exc)
-
-    def _cmd_whois(self, domain):
-        domain = re.sub(r"^https?://", "", domain).split("/")[0]
-        if not domain:
-            return "用法: .whois 域名"
-        with socket.create_connection(("whois.iana.org", 43),
-                                      timeout=self._timeout()) as sock:
-            sock.sendall((domain + "\r\n").encode())
-            data = b""
-            while True:
-                chunk = sock.recv(4096)
-                if not chunk:
-                    break
-                data += chunk
-                if len(data) > 20000:
-                    break
-        text = data.decode("utf-8", "ignore")
-        keep = [ln for ln in text.splitlines()
-                if any(k in ln.lower() for k in
-                       ("domain", "registrar", "created", "expiry",
-                        "expires", "status", "refer"))]
-        return "\n".join(keep[:20]) or text[:1000]
-
-    def _cmd_ipcalc(self, cidr):
-        if not cidr:
-            return "用法: .ipcalc 192.168.1.0/24"
-        net = ipaddress.ip_network(cidr, strict=False)
-        hosts = net.num_addresses - 2 if net.version == 4 and net.prefixlen < 31\
-            else net.num_addresses
-        first = net.network_address + 1 if hosts > 0 and net.prefixlen < 31\
-            else net.network_address
-        last = net.broadcast_address - 1 if hosts > 0 and net.prefixlen < 31\
-            else net.broadcast_address
-        return ("网段 %s\n掩码 %s\n广播 %s\n可用地址 %d 个（%s - %s）" % (
-            net, getattr(net, "netmask", "-"),
-            getattr(net, "broadcast_address", "-"), max(0, hosts),
-            first, last))
-
-    def _cmd_http(self, url, cmd):
-        if not url:
-            return "用法: %s 网址" % cmd
-        if not url.startswith("http"):
-            url = "https://" + url
-        chain = []
-
-        class _NoRedirect(urllib.request.HTTPRedirectHandler):
-            def redirect_request(self, req, fp, code, msg, headers, newurl):
-                chain.append("%s -> %s" % (code, newurl))
-                return super().redirect_request(req, fp, code, msg,
-                                                headers, newurl)
-        opener = urllib.request.build_opener(_NoRedirect)
-        req = urllib.request.Request(url, method="HEAD",
-                                     headers={"User-Agent": "Mozilla/5.0"})
-        try:
-            with opener.open(req, timeout=self._timeout()) as resp:
-                head = "%s %s" % (resp.status, resp.geturl())
-                headers = "\n".join("%s: %s" % kv for kv in resp.headers.items())
-        except urllib.error.HTTPError as exc:
-            head = "%s %s" % (exc.code, url)
-            headers = "\n".join("%s: %s" % kv for kv in (exc.headers or {}).items())
-        if cmd == ".redirects":
-            return "\n".join(chain) or "没跳转，直达"
-        if cmd == ".header":
-            return head + "\n" + headers
-        return head + ("\n跳转: " + " ; ".join(chain) if chain else "")
-
-    def _cmd_cert(self, host):
-        host = re.sub(r"^https?://", "", host).split("/")[0].split(":")[0]
-        if not host:
-            return "用法: .cert 域名"
-        ctx = ssl.create_default_context()
-        with socket.create_connection((host, 443), timeout=self._timeout()) as raw:
-            with ctx.wrap_socket(raw, server_hostname=host) as tls:
-                cert = tls.getpeercert()
-        subject = dict(x[0] for x in cert.get("subject") or [])
-        issuer = dict(x[0] for x in cert.get("issuer") or [])
-        return ("域名 %s\n颁发给 %s\n颁发者 %s\n到期 %s" % (
-            host, subject.get("commonName", "-"),
-            issuer.get("organizationName", issuer.get("commonName", "-")),
-            cert.get("notAfter", "-")))
-
-    def _cmd_myip(self):
-        if not self._get("net_external_enabled", False):
-            return "查自己公网 IP 要问外部服务，先在设置里打开「允许查外部接口」"
-        with urllib.request.urlopen("https://api.ipify.org",
-                                    timeout=self._timeout()) as resp:
-            return "你的公网 IP: " + resp.read().decode().strip()
-
-    # --- 本机可算命令（纯逻辑，不联网）---
-    @staticmethod
-    def _b64url_decode(seg):
-        seg = seg.strip().replace("-", "+").replace("_", "/")
-        seg += "=" * (-len(seg) % 4)
-        return base64.b64decode(seg)
-
-    def _cmd_jwt(self, token):
-        if not token:
-            return "用法: .jwt 令牌（只解码看内容，不验签，别把真令牌发给别人）"
-        parts = token.split(".")
-        if len(parts) != 3:
-            return "这不像 JWT（应是三段用 . 分隔）"
-        header = json.loads(self._b64url_decode(parts[0]).decode("utf-8", "ignore"))
-        payload = json.loads(self._b64url_decode(parts[1]).decode("utf-8", "ignore"))
-        lines = ["算法 %s / 类型 %s" % (header.get("alg", "-"),
-                                        header.get("typ", "-")),
-                 "内容: " + json.dumps(payload, ensure_ascii=False)]
-        now = int(time.time())
-        for key, label in (("iat", "签发"), ("nbf", "生效"), ("exp", "过期")):
-            if isinstance(payload.get(key), (int, float)):
-                ts = int(payload[key])
-                when = datetime.datetime.fromtimestamp(
-                    ts, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
-                extra = ""
-                if key == "exp":
-                    extra = "（已过期）" if ts < now else\
-                        "（还剩 %d 分钟）" % ((ts - now) // 60)
-                lines.append("%s %s%s" % (label, when, extra))
-        lines.append("注：只解码，未验签，不能证明令牌是真的")
-        return "\n".join(lines)
-
-    def _cmd_mac(self, raw):
-        if not raw:
-            return "用法: .mac AA:BB:CC:DD:EE:FF"
-        hexpart = re.sub(r"[:\-.\s]", "", raw.strip())
-        if not re.fullmatch(r"[0-9a-fA-F]{12}", hexpart):
-            return "这不像 MAC 地址（应是 12 位十六进制）"
-        octets = [int(hexpart[i:i + 2], 16) for i in range(0, 12, 2)]
-        norm = ":".join("%02X" % o for o in octets)
-        kind = "广播" if octets == [255] * 6 else\
-            ("组播" if octets[0] & 1 else "单播")
-        admin = "本地管理（多半是随机/虚拟的）" if octets[0] & 2\
-            else "全球唯一（厂商烧录）"
-        return ("MAC %s\n厂商前缀(OUI) %s\n类型 %s / %s\n"
-                "注：厂商名要查外部库，本机只给前缀" % (
-                    norm, ":".join("%02X" % o for o in octets[:3]),
-                    kind, admin))
-
-    def _cmd_puny(self, domain):
-        if not domain:
-            return "用法: .puny 中文.com 或 .puny xn--fiqs8s.com"
-        domain = re.sub(r"^https?://", "", domain).split("/")[0].strip(".")
-        labels = domain.split(".")
-        if any(l.lower().startswith("xn--") for l in labels):
-            decoded = ".".join(
-                l.encode("ascii").decode("idna") if l.lower().startswith("xn--")
-                else l for l in labels)
-            return "Punycode %s\n解码 %s" % (domain, decoded)
-        encoded = ".".join(
-            l.encode("idna").decode("ascii") if any(ord(c) > 127 for c in l)
-            else l for l in labels)
-        return "域名 %s\nPunycode %s" % (domain, encoded)
-
-    def _cmd_uuid(self, arg):
-        try:
-            count = max(1, min(10, int(arg or 1)))
-        except Exception:
-            count = 1
-        return "\n".join(str(uuid.uuid4()) for _ in range(count))
-
-    def _cmd_pass(self, arg):
-        try:
-            length = max(8, min(128, int(arg or 20)))
-        except Exception:
-            length = 20
-        alphabet = string.ascii_letters + string.digits + "!@#$%^&*-_=+"
-        return "".join(secrets.choice(alphabet) for _ in range(length))
-
-    def _cmd_ts(self, raw):
-        raw = (raw or "").strip()
-        if not raw:
-            now = int(time.time())
-            return "现在 %d（%s）" % (now, datetime.datetime.fromtimestamp(
-                now).strftime("%Y-%m-%d %H:%M:%S 本地"))
-        if re.fullmatch(r"-?\d+(\.\d+)?", raw):
-            value = float(raw)
-            unit = "秒"
-            if abs(value) >= 1e17:
-                value, unit = value / 1e9, "纳秒"
-            elif abs(value) >= 1e14:
-                value, unit = value / 1e6, "微秒"
-            elif abs(value) >= 1e11:
-                value, unit = value / 1e3, "毫秒"
-            dt = datetime.datetime.fromtimestamp(value)
-            utc = datetime.datetime.fromtimestamp(
-                value, datetime.timezone.utc)
-            return ("%s 时间戳 %s\n本地 %s\nUTC %s" % (
-                unit, raw, dt.strftime("%Y-%m-%d %H:%M:%S"),
-                utc.strftime("%Y-%m-%d %H:%M:%S")))
-        dt = datetime.datetime.fromisoformat(raw.replace("Z", "+00:00"))
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=datetime.timezone.utc)
-        return "%s\n时间戳 %d" % (raw, int(dt.timestamp()))
-
-    def _cmd_calc(self, expr):
-        if not expr:
-            return "用法: .calc 1+2*3（支持 + - * / // % ** 和括号）"
-        if len(expr) > 200:
-            return "式子太长"
-        ops = {ast.Add: operator.add, ast.Sub: operator.sub,
-               ast.Mult: operator.mul, ast.Div: operator.truediv,
-               ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod,
-               ast.Pow: operator.pow, ast.USub: operator.neg,
-               ast.UAdd: operator.pos}
-        funcs = {"sqrt": lambda x: x ** 0.5, "abs": abs, "round": round,
-                 "min": min, "max": max}
-
-        def ev(node):
-            if isinstance(node, ast.Expression):
-                return ev(node.body)
-            if isinstance(node, ast.Constant) and\
-                    isinstance(node.value, (int, float)):
-                return node.value
-            if isinstance(node, ast.BinOp) and type(node.op) in ops:
-                left, right = ev(node.left), ev(node.right)
-                if isinstance(node.op, ast.Pow) and abs(right) > 1000:
-                    raise ValueError("指数太大")
-                result = ops[type(node.op)](left, right)
-                if abs(result) > 1e308:
-                    raise ValueError("结果太大")
-                return result
-            if isinstance(node, ast.UnaryOp) and type(node.op) in ops:
-                return ops[type(node.op)](ev(node.operand))
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)\
-                    and node.func.id in funcs:
-                return funcs[node.func.id](*[ev(a) for a in node.args])
-            raise ValueError("只认数字和 + - * / // % ** 括号、sqrt/abs/round/min/max")
-        result = ev(ast.parse(expr, mode="eval"))
-        if isinstance(result, float) and result.is_integer():
-            result = int(result)
-        return "%s = %s" % (expr, result)
-
-    def _cmd_hex(self, raw):
-        if not raw:
-            return "用法: .hex 你好 或 .hex e4bda0e5a5bd"
-        compact = re.sub(r"\s+", "", raw)
-        if re.fullmatch(r"[0-9a-fA-F]+", compact) and len(compact) % 2 == 0\
-                and any(c.isdigit() for c in compact):
-            try:
-                return bytes.fromhex(compact).decode("utf-8")
-            except Exception:
-                pass
-        return raw.encode().hex()
-
-    def _cmd_ip(self, raw):
-        if not raw:
-            return "用法: .ip 192.168.1.1"
-        ip = ipaddress.ip_address(raw.strip())
-        kinds = []
-        for flag, label in ((ip.is_private, "私有"), (ip.is_global, "公网"),
-                            (ip.is_loopback, "回环"), (ip.is_link_local, "链路本地"),
-                            (ip.is_multicast, "组播"), (ip.is_reserved, "保留"),
-                            (ip.is_unspecified, "未指定")):
-            if flag:
-                kinds.append(label)
-        return ("IP %s（IPv%d）\n类型 %s\n反向域名 %s" % (
-            ip, ip.version, "/".join(kinds) or "普通",
-            ip.reverse_pointer))
-
-    _MORSE = {c: m for c, m in zip(
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
-        (".-", "-...", "-.-.", "-..", ".", "..-.", "--.", "....", "..",
-         ".---", "-.-", ".-..", "--", "-.", "---", ".--.", "--.-", ".-.",
-         "...", "-", "..-", "...-", ".--", "-..-", "-.--", "--..",
-         "-----", ".----", "..---", "...--", "....-", ".....", "-....",
-         "--...", "---..", "----."))}
-
-    def _cmd_morse(self, raw):
-        if not raw:
-            return "用法: .morse SOS 或 .morse ... --- ..."
-        if re.fullmatch(r"[.\-/ ]+", raw):
-            reverse = {v: k for k, v in self._MORSE.items()}
-            return " ".join(
-                "".join(reverse.get(code, "?") for code in word.split())
-                for word in raw.split("/"))
-        return " / ".join(
-            " ".join(self._MORSE.get(c, "?") for c in word.upper())
-            for word in raw.split())
-
-    def _cmd_color(self, raw):
-        if not raw:
-            return "用法: .color #ff8800 或 .color 255,136,0"
-        raw = raw.strip()
-        if "," in raw:
-            r, g, b = [max(0, min(255, int(x))) for x in raw.split(",")[:3]]
-        else:
-            hexpart = raw.lstrip("#")
-            if len(hexpart) == 3:
-                hexpart = "".join(c * 2 for c in hexpart)
-            if not re.fullmatch(r"[0-9a-fA-F]{6}", hexpart):
-                return "这不像颜色（#rrggbb 或 r,g,b）"
-            r, g, b = (int(hexpart[i:i + 2], 16) for i in (0, 2, 4))
-        h, light, sat = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
-        return ("#%02X%02X%02X\nRGB %d,%d,%d\nHSL %d,%d%%,%d%%" % (
-            r, g, b, r, g, b, round(h * 360), round(sat * 100),
-            round(light * 100)))
-
-    def _cmd_cron(self, raw):
-        parts = (raw or "").split()
-        if len(parts) != 5:
-            return "用法: .cron 分 时 日 月 周（如 .cron 30 8 * * 1-5）"
-        labels = ("分钟", "小时", "日", "月", "星期")
-        ranges = ((0, 59), (0, 23), (1, 31), (1, 12), (0, 7))
-        lines = []
-        for label, field, (lo, hi) in zip(labels, parts, ranges):
-            if field == "*":
-                desc = "每" + label
-            elif field.startswith("*/"):
-                desc = "每 %s %s" % (field[2:], label)
-            else:
-                for piece in field.split(","):
-                    for num in piece.split("-"):
-                        if num.isdigit() and not lo <= int(num) <= hi:
-                            return "%s %s 超出范围 %d-%d" % (label, num, lo, hi)
-                desc = field
-            lines.append("%s: %s" % (label, desc))
-        return "\n".join(lines)
-
-    def _cmd_chmod(self, raw):
-        if not re.fullmatch(r"[0-7]{3,4}", raw or ""):
-            return "用法: .chmod 755"
-        digits = raw[-3:]
-        out = ""
-        for d in digits:
-            v = int(d)
-            out += ("r" if v & 4 else "-") + ("w" if v & 2 else "-") +\
-                ("x" if v & 1 else "-")
-        special = ""
-        if len(raw) == 4 and raw[0] != "0":
-            special = "（特殊位 %s：setuid/setgid/sticky）" % raw[0]
-        return "%s = %s%s" % (raw, out, special)
-
-    def _cmd_bytes(self, raw):
-        match = re.fullmatch(r"([\d.]+)\s*([kmgtp]?i?b?)?", (raw or "").lower())
-        if not match:
-            return "用法: .bytes 1536 或 .bytes 1.5mb"
-        value = float(match.group(1))
-        unit = match.group(2) or ""
-        mult = {"": 1, "b": 1, "k": 1000, "kb": 1000, "kib": 1024,
-                "m": 1000 ** 2, "mb": 1000 ** 2, "mib": 1024 ** 2,
-                "g": 1000 ** 3, "gb": 1000 ** 3, "gib": 1024 ** 3,
-                "t": 1000 ** 4, "tb": 1000 ** 4, "tib": 1024 ** 4,
-                "p": 1000 ** 5, "pb": 1000 ** 5, "pib": 1024 ** 5}
-        if unit not in mult:
-            return "不认识这个单位，用 b/kb/mb/gb/tb 或 kib/mib/gib"
-        total = value * mult[unit]
-        human = total
-        for name in ("B", "KB", "MB", "GB", "TB", "PB"):
-            if human < 1000 or name == "PB":
-                return "%s = %d 字节 ≈ %.2f %s" % (raw, total, human, name)
-            human /= 1000
-
-    _HTTP_STATUS = {200: "OK 成功", 201: "Created 已创建", 204: "No Content 无内容",
-                    301: "Moved Permanently 永久跳转", 302: "Found 临时跳转",
-                    304: "Not Modified 没变，用缓存", 400: "Bad Request 请求有问题",
-                    401: "Unauthorized 没登录/没凭证", 403: "Forbidden 禁止访问",
-                    404: "Not Found 找不到", 405: "Method Not Allowed 方法不对",
-                    408: "Request Timeout 请求超时", 409: "Conflict 冲突",
-                    410: "Gone 已删除", 413: "Payload Too Large 太大",
-                    418: "I'm a teapot 茶壶（玩笑码）",
-                    429: "Too Many Requests 太频繁，被限流",
-                    500: "Internal Server Error 服务器出错",
-                    502: "Bad Gateway 网关坏了", 503: "Service Unavailable 服务不可用",
-                    504: "Gateway Timeout 网关超时"}
-
-    def _cmd_httpstatus(self, raw):
-        try:
-            code = int(raw)
-        except Exception:
-            return "用法: .httpstatus 404"
-        return "%d %s" % (code, self._HTTP_STATUS.get(code, "（常见表里没有这个码）"))
-
-    def _cmd_mime(self, raw):
-        if not raw:
-            return "用法: .mime png"
-        ext = raw if raw.startswith(".") else "." + raw.rsplit(".", 1)[-1]
-        guess, _enc = mimetypes.guess_type("file" + ext.lower())
-        return "%s -> %s" % (ext, guess or "不知道这个扩展名")
-
-    def _cmd_ptr(self, raw):
-        if not raw:
-            return "用法: .ptr 8.8.8.8"
-        ipaddress.ip_address(raw.strip())  # 先验格式
-        name, _aliases, _addrs = socket.gethostbyaddr(raw.strip())
-        return "%s -> %s" % (raw, name)
-
-
-# ==================================================================
-# 8) unlimited_select：去掉多选 100 条上限
-# ==================================================================
-class _gc_Comp_unlimited_select(_gc__Base):
-    PREFIX = "usel_"
-    TITLE = "多选不限量"
-
-    def settings_rows(self):
-        return self._rows([
-            self._master("多选不限量", "开了选消息不再卡 100 条"),
-            ("switch", "usel_allow_delete", "删的时候也放行",
-             "选了几百条一起删也别拦（删之前自己确认好）", True),
-            ("switch", "usel_log_count", "记一下选了几条",
-             "超 100 条时记日志，方便确认生效", False),
-        ])
-
-    def on_load(self):
-        super().on_load()
-        # 接口事实：多选走 ChatActivity 的这几个方法，limitReached 是上限标记
-        for method in ("addToSelectedMessages", "startMultiselect"):
-            self._hook("org.telegram.ui.ChatActivity", method, self._clear_limit)
-        self._hook("org.telegram.ui.ChatActivity", "deleteMessages",
-                   self._on_delete)
-
-    def _clear_limit(self, param):
-        chat = _gc__param_this(param)
-        if chat is None:
-            return None
-        for attr in ("limitReached", "selectedLimitReached"):
-            try:
-                setattr(chat, attr, False)
-            except Exception:
-                pass
-            try:  # 反射兜底（宿主内）
-                field = chat.getClass().getDeclaredField(attr)
-                field.setAccessible(True)
-                field.setBoolean(chat, False)
-            except Exception:
-                pass
-        if self._get("usel_log_count", False):
-            try:
-                ids = getattr(chat, "selectedMessagesIds")
-                size = ids.size() if hasattr(ids, "size") else len(ids)
-                if size > 100:
-                    self._log("已选 %d 条，超过原上限仍可继续" % size)
-            except Exception:
-                pass
-        return None
-
-    def _on_delete(self, param):
-        if self._get("usel_allow_delete", True):
-            self._clear_limit(param)
-        return None
-
-
 # C 组全部组件（供宿主合并包按序装载）
-_gc_GROUP_C_COMPONENTS = [
-    _gc_Comp_save_emoji,
-    _gc_Comp_OCR_2_Clip,
-    _gc_Comp_spam_collapse,
-    _gc_Comp_downloader,
-    _gc_Comp_screenshot_privacy,
-    _gc_Comp_Hidden_Folder,
-    _gc_Comp_networktools,
-    _gc_Comp_unlimited_select,
-]
 
 
 # ===== clean-room 组件组 d（原作者署名见组头） =====
@@ -10217,22 +8375,15 @@ group_d —— NagramXF 插件 clean-room 重写一组（简化替代，非原�
 宿主类名/方法名等接口事实，用自己的结构重新实现简化替代；未整抄、
 未逐行翻译原代码。作者引流/支持页/频道链接已删除。
   1) mentions_folder      原作者 @itskotovski & @mishabotov   v1.0
-  2) auto_leave_channels  原作者 @Happy_F666                  v12.2
   3) x_pins               原作者 @Somewhat_empty              v1.0
-  4) link_guard           原作者 @Robobloxi                   v1.7.0
-     （远程数据库/更新检查默认关，本重写不内置远程库）
-  5) server_status        原作者 @YouRooni                    v1.0.0
   6) owed_plugin          原作者 @raznosing                   v1.10.1
-  7) local_chat_archive   原作者 @my_hinodere                 v0.4.6
-  8) groq_transcriber_dop 原作者 @n0white (Fork) / @Dkaq1     v4.10
-     （Groq token 由用户自己在设置里填，本文件不内置任何密钥）
+（本组其余件此前未装配、从未生效，已删除死代码。）
 
 契约：每件一个类 Comp_<原id>，__init__(self, host)；
 host 提供 get_setting/set_setting/log/hook_method/add_menu_item；
 on_load()/on_unload()/settings_rows()；设置键带前缀
-men_/alc_/xpin_/lg_/srv_/owed_/lca_/grq_，每组第一个 Switch 是
+men_/xpin_/owed_，每组第一个 Switch 是
 总开关 *_enabled 且默认关；所有钩子回调全包 try/except。
-auto_leave_channels 总开关与「新加入自动退」默认都关。
 """
 import json
 import re
@@ -10332,20 +8483,36 @@ class _gd__Base(object):
         return bool(self.get(self.PREFIX + "enabled", False))
 
     def _json_get(self, key, default):
+        # 热路径缓存（如 xpin 在 getDialogs 后每调）：按原始字符串
+        # 缓存解析结果；返回浅拷贝，调用方改列表不污染缓存。
         raw = self.get(key, "")
         if isinstance(raw, (dict, list)):
-            return raw
-        try:
-            return json.loads(raw) if raw else default
-        except Exception:
-            return default
+            return list(raw) if isinstance(raw, list) else dict(raw)
+        cache = self.__dict__.setdefault("_json_cache", {})
+        hit = cache.get(key)
+        if hit is not None and hit[0] == raw:
+            value = hit[1]
+        else:
+            try:
+                value = json.loads(raw) if raw else default
+            except Exception:
+                value = default
+            cache[key] = (raw, value)
+        if isinstance(value, list):
+            return list(value)
+        if isinstance(value, dict):
+            return dict(value)
+        return value
 
     def _json_set(self, key, value):
-        self.set(key, json.dumps(value, ensure_ascii=False))
+        raw = json.dumps(value, ensure_ascii=False)
+        cache = self.__dict__.setdefault("_json_cache", {})
+        cache[key] = (raw, value)
+        self.set(key, raw)
 
     def hook(self, class_name, method_name, before=None, after=None):
         """按类名+方法名反射挂钩；类/方法不存在记日志跳过。返回挂上个数。"""
-        if self.PREFIX and not self.enabled():  # v1.3.32 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self.enabled():  # v1.3.33 关着零挂载, 改开关重载生效
             return 0
         cls = _gd__find_class(class_name)
         if cls is None:
@@ -10636,13 +8803,27 @@ class _gd_Comp_mentions_folder(_gd__Base):
                   "updateDialogFiltersOrder", before=self._strip_local_from_order)
         self._later()
 
-    def is_local_filter_id(self, fid):
+    def is_local_filter_id(self, fid, obj=None):
+        # 只认自己记下的 id。不能见 fid>=9001 就拦：服务器真文件夹
+        # 的 id 也可能长到 9001 以上，误拦会让真文件夹同步/排序失效。
+        # 兜底：对象标题与提及夹名字一致且 id>=9001 时才认作本地夹
+        # （存档 id 丢失时仍能拦住自己建的那个）。
         try:
             fid = int(fid)
         except Exception:
             return False
         mine = int(self.get("men_filter_id", 0) or 0)
-        return fid >= 9001 or (mine and fid == mine)
+        if mine and fid == mine:
+            return True
+        if fid >= 9001 and obj is not None:
+            title = _gd__safe(lambda: getattr(obj, "title", None))
+            if title is None:
+                inner = _gd__safe(lambda: getattr(obj, "dialogFilter", None))
+                title = _gd__safe(lambda: getattr(inner, "title", None))
+            name = str(self.get("men_folder_name", "提及") or "提及")
+            if title is not None and str(title) == name:
+                return True
+        return False
 
     @staticmethod
     def _filter_id_from_arg(arg):
@@ -10662,7 +8843,7 @@ class _gd_Comp_mentions_folder(_gd__Base):
                 return
             for arg in _gd__param_args(param):
                 fid = self._filter_id_from_arg(arg)
-                if fid and self.is_local_filter_id(fid):
+                if fid and self.is_local_filter_id(fid, arg):
                     _gd__param_block(param, None)
                     self.log("已拦下本地提及夹同步（id=%s）" % fid)
                     return
@@ -10678,7 +8859,7 @@ class _gd_Comp_mentions_folder(_gd__Base):
                 if isinstance(arg, (list, tuple)):
                     kept = [x for x in arg
                             if not self.is_local_filter_id(
-                                self._filter_id_from_arg(x))]
+                                self._filter_id_from_arg(x), x)]
                     if len(kept) != len(arg):
                         try:
                             param.args[i] = kept
@@ -10688,8 +8869,16 @@ class _gd_Comp_mentions_folder(_gd__Base):
             self.log("防同步排序清理出错: %r" % (e,))
 
     def _later(self):
-        if self.enabled():
-            _t = threading.Timer(2.0, lambda: _gd__safe(self.rebuild)); _t.daemon = True; _t.start()
+        # 防抖：processDialogsUpdate 高频触发时只排一个定时器。
+        if not self.enabled() or getattr(self, "_men_timer", None) is not None:
+            return
+        def _run():
+            self._men_timer = None
+            _gd__safe(self.rebuild)
+        _t = threading.Timer(2.0, _run)
+        _t.daemon = True
+        self._men_timer = _t
+        _t.start()
 
     def _mentioned_ids(self):
         ids = []
@@ -10713,6 +8902,11 @@ class _gd_Comp_mentions_folder(_gd__Base):
             return 0
         ids = self._mentioned_ids()
         name = str(self.get("men_folder_name", "提及") or "提及")
+        # 签名缓存：提及集合+名字没变就不重扫/重建/通知。
+        _sig = (tuple(ids), name,
+                bool(self.get("men_auto_remove", True)))
+        if _sig == getattr(self, "_men_last_sig", None):
+            return len(ids)
         try:
             from org.telegram.tgnet import TLRPC
             filters = controller.dialogFilters
@@ -10730,6 +8924,7 @@ class _gd_Comp_mentions_folder(_gd__Base):
                 self.set("men_filter_id", fid)
             if not ids and bool(self.get("men_auto_remove", True)):
                 self._drop(controller, fid)
+                self._men_last_sig = _sig
                 return 0
             body = TLRPC.TL_dialogFilter()
             body.id = fid
@@ -10745,6 +8940,7 @@ class _gd_Comp_mentions_folder(_gd__Base):
                 _gd__safe(lambda: filters.remove(old))
             filters.add(body)
             by_id.put(fid, body)
+            self._men_last_sig = _sig
             self._notify()
             self.log("提及文件夹已更新：%d 个会话" % len(ids))
             return len(ids)
@@ -10792,210 +8988,6 @@ class _gd_Comp_mentions_folder(_gd__Base):
 
 
 # ================================================================ 2. 频道自动退
-class _gd_Comp_auto_leave_channels(_gd__Base):
-    """给选中的频道设定时，到了自动退出；列表头像边画剩余时间圈。"""
-    PREFIX = "alc_"
-    TITLE = "频道自动退"
-
-    def on_load(self):
-        self._loaded = True
-        if not self.enabled():
-            return
-        self.menu("CHAT_ACTION_MENU", "alc_enable", "到时自动退这个频道",
-                  lambda ctx=None: self._toggle(ctx, True))
-        self.menu("CHAT_ACTION_MENU", "alc_cancel", "取消自动退",
-                  lambda ctx=None: self._toggle(ctx, False))
-        self.menu("DRAWER_MENU", "alc_open", "自动退频道列表",
-                  lambda ctx=None: self._show_list())
-        self.hook("org.telegram.ui.Cells.DialogCell", "onDraw",
-                  after=lambda p: self._draw(p.thisObject,
-                                             _gd__canvas_from_param(p)))
-        # 新加入触发：会话列表刷新后扫新出现的频道（另有每分钟兜底扫）
-        self.hook("org.telegram.messenger.MessagesController",
-                  "processDialogsUpdate",
-                  after=lambda p: _gd__safe(self._scan_new_joins))
-        self._tick()
-
-    def on_unload(self):
-        super(_gd_Comp_auto_leave_channels, self).on_unload()
-
-    @staticmethod
-    def _is_channel_dialog(dialog, did):
-        for attr in ("broadcast", "isChannel", "isBroadcast"):
-            for obj in (dialog, _gd__safe(lambda: getattr(dialog, "chat", None))):
-                if obj is not None and _gd__safe(lambda o=obj, a=attr: getattr(o, a)):
-                    return True
-        # 频道/超级群 dialog id 形如 -100xxxxxxxxxx
-        return did < -1000000000000
-
-    def _scan_new_joins(self, dialogs=None):
-        """auto_on_join 触发：第一次只记基线不设，之后新出现的频道自动设。"""
-        if not self.enabled() or not bool(self.get("alc_auto_on_join", False)):
-            return []
-        rows = dialogs if dialogs is not None else _gd__dialogs(_gd__controller())
-        current = []
-        for d in rows or []:
-            did = _gd__dialog_id(d)
-            if did and self._is_channel_dialog(d, did):
-                current.append(did)
-        seen_raw = self.get("alc_seen_dialogs", "")
-        if not seen_raw:  # 首次：基线，避免把老频道全设上
-            self._json_set("alc_seen_dialogs", current[-2000:])
-            return []
-        seen = set(int(x) for x in self._json_get("alc_seen_dialogs", []))
-        db = self._db()
-        added = []
-        for did in current:
-            if did not in seen and str(did) not in db:
-                db[str(did)] = {"start": time.time(),
-                                "hours": self._default_hours()}
-                added.append(did)
-        if added:
-            self._save_db(db)
-            self.log("新加入自动设自动退：%s" % added)
-            _gd__toast("新频道已设自动退（%.1f 小时后）" % self._default_hours())
-        merged = list(seen) + [d for d in current if d not in seen]
-        self._json_set("alc_seen_dialogs", merged[-2000:])
-        return added
-
-    def _db(self):
-        return self._json_get("alc_db", {})
-
-    def _save_db(self, db):
-        self._json_set("alc_db", db)
-
-    def _default_hours(self):
-        try:
-            return max(0.05, float(self.get("alc_hours", "24") or 24))
-        except Exception:
-            return 24.0
-
-    def _ctx_chat_id(self, ctx):
-        for attr in ("dialog_id", "dialogId", "chat_id", "id"):
-            try:
-                v = getattr(ctx, attr)
-                if v:
-                    return int(v)
-            except Exception:
-                pass
-        if isinstance(ctx, dict):
-            for k in ("dialog_id", "chat_id", "id"):
-                if ctx.get(k):
-                    return int(ctx[k])
-        return 0
-
-    def _toggle(self, ctx, on):
-        did = self._ctx_chat_id(ctx)
-        if not did:
-            _gd__toast("没拿到这个频道，换个入口试试")
-            return
-        db = self._db()
-        if on:
-            db[str(did)] = {"start": time.time(), "hours": self._default_hours()}
-            _gd__toast("已设自动退：%.1f 小时后" % self._default_hours())
-        else:
-            db.pop(str(did), None)
-            _gd__toast("已取消自动退")
-        self._save_db(db)
-
-    def due_ids(self, now=None):
-        now = now or time.time()
-        out = []
-        for did, cfg in self._db().items():
-            try:
-                hours = float(cfg.get("hours") or self._default_hours())
-                if now - float(cfg.get("start") if cfg.get("start") is not None else now) >= hours * 3600:
-                    out.append(int(did))
-            except Exception:
-                continue
-        return out
-
-    def _tick(self):
-        if not self._loaded or not self.enabled():
-            return
-        _gd__safe(self._check)
-        _t = threading.Timer(60.0, self._tick); _t.daemon = True; _t.start()
-
-    def _check(self):
-        _gd__safe(self._scan_new_joins)
-        db = self._db()
-        for did in self.due_ids():
-            if self._leave(did):
-                db.pop(str(did), None)
-                self.log("已自动退频道 %s" % did)
-        self._save_db(db)
-
-    def _leave(self, did):
-        controller = _gd__controller()
-        if controller is None:
-            return False
-        # 逐个试宿主可能有的方法，成一个算一个
-        for name, args in (("leaveChannel", (did,)),
-                           ("deleteDialog", (did, 0)),
-                           ("deleteDialog", (did,))):
-            try:
-                getattr(controller, name)(*args)
-                return True
-            except Exception:
-                continue
-        self.log("退频道 %s 没找到可用方法" % did)
-        return False
-
-    def _draw(self, cell, canvas=None):
-        """简化圈：头像右上角画剩余比例弧 + 小字。画不成就跳过。"""
-        if not self.enabled() or not bool(self.get("alc_ring", True)):
-            return
-        did = _gd__dialog_id(_gd__safe(lambda: cell.getCurrentDialog()))
-        cfg = self._db().get(str(did))
-        if not cfg:
-            return
-        try:
-            from android.graphics import Canvas, Paint, RectF, Color
-            if canvas is None:
-                canvas = getattr(cell, "_alc_canvas", None)
-            if canvas is None:
-                return
-            hours = float(cfg.get("hours") or self._default_hours())
-            left = hours * 3600 - (time.time() - float(cfg.get("start") or 0))
-            frac = max(0.0, min(1.0, left / (hours * 3600)))
-            paint = Paint()
-            paint.setAntiAlias(True)
-            paint.setStyle(Paint.Style.STROKE)
-            paint.setStrokeWidth(4.0)
-            paint.setColor(Color.rgb(90, 180, 250))
-            canvas.drawArc(RectF(6, 6, 86, 86), -90, 360 * frac, False, paint)
-        except Exception:
-            pass
-
-    def _show_list(self):
-        db = self._db()
-        if not db:
-            body = "还没给任何频道设自动退。进频道菜单里点「到时自动退这个频道」。"
-        else:
-            lines = []
-            for did, cfg in db.items():
-                hours = float(cfg.get("hours") or self._default_hours())
-                left_h = hours - (time.time() - float(cfg.get("start") or 0)) / 3600
-                lines.append("%s：还剩 %.1f 小时" % (did, max(0.0, left_h)))
-            body = "\n".join(lines)
-        if not _gd__show_text("自动退频道", body):
-            self.log(body)
-
-    def settings_rows(self):
-        return self._rows([
-            self._master("开了才会计时退频道，默认关，退之前想清楚"),
-            ("header", None, "频道自动退", None, None, None),
-            ("input", "alc_hours", "默认几小时后退", "给频道设自动退时用这个数",
-             "24", None),
-            ("switch", "alc_auto_on_join", "新加入的自动设",
-             "新出现的频道自动开始计时（首次只记基线），默认关", False, None),
-            ("switch", "alc_ring", "列表画剩余圈",
-             "聊天列表里给设了自动退的频道画一圈", True, None),
-            ("switch", "alc_btn_leave", "显示退出按钮",
-             "列表里顺手能点退出（简化版只记开关）", True, None),
-            ("text", None, "看自动退列表", "哪些频道在计时、还剩多久", None,
-             {"on_click": lambda v=None: self._show_list()}),
-        ])
 
 
 # ================================================================ 3. 本地置顶
@@ -11145,9 +9137,6 @@ class _gd_Comp_x_pins(_gd__Base):
 
 
 # ================================================================ 4. 链接守卫
-_gd__TRACKERS = {"fbclid", "gclid", "dclid", "msclkid", "yclid", "igshid",
-             "mc_cid", "mc_eid", "ref_src", "spm", "share_token"}
-_gd__TRACKER_PREFIXES = ("utm_", "pk_", "mtm_", "piwik_", "hsa_", "stm_")
 _gd__SHORTENERS = {"bit.ly", "t.co", "tinyurl.com", "goo.gl", "ow.ly", "is.gd",
                "buff.ly", "rebrand.ly", "cutt.ly", "shorturl.at", "rb.gy",
                "s.id", "clck.ru", "vk.cc", "tiny.cc"}
@@ -11158,359 +9147,12 @@ _gd__EXEC_EXT = (".exe", ".apk", ".scr", ".bat", ".cmd", ".msi", ".dmg", ".jar",
 _gd__URL_RE = re.compile(r"https?://[^\s<>\"]+", re.I)
 
 
-def _gd_lg_clean_url(url):
-    """去掉跟踪参数，返回干净链接。"""
-    try:
-        parts = urllib.parse.urlsplit(url)
-        kept = [(k, v) for k, v in urllib.parse.parse_qsl(parts.query)
-                if k.lower() not in _gd__TRACKERS
-                and not k.lower().startswith(_gd__TRACKER_PREFIXES)]
-        return urllib.parse.urlunsplit(
-            (parts.scheme, parts.netloc, parts.path,
-             urllib.parse.urlencode(kept), parts.fragment))
-    except Exception:
-        return url
-
-
-def _gd_lg_analyze(url, whitelist=()):
-    """纯本地规则查链接，返回 (等级, [问题...])；等级 0好 1提醒 2危险。"""
-    issues = []
-    level = 0
-
-    def add(lv, text):
-        nonlocal level
-        level = max(level, lv)
-        issues.append(text)
-
-    try:
-        parts = urllib.parse.urlsplit(url if "://" in url else "https://" + url)
-    except Exception:
-        return 2, ["链接看不懂，别点"]
-    host = (parts.hostname or "").lower()
-    if not host:
-        return 2, ["链接没有域名，别点"]
-    if host in whitelist or any(host.endswith("." + w) for w in whitelist):
-        return 0, ["在你的白名单里"]
-    if re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", host):
-        add(2, "直接用 IP 地址，不像正经网站")
-    if "xn--" in host:
-        add(1, "域名用了编码（punycode），可能仿冒")
-    if parts.username or "@" in parts.netloc:
-        add(2, "链接里藏了 @，真域名在 @ 后面")
-    if parts.port and parts.port not in (80, 443):
-        add(1, "用了不常见的端口 %s" % parts.port)
-    labels = host.split(".")
-    if len(labels) >= 5:
-        add(1, "子域名套太多层")
-    reg = ".".join(labels[-2:]) if len(labels) >= 2 else host
-    if reg in _gd__SHORTENERS or host in _gd__SHORTENERS:
-        add(1, "短链接，真地址被藏起来了")
-    # 品牌仿冒：域名里含品牌名但注册域不是品牌本身
-    core = labels[-2] if len(labels) >= 2 else host
-    for brand in _gd__BRANDS:
-        if brand in host.replace("-", "") and core != brand:
-            add(2, "域名里带 %s 但不是它官网，像仿冒" % brand)
-            break
-    if re.search(r"[а-яё]", host) and re.search(r"[a-z]", host):
-        add(2, "域名混了西里尔和拉丁字母，像仿冒")
-    path = (parts.path or "").lower()
-    if path.endswith(_gd__EXEC_EXT):
-        add(2, "链接直接指向可执行文件")
-    if len(url) > 200:
-        add(1, "链接特别长")
-    trackers = [k for k, _ in urllib.parse.parse_qsl(parts.query)
-                if k.lower() in _gd__TRACKERS
-                or k.lower().startswith(_gd__TRACKER_PREFIXES)]
-    if trackers:
-        add(1, "带跟踪参数（%s）" % ",".join(trackers[:3]))
-    if not issues:
-        issues.append("没看出明显问题")
-    return level, issues
-
-
-class _gd_Comp_link_guard(_gd__Base):
-    """点链接前先查一遍：仿冒、短链、跟踪参数；远程库默认关且不内置。"""
-    PREFIX = "lg_"
-    TITLE = "链接守卫"
-
-    def on_load(self):
-        self._loaded = True
-        if not self.enabled():
-            return
-        self.menu("MESSAGE_CONTEXT_MENU", "lg_check", "查这个链接",
-                  lambda ctx=None: self._check_ctx(ctx))
-        self.menu("MESSAGE_CONTEXT_MENU", "lg_copy_clean", "复制干净链接",
-                  lambda ctx=None: self._copy_clean(ctx))
-        if bool(self.get("lg_clean_outgoing", False)):
-            self.hook("org.telegram.messenger.MessagesController",
-                      "sendMessage", before=self._clean_outgoing)
-        # 点开拦截骨架：钩子常挂，开关 lg_intercept_open（默认关）在回调里判
-        for cls_name in ("org.telegram.messenger.AndroidUtilities",
-                         "org.telegram.messenger.browser.Browser"):
-            self.hook(cls_name, "openUrl", before=self._intercept_open)
-
-    def _whitelist(self):
-        raw = str(self.get("lg_whitelist", "") or "")
-        return [w.strip().lower() for w in re.split(r"[,\s]+", raw) if w.strip()]
-
-    def _urls_from_ctx(self, ctx):
-        text = ""
-        for attr in ("text", "message", "messageText"):
-            try:
-                v = getattr(ctx, attr)
-                if v:
-                    text = str(v)
-                    break
-            except Exception:
-                pass
-        if isinstance(ctx, dict):
-            text = str(ctx.get("text") or "")
-        return _gd__URL_RE.findall(text)
-
-    def _check_ctx(self, ctx):
-        urls = self._urls_from_ctx(ctx)
-        if not urls:
-            _gd__toast("这条消息里没找到链接")
-            return
-        lines = []
-        for url in urls[:5]:
-            level, issues = _gd_lg_analyze(url, self._whitelist())
-            mark = ["✅", "⚠️", "⛔"][level]
-            lines.append("%s %s\n%s" % (mark, url, "；".join(issues)))
-            if level >= 1:
-                self.set("lg_stats_warned",
-                         int(self.get("lg_stats_warned", 0) or 0) + 1)
-        body = "\n\n".join(lines)
-        if not _gd__show_text("链接检查", body):
-            self.log(body)
-
-    def _copy_clean(self, ctx):
-        urls = self._urls_from_ctx(ctx)
-        if not urls:
-            _gd__toast("没找到链接")
-            return
-        clean = _gd_lg_clean_url(urls[0])
-        try:
-            from android_utils import copy_to_clipboard
-            copy_to_clipboard(clean)
-            _gd__toast("干净链接已复制")
-        except Exception:
-            _gd__toast(clean)
-
-    def intercept_decision(self, url):
-        """点开拦截判定：返回 (拦不拦, 等级, 问题列表)。严模式提醒级也拦。"""
-        level, issues = _gd_lg_analyze(url, self._whitelist())
-        threshold = 1 if bool(self.get("lg_aggressive", False)) else 2
-        return level >= threshold, level, issues
-
-    def _intercept_open(self, param):
-        try:
-            if not self.enabled() or not bool(
-                    self.get("lg_intercept_open", False)):
-                return
-            url = ""
-            for arg in _gd__param_args(param):
-                s = arg if isinstance(arg, str) else _gd__safe(lambda a=arg: str(a), "")
-                m = _gd__URL_RE.search(s or "")
-                if m:
-                    url = m.group(0)
-                    break
-            if not url:
-                return
-            block, level, issues = self.intercept_decision(url)
-            if level >= 1:
-                self.set("lg_stats_warned",
-                         int(self.get("lg_stats_warned", 0) or 0) + 1)
-            if not block:
-                if level >= 1:
-                    _gd__toast("链接提醒：%s" % "；".join(issues))
-                return
-            _gd__param_block(param, None)
-            body = "%s\n%s\n\n干净版：%s" % (
-                url, "；".join(issues), _gd_lg_clean_url(url))
-            if not _gd__show_text("已拦下可疑链接", body):
-                self.log(body)
-                _gd__toast("已拦下可疑链接")
-        except Exception as e:
-            self.log("点开拦截出错: %r" % (e,))
-
-    def _clean_outgoing(self, param):
-        try:
-            args = list(param.args or [])
-            for i, a in enumerate(args):
-                if isinstance(a, str) and "http" in a:
-                    args[i] = _gd__URL_RE.sub(lambda m: _gd_lg_clean_url(m.group(0)), a)
-                    param.args[i] = args[i]
-        except Exception as e:
-            self.log("清理发出链接失败: %r" % (e,))
-
-    def settings_rows(self):
-        return self._rows([
-            self._master("开了长按消息能查链接、复制干净链接"),
-            ("header", None, "链接守卫", None, None, None),
-            ("switch", "lg_aggressive", "查得更严",
-             "有点可疑就提醒；点开拦截时提醒级也拦", False, None),
-            ("switch", "lg_intercept_open", "点开链接先拦截",
-             "危险链接点开前拦下弹窗，默认关", False, None),
-            ("switch", "lg_clean_outgoing", "发出前去跟踪",
-             "你发的链接自动去掉 utm 等尾巴", False, None),
-            ("switch", "lg_expand_short", "展开短链接",
-             "联网看短链接真地址，默认关", False, None),
-            ("switch", "lg_use_database", "远程黑名单库",
-             "联网更新黑名单，默认关；本版不内置远程库", False, None),
-            ("input", "lg_whitelist", "白名单域名",
-             "这些域名不提醒，逗号隔开", "", None),
-            ("text", None, "提醒过几次", "累计提醒次数", None,
-             {"on_click": lambda v=None: _gd__toast(
-                 "已提醒 %s 次" % self.get("lg_stats_warned", 0))}),
-        ])
-
-
 # ================================================================ 5. 服务器状态
 _gd__DC = [("DC1 迈阿密", "149.154.175.50"), ("DC2 阿姆斯特丹", "149.154.167.51"),
        ("DC3 迈阿密", "149.154.175.100"), ("DC4 阿姆斯特丹", "149.154.167.91"),
        ("DC5 新加坡", "91.108.56.115")]
 _gd__WEB = ["telegram.org", "core.telegram.org", "my.telegram.org", "telegra.ph",
         "fragment.com", "gateway.telegram.org", "github.com"]
-
-
-def _gd_srv_ping(host, port=443, timeout=3.0):
-    """TCP 连接计时，返回毫秒；连不上返回 None。"""
-    import socket
-    start = time.time()
-    try:
-        with socket.create_connection((host, port), timeout=timeout):
-            return int((time.time() - start) * 1000)
-    except Exception:
-        return None
-
-
-def _gd_srv_download_speed(url, max_bytes=2 * 1024 * 1024, timeout=15.0):
-    """下载测速：最多下 max_bytes 就停，返回 dict(bytes, seconds, mbps)；失败 None。"""
-    import urllib.request
-    if not url or not str(url).lower().startswith(("http://", "https://")):
-        return None
-    max_bytes = max(1024, int(max_bytes or 0))
-    start = time.time()
-    got = 0
-    try:
-        req = urllib.request.Request(str(url), headers={
-            "User-Agent": "Mozilla/5.0", "Range": "bytes=0-%d" % (max_bytes - 1)})
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            while got < max_bytes:
-                chunk = resp.read(min(65536, max_bytes - got))
-                if not chunk:
-                    break
-                got += len(chunk)
-    except Exception:
-        return None
-    seconds = max(0.001, time.time() - start)
-    if not got:
-        return None
-    return {"bytes": got, "seconds": round(seconds, 3),
-            "mbps": round(got * 8 / seconds / 1e6, 2)}
-
-
-class _gd_Comp_server_status(_gd__Base):
-    """测 Telegram 五个数据中心和常用网页通不通、延迟多少。"""
-    PREFIX = "srv_"
-    TITLE = "服务器状态"
-
-    def on_load(self):
-        self._loaded = True
-        if not self.enabled():
-            return
-        self.menu("DRAWER_MENU", "srv_open", "服务器状态",
-                  self._on_click)
-
-    def _on_click(self, *args, **kwargs):
-        # 侧边栏点击回调：反馈在 run_check 里统一给，不重复弹
-        self.log("服务器状态入口被点击")
-        self.run_check()
-
-    def run_check(self):
-        def _ping_all(pairs):
-            # v1.3.12：并行测。旧版 12 个地址挨个测、每个超时 3 秒，
-            # 全超时要等半分多钟，看起来像没反应；并行约 3 秒出结果。
-            results = [None] * len(pairs)
-
-            def _one(i, host):
-                results[i] = _gd_srv_ping(host)
-            threads = [threading.Thread(target=_one, args=(i, host),
-                                         daemon=True)
-                       for i, (_name, host) in enumerate(pairs)]
-            for th in threads:
-                th.start()
-            for th in threads:
-                th.join(timeout=4)
-            return results
-
-        def work():
-            try:
-                check_web = bool(self.get("srv_check_web", True))
-                web_pairs = [(host, host) for host in _gd__WEB] \
-                    if check_web else []
-                # 数据中心和网页合成一批并行，全超时也约 3 秒出结果
-                all_ms = _ping_all(list(_gd__DC) + web_pairs)
-                lines = ["【数据中心】"]
-                for (name, ip), ms in zip(_gd__DC, all_ms):
-                    lines.append("%s %s：%s" % (
-                        name, ip,
-                        ("%d ms" % ms) if ms is not None else "连不上"))
-                if check_web:
-                    lines.append("【网页服务】")
-                    for (host, _h), ms in zip(
-                            web_pairs, all_ms[len(_gd__DC):]):
-                        lines.append("%s：%s" % (
-                            host,
-                            ("%d ms" % ms) if ms is not None else "连不上"))
-                if bool(self.get("srv_download_test", False)):
-                    url = str(self.get("srv_download_url", "") or "").strip()
-                    if not url:
-                        lines.append("【下载测速】没填测速地址，跳过")
-                    else:
-                        try:
-                            cap_mb = float(
-                                self.get("srv_download_mb", "2") or 2)
-                        except Exception:
-                            cap_mb = 2.0
-                        res = _gd_srv_download_speed(
-                            url,
-                            max_bytes=int(
-                                max(0.1, min(cap_mb, 20)) * 1024 * 1024))
-                        if res:
-                            lines.append(
-                                "【下载测速】%.2f Mbps（下了 %d 字节，%.2f 秒）"
-                                % (res["mbps"], res["bytes"],
-                                   res["seconds"]))
-                        else:
-                            lines.append(
-                                "【下载测速】测不了（地址连不上或没数据）")
-                body = "\n".join(lines)
-            except Exception as e:
-                body = "测的时候出错：%r" % (e,)
-            self.log(body)
-            _gd__show_text("服务器状态", body)
-        _gd__toast("正在测，稍等几秒")
-        threading.Thread(target=work, daemon=True).start()
-
-    def settings_rows(self):
-        return self._rows([
-            self._master("开了侧边栏多一个「服务器状态」入口"),
-            ("header", None, "服务器状态", None, None, None),
-            ("switch", "srv_check_web", "顺带测网页",
-             "telegram.org 等常用站一起测", True, None),
-            ("switch", "srv_download_test", "下载测速",
-             "可选，默认关；开了按下面地址真下载一小段测速度", False, None),
-            ("input", "srv_download_url", "测速地址（自填）",
-             "填一个能直连下载的文件地址，本插件不内置", "", None),
-            ("input", "srv_download_mb", "最多下几 MB",
-             "测速上限，防费流量（0.1–20）", "2", None),
-            ("text", None, "现在测一次", "测五个数据中心延迟", None,
-             {"on_click": lambda v=None: self.run_check()}),
-            ("divider", None, None,
-             "延迟是本机连过去的时间，受你网络和代理影响。", None, None),
-        ])
 
 
 # ================================================================ 6. 等回复圈
@@ -11810,283 +9452,6 @@ class _gd_Comp_owed_plugin(_gd__Base):
 
 
 # ================================================================ 7. 本地聊天存档
-class _gd_Comp_local_chat_archive(_gd__Base):
-    """选中的聊天在本机存一份文字副本，删了/没网也能翻。"""
-    PREFIX = "lca_"
-    TITLE = "本地聊天存档"
-
-    def on_load(self):
-        self._loaded = True
-        if not self.enabled():
-            return
-        self.menu("CHAT_ACTION_MENU", "lca_toggle", "存档这个聊天/取消",
-                  lambda ctx=None: self._toggle(ctx))
-        self.menu("DRAWER_MENU", "lca_open", "本地存档",
-                  lambda ctx=None: self._show())
-        # 发出/收到消息时顺手记一笔（只记选中的聊天）
-        self.hook("org.telegram.messenger.MessagesController", "sendMessage",
-                  after=lambda p: self._capture_args(p.args))
-        # 收到侧：会话刷新后抓 lastMessage；putMessages 抓批量入缓存的消息
-        self.hook("org.telegram.messenger.MessagesController",
-                  "processDialogsUpdate",
-                  after=lambda p: _gd__safe(self._capture_incoming))
-        self.hook("org.telegram.messenger.MessagesController", "putMessages",
-                  after=lambda p: _gd__safe(
-                      lambda: self._capture_put(_gd__param_args(p))))
-
-    def _chats(self):
-        return [int(x) for x in self._json_get("lca_chats", [])]
-
-    def _store(self):
-        return self._json_get("lca_store", {})
-
-    def _toggle(self, ctx):
-        did = 0
-        for attr in ("dialog_id", "dialogId", "chat_id", "id"):
-            try:
-                v = getattr(ctx, attr)
-                if v:
-                    did = int(v)
-                    break
-            except Exception:
-                pass
-        if not did:
-            _gd__toast("没拿到这个聊天")
-            return
-        chats = self._chats()
-        if did in chats:
-            chats.remove(did)
-            _gd__toast("已停止存档这个聊天（旧副本还在）")
-        else:
-            chats.append(did)
-            _gd__toast("开始存档这个聊天")
-        self._json_set("lca_chats", chats)
-
-    def capture(self, dialog_id, text, date=None, outgoing=False, media="",
-                msg_id=0):
-        """核心存档：一条消息进本地副本（有消息 id 按 id 去重，否则整行去重）。"""
-        if int(dialog_id) not in self._chats():
-            return False
-        store = self._store()
-        rows = store.setdefault(str(dialog_id), [])
-        row = {"date": int(date or time.time()), "text": str(text or ""),
-               "out": bool(outgoing), "media": str(media or "")}
-        if msg_id:
-            row["id"] = int(msg_id)
-            if any(r.get("id") == row["id"] for r in rows):
-                return False
-        elif row in rows:
-            return False
-        rows.append(row)
-        rows.sort(key=lambda r: r["date"])
-        cap = int(self.get("lca_max_per_chat", "2000") or 2000)
-        store[str(dialog_id)] = rows[-cap:]
-        self._json_set("lca_store", store)
-        return True
-
-    def _capture_args(self, args):
-        try:
-            text = next((a for a in (args or []) if isinstance(a, str)), "")
-            did = next((int(a) for a in (args or [])
-                        if isinstance(a, int) and abs(a) > 1000), 0)
-            if did and text:
-                self.capture(did, text, outgoing=True)
-        except Exception as e:
-            self.log("存档记一笔失败: %r" % (e,))
-
-    @staticmethod
-    def _msg_fields(msg, fallback_did=0):
-        """从 MessageObject/TLRPC.Message 形状里尽量摸字段，摸不到返回 None。"""
-        if msg is None:
-            return None
-        did = fallback_did
-        for attr in ("dialogId", "dialog_id", "chatId", "getDialogId"):
-            v = _gd__safe(lambda a=attr: getattr(msg, a, None))
-            v = _gd__safe(lambda: v() if callable(v) else v)
-            if v:
-                did = _gd__safe(lambda: int(v), did)
-                break
-        text = ""
-        for attr in ("message", "messageText", "text", "caption"):
-            v = _gd__safe(lambda a=attr: getattr(msg, a, None))
-            if v:
-                text = str(v)
-                break
-        date = _gd__safe(lambda: int(getattr(msg, "date", 0) or 0), 0)
-        out = bool(_gd__safe(lambda: getattr(msg, "outgoing", None), None)
-                   or _gd__safe(lambda: getattr(msg, "out", False), False))
-        media = ""
-        m = _gd__safe(lambda: getattr(msg, "media", None))
-        if m is None:
-            owner = _gd__safe(lambda: getattr(msg, "messageOwner", None))
-            m = _gd__safe(lambda: getattr(owner, "media", None)) if owner else None
-        if m is not None:
-            media = type(m).__name__
-        msg_id = _gd__safe(lambda: int(getattr(msg, "id", 0) or 0), 0)
-        if not did or (not text and not media):
-            return None
-        return did, text, date or None, out, media, msg_id
-
-    def _capture_one(self, msg, fallback_did=0):
-        fields = self._msg_fields(msg, fallback_did)
-        if not fields:
-            return False
-        did, text, date, out, media, msg_id = fields
-        if media and not bool(self.get("lca_save_media_note", True)):
-            media = ""
-            if not text:
-                return False
-        return self.capture(did, text, date=date, outgoing=out,
-                            media=media, msg_id=msg_id)
-
-    def _capture_incoming(self, dialogs=None):
-        """收到侧捕获：扫选中聊天的 lastMessage 入存档。"""
-        if not self.enabled() or not bool(
-                self.get("lca_capture_incoming", True)):
-            return 0
-        chats = set(self._chats())
-        if not chats:
-            return 0
-        rows = dialogs if dialogs is not None else _gd__dialogs(_gd__controller())
-        n = 0
-        for d in rows or []:
-            try:
-                did = _gd__dialog_id(d)
-                if did in chats and self._capture_one(
-                        getattr(d, "lastMessage", None), did):
-                    n += 1
-            except Exception:
-                continue
-        return n
-
-    def _capture_put(self, args):
-        if not self.enabled() or not bool(
-                self.get("lca_capture_incoming", True)):
-            return 0
-        n = 0
-        for arg in args or []:
-            items = arg if isinstance(arg, (list, tuple)) else [arg]
-            for item in items:
-                try:
-                    if self._capture_one(item):
-                        n += 1
-                except Exception:
-                    continue
-        return n
-
-    def search(self, query, limit=50):
-        q = str(query or "").strip().lower()
-        if not q:
-            return []
-        out = []
-        for did, rows in self._store().items():
-            for r in rows:
-                if q in str(r.get("text") or "").lower():
-                    out.append((did, r))
-        out.sort(key=lambda x: x[1].get("date") or 0, reverse=True)
-        return out[:int(limit)]
-
-    def export_text(self, dialog_id=None):
-        store = self._store()
-        lines = []
-        for did in sorted(store, key=lambda x: str(x)):
-            if dialog_id is not None and str(dialog_id) != str(did):
-                continue
-            lines.append("=== 聊天 %s（%d 条）===" % (did, len(store[did])))
-            for r in store[did]:
-                when = time.strftime("%Y-%m-%d %H:%M",
-                                     time.localtime(r.get("date") or 0))
-                body = r.get("text") or ("[" + str(r.get("media") or "媒体") + "]")
-                lines.append("%s %s%s" % (
-                    when, "我：" if r.get("out") else "对方：", body))
-        return "\n".join(lines)
-
-    def export_to_file(self, path=None):
-        import os
-        text = self.export_text()
-        if not text:
-            return ""
-        candidates = [path] if path else [
-            "/storage/emulated/0/Download/xiaoyu-chat-archive.txt",
-            os.path.expanduser("~/Downloads/xiaoyu-chat-archive.txt"),
-            os.path.expanduser("~/xiaoyu-chat-archive.txt")]
-        for cand in candidates:
-            try:
-                folder = os.path.dirname(cand)
-                if folder and not os.path.isdir(folder):
-                    continue
-                with open(cand, "w", encoding="utf-8") as fh:
-                    fh.write(text)
-                return cand
-            except Exception:
-                continue
-        return ""
-
-    def _show_search(self):
-        q = str(self.get("lca_search_query", "") or "")
-        hits = self.search(q)
-        if not hits:
-            body = "存档里没搜到「%s」。" % q
-        else:
-            body = "\n".join(
-                "%s 聊天%s %s" % (
-                    time.strftime("%m-%d %H:%M",
-                                  time.localtime(r.get("date") or 0)),
-                    did, str(r.get("text") or "")[:80])
-                for did, r in hits)
-        if not _gd__show_text("存档搜索", body):
-            self.log(body)
-
-    def _export_click(self):
-        path = _gd__safe(self.export_to_file, "")
-        _gd__toast(("已导出：" + path) if path else "导出失败或还没存档")
-
-    def _show(self):
-        store = self._store()
-        if not store:
-            body = "还没存下任何聊天。进聊天菜单点「存档这个聊天」。"
-        else:
-            lines = []
-            for did, rows in store.items():
-                lines.append("聊天 %s：存了 %d 条" % (did, len(rows)))
-                for r in rows[-5:]:
-                    when = time.strftime("%m-%d %H:%M",
-                                         time.localtime(r["date"]))
-                    lines.append("  %s %s%s" % (
-                        when, "我：" if r["out"] else "对方：",
-                        (r["text"] or ("[" + r["media"] + "]"))[:60]))
-            body = "\n".join(lines)
-        if not _gd__show_text("本地存档", body):
-            self.log(body)
-
-    def settings_rows(self):
-        return self._rows([
-            self._master("开了选中的聊天在本机存文字副本"),
-            ("header", None, "本地聊天存档", None, None, None),
-            ("input", "lca_max_per_chat", "每聊天最多存几条",
-             "超了删最旧的，防占地方", "2000", None),
-            ("switch", "lca_save_media_note", "记媒体占位",
-             "图片语音只记一条占位，不下载文件（简化版）", True, None),
-            ("switch", "lca_capture_incoming", "收到消息也存",
-             "对方发来的也进副本，不只存你发的", True, None),
-            ("text", None, "打开本地存档", "看存了哪些聊天、各多少条", None,
-             {"on_click": lambda v=None: self._show()}),
-            ("input", "lca_search_query", "搜存档", "填关键词再点下面搜索",
-             "", None),
-            ("text", None, "搜索存档", "在本地副本里全文找", None,
-             {"on_click": lambda v=None: self._show_search()}),
-            ("text", None, "导出存档到下载文件夹", "纯文本一份", None,
-             {"on_click": lambda v=None: self._export_click()}),
-            ("text", None, "复制存档全文", "复制到剪贴板", None,
-             {"on_click": lambda v=None: _gd__safe(
-                 lambda: __import__("android_utils").copy_to_clipboard(
-                     self.export_text())) or _gd__toast("复制不了，试导出文件")}),
-            ("text", None, "清空存档副本", "本机副本全删，聊天本身不动", None,
-             {"on_click": lambda v=None: (self._json_set("lca_store", {}),
-                                           _gd__toast("已清空"))}),
-            ("divider", None, None,
-             "副本只在本机。简化版只存文字，媒体文件不下载。", None, None),
-        ])
 
 
 # ================================================================ 8. Groq 语音转文字
@@ -12095,235 +9460,6 @@ _gd__GROQ_MODELS = ["whisper-large-v3", "whisper-large-v3-turbo"]
 _gd__GROQ_LANGS = [("自动", ""), ("中文", "zh"), ("英文", "en"),
                ("俄文", "ru"), ("日文", "ja"), ("韩文", "ko")]
 
-
-def _gd_grq_transcribe(path, token, model, language="", prompt="", timeout=120):
-    """把音频文件发给 Groq Whisper，返回文字。token 必须用户自填。"""
-    import os
-    import urllib.request
-    import uuid
-    if not token:
-        raise ValueError("没填 Groq token，先去设置里填你自己的")
-    boundary = "----groupd" + uuid.uuid4().hex
-    fields = [("model", model), ("response_format", "text")]
-    if language:
-        fields.append(("language", language))
-    if prompt:
-        fields.append(("prompt", prompt))
-    body = b""
-    for name, value in fields:
-        body += ("--%s\r\nContent-Disposition: form-data; name=\"%s\"\r\n\r\n"
-                 "%s\r\n" % (boundary, name, value)).encode("utf-8")
-    with open(path, "rb") as fh:
-        data = fh.read()
-    body += ("--%s\r\nContent-Disposition: form-data; name=\"file\"; "
-             "filename=\"%s\"\r\nContent-Type: application/octet-stream\r\n\r\n"
-             % (boundary, os.path.basename(path))).encode("utf-8")
-    body += data + ("\r\n--%s--\r\n" % boundary).encode("utf-8")
-    req = urllib.request.Request(_gd__GROQ_URL, data=body, headers={
-        "Authorization": "Bearer " + token,
-        "Content-Type": "multipart/form-data; boundary=" + boundary,
-    })
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read().decode("utf-8", "replace").strip()
-
-
-def _gd_grq_cache_key(path, model, language="", prompt=""):
-    """转写缓存键：文件内容哈希+模型+语言+提示词，同一语音不重复花额度。"""
-    import hashlib
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(65536), b""):
-            h.update(chunk)
-    h.update(("|%s|%s|%s" % (model, language, prompt)).encode("utf-8"))
-    return h.hexdigest()
-
-
-def _gd_grq_validate_token(token, timeout=15, _open=None):
-    """校验 token：问 Groq 模型列表，返回 (好用吗, 说明)。不回显 token。"""
-    import urllib.error
-    import urllib.request
-    token = str(token or "").strip()
-    if not token:
-        return False, "没填 token"
-    req = urllib.request.Request(
-        "https://api.groq.com/openai/v1/models",
-        headers={"Authorization": "Bearer " + token})
-    opener = _open or urllib.request.urlopen
-    try:
-        with opener(req, timeout=timeout) as resp:
-            code = int(getattr(resp, "status", 200) or 200)
-            resp.read()
-        return (code == 200), ("token 好用" if code == 200
-                                else "Groq 返回 %d" % code)
-    except urllib.error.HTTPError as e:
-        if e.code in (401, 403):
-            return False, "token 不对或没权限（%d）" % e.code
-        return False, "Groq 返回 %d" % e.code
-    except Exception as e:
-        return False, "连不上 Groq：%s" % type(e).__name__
-
-
-class _gd_Comp_groq_transcriber_dop(_gd__Base):
-    """语音/视频圆圈/音频文件 → Groq Whisper 转文字（token 自填）。"""
-    PREFIX = "grq_"
-    TITLE = "语音转文字"
-
-    def on_load(self):
-        self._loaded = True
-        if not self.enabled():
-            return
-        self.menu("MESSAGE_CONTEXT_MENU", "grq_transcribe", "转成文字",
-                  lambda ctx=None: self._transcribe_ctx(ctx))
-        self.menu("MESSAGE_CONTEXT_MENU", "grq_copy", "复制转写结果",
-                  lambda ctx=None: self._copy_last())
-
-    def _model(self):
-        idx = int(self.get("grq_model_idx", 0) or 0)
-        return _gd__GROQ_MODELS[max(0, min(idx, len(_gd__GROQ_MODELS) - 1))]
-
-    def _language(self):
-        idx = int(self.get("grq_language_idx", 0) or 0)
-        return _gd__GROQ_LANGS[max(0, min(idx, len(_gd__GROQ_LANGS) - 1))][1]
-
-    def _file_path(self, ctx):
-        # 逐层试常见字段，拿到本地文件路径为止
-        candidates = [ctx]
-        for attr in ("messageObject", "message", "messageOwner"):
-            candidates.append(_gd__safe(lambda a=attr: getattr(ctx, a)))
-        for obj in candidates:
-            if obj is None:
-                continue
-            for attr in ("path", "filePath", "localPath"):
-                v = _gd__safe(lambda o=obj, a=attr: getattr(o, a))
-                if v and isinstance(v, str):
-                    return v
-            try:
-                from org.telegram.messenger import FileLoader
-                f = FileLoader.getInstance(0).getPathToMessage(obj)
-                if f is not None:
-                    return str(f.getAbsolutePath())
-            except Exception:
-                pass
-        if isinstance(ctx, dict):
-            return str(ctx.get("path") or "")
-        return ""
-
-    def _transcribe_ctx(self, ctx):
-        path = self._file_path(ctx)
-        if not path:
-            _gd__toast("没拿到音频文件，先点开下载再试")
-            return
-        token = str(self.get("grq_token", "") or "").strip()
-        if not token:
-            _gd__toast("先在设置里填你自己的 Groq token")
-            return
-
-        def work():
-            try:
-                prompt = str(self.get("grq_custom_prompt", "") or "")
-                cache_key = ""
-                text = ""
-                if bool(self.get("grq_cache_enabled", True)):
-                    cache_key = _gd__safe(lambda: _gd_grq_cache_key(
-                        path, self._model(), self._language(), prompt), "")
-                    hit = self._cache_get(cache_key) if cache_key else ""
-                    if hit:
-                        text = hit
-                        self.log("转写命中缓存，没花额度")
-                if not text:
-                    text = _gd_grq_transcribe(
-                        path, token, self._model(), self._language(), prompt)
-                    if cache_key:
-                        self._cache_put(cache_key, text)
-                self.set("grq_last_text", text)
-                if not _gd__show_text("转写结果", text):
-                    self.log(text)
-                    _gd__toast(text[:80])
-            except Exception as e:
-                self.log("转写失败: %r" % (e,))
-                _gd__toast("转写失败：%s" % e)
-        threading.Thread(target=lambda: _gd__safe(work), daemon=True).start()
-        _gd__toast("正在转写…")
-
-    def _cache(self):
-        return self._json_get("grq_cache", {})
-
-    def _cache_get(self, key):
-        entry = self._cache().get(key) or {}
-        return str(entry.get("text") or "")
-
-    def _cache_put(self, key, text, cap=50):
-        cache = self._cache()
-        cache[key] = {"text": str(text)[:8000], "ts": int(time.time())}
-        if len(cache) > cap:  # 按时间删最旧
-            for old in sorted(cache, key=lambda k: cache[k].get("ts") or 0):
-                if len(cache) <= cap:
-                    break
-                cache.pop(old, None)
-        self._json_set("grq_cache", cache)
-
-    def _validate_click(self):
-        token = str(self.get("grq_token", "") or "").strip()
-        if not token:
-            _gd__toast("先填你自己的 Groq token")
-            return
-
-        def work():
-            ok, msg = _gd_grq_validate_token(token)
-            self.log("token 校验：%s" % msg)
-            _gd__toast(msg)
-        threading.Thread(target=lambda: _gd__safe(work), daemon=True).start()
-        _gd__toast("正在校验…")
-
-    def _copy_last(self):
-        text = str(self.get("grq_last_text", "") or "")
-        if not text:
-            _gd__toast("还没有转写结果")
-            return
-        try:
-            from android_utils import copy_to_clipboard
-            copy_to_clipboard(text)
-            _gd__toast("已复制")
-        except Exception:
-            _gd__toast(text[:80])
-
-    def settings_rows(self):
-        return self._rows([
-            self._master("开了长按语音能转成文字"),
-            ("header", None, "语音转文字", None, None, None),
-            ("input", "grq_token", "Groq token（自己填）",
-             "去 Groq Console 免费申请，只存在你手机上", "", None),
-            ("selector", "grq_model_idx", "识别模型",
-             "turbo 快一点，large 准一点", 0, {"items": _gd__GROQ_MODELS}),
-            ("selector", "grq_language_idx", "语音语言",
-             "自动一般够用", 0, {"items": [n for n, _ in _gd__GROQ_LANGS]}),
-            ("input", "grq_custom_prompt", "提示词（可空）",
-             "给识别一点上下文，比如人名术语", "", None),
-            ("switch", "grq_auto_quote_out", "自己语音自动转",
-             "你发的语音自动转好引用发出（简化版只记开关）", False, None),
-            ("switch", "grq_cache_enabled", "转写缓存",
-             "同一条语音转过就直接给结果，不重复花额度", True, None),
-            ("text", None, "校验 token", "问 Groq 这 token 好不好用", None,
-             {"on_click": lambda v=None: self._validate_click()}),
-            ("text", None, "清空转写缓存", "缓存条数见日志/点完提示", None,
-             {"on_click": lambda v=None: (
-                 _gd__toast("已清 %d 条缓存" % len(self._cache())),
-                 self._json_set("grq_cache", {}))}),
-            ("text", None, "复制上次结果", "上次转写的文字", None,
-             {"on_click": lambda v=None: self._copy_last()}),
-        ])
-
-
-_gd_COMPONENTS = [
-    _gd_Comp_mentions_folder,
-    _gd_Comp_auto_leave_channels,
-    _gd_Comp_x_pins,
-    _gd_Comp_link_guard,
-    _gd_Comp_server_status,
-    _gd_Comp_owed_plugin,
-    _gd_Comp_local_chat_archive,
-    _gd_Comp_groq_transcriber_dop,
-]
 
 # ===== v1.3.1 新增组件装配（clean-room 重写，默认全关） =====
 _XY_NEW_COMPONENTS = [(_gb_Comp_compact_plugins, "折叠插件介绍"), (_gb_Comp_mini_app_domain, "迷你应用域名"), (_gd_Comp_owed_plugin, "未回复提醒"), (_gd_Comp_x_pins, "本地无限置顶"), (_gd_Comp_mentions_folder, "@我的文件夹"), (_gb_Comp_local_contact_override, "本地改名"), (_ga_Comp_scam_base_writer, "诈骗标记"), (_gc_Comp_screenshot_privacy, "截图遮隐私")]
@@ -12472,7 +9608,7 @@ class _gf__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.32 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.33 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -13674,7 +10810,7 @@ class _gg__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.32 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.33 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -13881,15 +11017,26 @@ class _gg_Comp_topic_reopen_menu(_gg__Base):
 
     # ---- 纯逻辑 ----
     def keywords(self):
+        # 缓存解析结果（原实现每个视图都重新读设置+切分）。
         raw = str(self._get("trm_keywords", "") or "").strip()
+        cached = self.__dict__.get("_trm_kw_cache")
+        if cached is not None and cached[0] == raw:
+            return list(cached[1])
         words = [w.strip() for w in re.split(r"[,，;；\n]", raw) if w.strip()]
-        return words or list(self._DEFAULT_WORDS)
+        words = words or list(self._DEFAULT_WORDS)
+        self.__dict__["_trm_kw_cache"] = (raw, tuple(words))
+        return list(words)
 
-    def is_reopen_label(self, text):
+    def _keywords_lower(self):
+        return tuple(w.lower() for w in self.keywords())
+
+    def is_reopen_label(self, text, words_lower=None):
         t = str(text or "").strip().lower()
         if not t:
             return False
-        return any(w.lower() in t for w in self.keywords())
+        if words_lower is None:
+            words_lower = self._keywords_lower()
+        return any(w in t for w in words_lower)
 
     def hide_reopen_views(self, root):
         """隐藏 root 视图树里文案命中关键词的控件，返回隐藏个数。"""
@@ -13898,9 +11045,10 @@ class _gg_Comp_topic_reopen_menu(_gg__Base):
             return 0
         if not bool(self._get("trm_hide_button", True)):
             return 0
+        words_lower = self._keywords_lower()
         for view in _gg__walk_views(root):
             try:
-                if self.is_reopen_label(_gg__view_text(view)):
+                if self.is_reopen_label(_gg__view_text(view), words_lower):
                     view.setVisibility(8)  # View.GONE
                     hidden += 1
             except Exception:
@@ -13963,6 +11111,18 @@ class _gg_Comp_topic_reopen_menu(_gg__Base):
                     break
         if root is None:
             _act, root, _win = _gg__activity_and_decor()
+        # 扫视图防抖：onResume/createView/updateTopPanel 等四个钩子
+        # 常连着触发，同一根视图 1.2 秒内只扫一次。
+        try:
+            now = time.monotonic()
+            last = self.__dict__.get("_trm_scan_cache")
+            key = (id(root), str(self._get("trm_keywords", "") or ""),
+                   bool(self._get("trm_hide_button", True)))
+            if last is not None and last[0] == key and now - last[1] < 1.2:
+                return
+            self.__dict__["_trm_scan_cache"] = (key, now)
+        except Exception:
+            pass
         self.hide_reopen_views(root)
 
     def _on_menu_click(self, *args):
@@ -13999,12 +11159,6 @@ class _gg_Comp_topic_reopen_menu(_gg__Base):
 # ============================================================ 4. 屏幕取色
 
 
-_gg___all__ = [
-    "Comp_topic_reopen_menu",
-    "Comp_photo_picker_plus",
-    "Comp_player_resume",
-    "Comp_color_picker_plugin",
-]
 
 # ===== v1.3.2 新增组件装配（clean-room 重写，默认全关） =====
 _XY2_COMPONENTS = [(_gf_Comp_theme_per_account, "每账号主题"), (_gf_Comp_hide_empty_stories, "隐藏空动态"), (_gf_Comp_plugstonav, "底栏插件入口"), (_gf_Comp_shareui_accountunread, "账号未读徽标"), (_gf_Comp_search_open_profile, "搜索开资料页"), (_gg_Comp_topic_reopen_menu, "隐藏话题恢复钮")]
@@ -15089,7 +12243,8 @@ class _gj__Base(object):
 
 # ---------------------------------------------------------------- 玻璃包
 class _gj_Comp_bottom_bar_customizer(_gj__Base):
-    """底栏自定义（简化：样式/顺序存档，重载后由玻璃层读取）。"""
+    """底栏自定义（仅存档：目前没有钩子真正改底栏样式，
+    开关只记选择、不产生效果；等玻璃层接上读取再启用）。"""
     PREFIX = "bbc_"
     TITLE = "底栏自定义"
     STYLES = ["玻璃胶囊", "全宽玻璃", "极简图标", "文字标签"]
@@ -15108,12 +12263,14 @@ class _gj_Comp_bottom_bar_customizer(_gj__Base):
         Header, Switch, Input, Selector, Divider, Text = _gj__rows()
         cur_s = self._sel_idx("style", self.STYLES, 0)
         cur_l = self._sel_idx("labels", self.LABELS, 0)
-        return [self._master("开：底栏按下面样式；关：恢复玻璃包默认底栏"),
+        return [self._master("目前只是存档、还不会真改底栏样式（推荐关）；"
+                             "真要玻璃底栏开上面「聊天列表玻璃底栏」"),
                 self._selector("style", "底栏样式（当前：%s）",
                                self.STYLES, 0),
                 self._selector("labels", "显示文字（当前：%s）",
                                self.LABELS, 0),
-                Divider(text="改完重载插件生效；显示文字指底栏图标下文字")]
+                Divider(text="说明：下面两项目前只存档、不生效，"
+                             "不会改变底栏样子")]
 
 
 class _gj_Comp_screen_time_pill(_gj__Base):
@@ -15157,7 +12314,8 @@ class _gj_Comp_screen_time_pill(_gj__Base):
 
 
 class _gj_Comp_litegram(_gj__Base):
-    """精简界面（简化：隐藏付费/推广入口的开关存档，逐项钩子记残留）。"""
+    """精简界面（仅存档：目前没有钩子真正隐藏付费/推广入口，
+    开关只记选择、不产生效果）。"""
     PREFIX = "ltg_"
     TITLE = "精简界面"
 
@@ -15166,15 +12324,15 @@ class _gj_Comp_litegram(_gj__Base):
 
     def settings_rows(self):
         Header, Switch, Input, Selector, Divider, Text = _gj__rows()
-        return [self._master("开：按下面隐藏付费推广入口；关：全部恢复"),
-                Switch(key="ltg_hide_stars", text="隐藏星标付费",
-                       default=False, subtext="付费星标相关入口"),
-                Switch(key="ltg_hide_gifts", text="隐藏礼物入口",
-                       default=False, subtext="礼物商店入口"),
-                Switch(key="ltg_hide_ai", text="隐藏AI入口",
-                       default=False, subtext="AI功能推广入口"),
-                Switch(key="ltg_hide_premium", text="隐藏会员推广",
-                       default=False, subtext="Premium推广横幅")]
+        return [self._master("目前只是存档、还不会真隐藏任何入口（推荐关）"),
+                Switch(key="ltg_hide_stars", text="隐藏星标付费（未生效）",
+                       default=False, subtext="只存档，不会隐藏付费星标入口"),
+                Switch(key="ltg_hide_gifts", text="隐藏礼物入口（未生效）",
+                       default=False, subtext="只存档，不会隐藏礼物商店入口"),
+                Switch(key="ltg_hide_ai", text="隐藏AI入口（未生效）",
+                       default=False, subtext="只存档，不会隐藏AI推广入口"),
+                Switch(key="ltg_hide_premium", text="隐藏会员推广（未生效）",
+                       default=False, subtext="只存档，不会隐藏Premium横幅")]
 
 
 # ---------------------------------------------------------------- 手感包
@@ -15369,7 +12527,7 @@ XiaoyuGlassFusion.create_settings = _xy_restart_settings
 # 密钥/联网/危险自动操作的关。只写设置存档，不删用户数据
 # （密码、名单、关键词等输入项不动）。改完弹重启提示，
 # 重启 Nagram 后全部生效；之后想改哪项随时手动改。
-_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'enabled': True, 'theme': 0, 'clear_bubbles': True, 'glass_bottom_bar': False, 'exp_enabled': False, 'exp_title_click_profile': False, 'exp_bubble_enabled': False, 'prof_enabled': False, 'prof_beta_glass_header': False, 'cmp_enabled': True, 'cmp_default_expanded': False, 'mad_enabled': True, 'mad_show_full': False, 'owed_enabled': False, 'xpin_enabled': True, 'men_enabled': True, 'lco_enabled': True, 'lco_show_in_menu': True, 'scam_enabled': True, 'scam_online_update': False, 'scp_enabled': True, 'tpa_enabled': False, 'hes_enabled': True, 'ptn_enabled': False, 'sau_enabled': True, 'sop_enabled': True, 'trm_enabled': True, 'wdp_enabled': False, 'sdp_enabled': False, 'tbo_enabled': False, 'ond_enabled': True, 'olc_enabled': False, 'bbc_enabled': False, 'stp_enabled': False, 'ltg_enabled': True, 'ltg_hide_stars': True, 'ltg_hide_gifts': True, 'ltg_hide_ai': True, 'ltg_hide_premium': True, 'scp_work_mode': 0, 'scp_hide_names': True, 'scp_hide_time': True, 'scp_hide_header': True, 'scp_hide_reply_names': True, 'sop_top_peers': False, 'sop_add_recent': True, 'sop_include_bots': False, 'trm_hide_button': True, 'trm_show_in_menu': True, 'ond_size': 1, 'ond_show_label': False, 'ond_show_offline': False, 'hes_hide_posts': True, 'hes_hide_archive': True, 'sau_show_zero': False, 'mad_copy_on_tap': True}
+_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'enabled': True, 'theme': 0, 'clear_bubbles': True, 'glass_bottom_bar': False, 'exp_enabled': False, 'exp_title_click_profile': False, 'exp_bubble_enabled': False, 'prof_enabled': False, 'prof_beta_glass_header': False, 'cmp_enabled': True, 'cmp_default_expanded': False, 'mad_enabled': True, 'mad_show_full': False, 'owed_enabled': False, 'xpin_enabled': True, 'men_enabled': True, 'lco_enabled': True, 'lco_show_in_menu': True, 'scam_enabled': True, 'scam_online_update': False, 'scp_enabled': True, 'tpa_enabled': False, 'hes_enabled': True, 'ptn_enabled': False, 'sau_enabled': True, 'sop_enabled': True, 'trm_enabled': True, 'wdp_enabled': False, 'sdp_enabled': False, 'tbo_enabled': False, 'ond_enabled': True, 'olc_enabled': False, 'bbc_enabled': False, 'stp_enabled': False, 'ltg_enabled': False, 'ltg_hide_stars': False, 'ltg_hide_gifts': False, 'ltg_hide_ai': False, 'ltg_hide_premium': False, 'scp_work_mode': 0, 'scp_hide_names': True, 'scp_hide_time': True, 'scp_hide_header': True, 'scp_hide_reply_names': True, 'sop_top_peers': False, 'sop_add_recent': True, 'sop_include_bots': False, 'trm_hide_button': True, 'trm_show_in_menu': True, 'ond_size': 1, 'ond_show_label': False, 'ond_show_offline': False, 'hes_hide_posts': True, 'hes_hide_archive': True, 'sau_show_zero': False, 'mad_copy_on_tap': True}
 
 
 def _xy_apply_recommended(self, *args, **kw):
@@ -15494,17 +12652,6 @@ class _XyDummyComponent(object):
 
     def __getattr__(self, name):
         return lambda *a, **k: None
-
-
-def _xy_make_component(self, cls, label):
-    try:
-        return cls(self)
-    except Exception:
-        try:
-            self.log("[小鱼版] 组件 %s 构造失败, 已占位" % label)
-        except Exception:
-            pass
-        return _XyDummyComponent()
 
 
 def _xy_fallback_settings_rows(self):
@@ -15737,8 +12884,10 @@ def _xy_rec_install_guard(self):
         pass
 
 
-def _xy_rec_label_map(self):
-    """从最近一次生成的设置行建 标题 -> 推荐值 (只留无歧义的)。"""
+def _xy_rec_label_map(self, values=None):
+    """从最近一次生成的设置行建 标题 -> 目标值 (只留无歧义的)。"""
+    if values is None:
+        values = _XY_RECOMMENDED
     labels = {}
     ambiguous = set()
     for row in getattr(self, "_xy_last_rows", None) or []:
@@ -15748,9 +12897,9 @@ def _xy_rec_label_map(self):
             else:
                 key = getattr(row, "key", None)
                 text = getattr(row, "text", None)
-            if key not in _XY_RECOMMENDED or not text:
+            if key not in values or not text:
                 continue
-            val = _XY_RECOMMENDED[key]
+            val = values[key]
             if not isinstance(val, bool):
                 continue
             text = str(text).strip()
@@ -15764,23 +12913,25 @@ def _xy_rec_label_map(self):
     return labels
 
 
-def _xy_rec_sync_rows(self):
+def _xy_rec_sync_rows(self, values=None):
     """原地改行对象: 滚动重绑/宿主回读行状态时都是新值。"""
+    if values is None:
+        values = _XY_RECOMMENDED
     for row in getattr(self, "_xy_last_rows", None) or []:
         try:
             if isinstance(row, dict):
                 key = row.get("key")
-                if key in _XY_RECOMMENDED:
-                    row["default"] = _XY_RECOMMENDED[key]
+                if key in values:
+                    row["default"] = values[key]
                     if "value" in row:
-                        row["value"] = _XY_RECOMMENDED[key]
+                        row["value"] = values[key]
                     if "checked" in row:
-                        row["checked"] = _XY_RECOMMENDED[key]
+                        row["checked"] = values[key]
                 continue
             key = getattr(row, "key", None)
-            if key not in _XY_RECOMMENDED:
+            if key not in values:
                 continue
-            val = _XY_RECOMMENDED[key]
+            val = values[key]
             for attr in ("default", "value", "checked"):
                 if hasattr(row, attr):
                     try:
@@ -15884,10 +13035,16 @@ def _xy_rec_sync_views(self, view):
     return synced
 
 
-def _xy_rec_reassert(self):
-    """把被回写盖掉的推荐项复写回去, 返回复写数。"""
+def _xy_rec_reassert(self, values=None):
+    """把被回写盖掉的目标项复写回去, 返回复写数。
+
+    values 缺省时优先用当前守卫期的目标值 (流畅组合守卫期
+    复写的就是流畅值, 不会误写成推荐值), 无守卫才用推荐值。"""
+    if values is None:
+        guard = getattr(self, "_xy_rec_guard", None)
+        values = (guard.get("values") if guard else None) or _XY_RECOMMENDED
     fixed = 0
-    for key, val in list(_XY_RECOMMENDED.items()):
+    for key, val in list(values.items()):
         try:
             if not _xy_rec_equal(self.get_setting(key, None), val):
                 _xy_rec_write(self, key, val)
@@ -16045,8 +13202,23 @@ def _xy_rec22_load(self, *a, **k):
             if _xy_rec_now() < float(pending):
                 _xy_rec_install_guard(self)
                 globals()["_xy_rec_suppress_until"] = _xy_rec_now() + 20
-                _xy_rec_reassert(self)
+                # 待生效目标值: 流畅组合存了自己的 dict 就复写它,
+                # 没存 (一键推荐) 才复写推荐值。
+                _values = None
+                try:
+                    _raw = self.get_setting("_xy_rec_pending_values", "")
+                    if _raw:
+                        _parsed = json.loads(_raw)
+                        if isinstance(_parsed, dict) and _parsed:
+                            _values = _parsed
+                except Exception:
+                    _values = None
+                _xy_rec_reassert(self, _values)
             _xy_rec_write(self, _XY_REC_PENDING_KEY, 0)
+            try:
+                _xy_rec_write(self, "_xy_rec_pending_values", "")
+            except Exception:
+                pass
     except Exception:
         pass
     if _xy_rec22_orig_load is not None:
@@ -16094,8 +13266,10 @@ def _xy_rec23_row_field(row, names):
     return None
 
 
-def _xy_rec23_label_map(self):
-    """标题 -> 推荐值, 兼容行对象多种属性名, 只留无歧义的。"""
+def _xy_rec23_label_map(self, values=None):
+    """标题 -> 目标值, 兼容行对象多种属性名, 只留无歧义的。"""
+    if values is None:
+        values = _XY_RECOMMENDED
     rows = getattr(self, "_xy_last_rows", None) or []
     if not rows:
         try:
@@ -16108,9 +13282,9 @@ def _xy_rec23_label_map(self):
         try:
             key = _xy_rec23_row_field(row, ("key", "setting_key", "id", "name"))
             text = _xy_rec23_row_field(row, ("text", "title", "label"))
-            if key not in _XY_RECOMMENDED or not text:
+            if key not in values or not text:
                 continue
-            val = _XY_RECOMMENDED[key]
+            val = values[key]
             if not isinstance(val, bool):
                 continue
             text = str(text).strip()
@@ -16212,10 +13386,10 @@ def _xy_rec23_flip(node, want, row_anc):
     return _xy_rec23_checked(node) == want
 
 
-def _xy_rec_sync_views_v23(self, view=None):
-    """原地拨可见开关到推荐值, 返回统计 dict。"""
+def _xy_rec_sync_views_v23(self, view=None, values=None):
+    """原地拨可见开关到目标值, 返回统计 dict。"""
     stats = {"matched": 0, "flipped": 0, "ok": 0, "failed": 0}
-    labels = _xy_rec23_label_map(self)
+    labels = _xy_rec23_label_map(self, values)
     if not labels:
         return stats
     root = _xy_rec23_root(view)
@@ -16388,6 +13562,7 @@ def _xy_apply_recommended_v23(self, view=None, *args, **kw):
     try:
         _xy_rec_write(self, _XY_REC_PENDING_KEY,
                       int(now) + _XY_REC_PENDING_SECONDS)
+        _xy_rec_write(self, "_xy_rec_pending_values", "")
     except Exception:
         pass
     _xy_rec_guard_thread(self)
@@ -16459,11 +13634,12 @@ XiaoyuGlassFusion.create_settings = _xy_rec23_settings
 # ===== v1.3.25/1.3.26 流畅度优化: 设置读缓存 =====
 # 主人反馈卡卡掉帧。热钩子(气泡绘制/消息绑定/聊天列表/
 # 输入框)每帧反复 get_setting 读宿主存档, 是 Python 钩子
-# 里最贵的一步。现在主插件层加 1 秒读缓存: 只缓存标量
+# 里最贵的一步。现在主插件层加 3 秒读缓存: 只缓存标量
 # (bool/int/float/str/None), 缓存键带默认值(不同默认值
-# 不串), set_setting 只失效不回填(推荐设置的回读验证
-# 仍读真存档), 打开设置页清缓存。开关改完最多晚 1 秒
-# 被读到, 需重启生效的功能不受影响。
+# 不串), set_setting 只失效不回填(失效后下一次读才回填,
+# 推荐设置的回读验证读到的是写后真存档), 打开设置页
+# 清缓存。开关被宿主绕过插件直写时最多晚 3 秒被读到,
+# 经插件 set_setting 写的不受此限; 需重启生效的功能不受影响。
 import time as _xy_perf_time
 _xy_perf_mono = _xy_perf_time.monotonic
 _xy_perf_orig_get = getattr(XiaoyuGlassFusion, "get_setting", None)
@@ -16532,30 +13708,136 @@ if _xy_perf_orig_set is not None:
     XiaoyuGlassFusion.set_setting = _xy_perf_set
 XiaoyuGlassFusion.create_settings = _xy_perf_settings
 
-# ===== v1.3.32 流畅优先组合 =====
-# 点一下关掉本包最吃性能的项换流畅(其余设置不动), 重启生效。
-_XY_FLUID = {'clear_bubbles': False, 'glass_bottom_bar': False}
+# ===== v1.3.33 流畅优先组合 =====
+# 点一下关掉本包真模糊/重绘制项换流畅 (其余设置不动), 重启生效。
+# 必须关全三层真模糊的总开关: 只关 clear_bubbles/glass_bottom_bar
+# 时气泡层 (enabled)、页头层 (exp_enabled)、资料层 (prof_enabled)
+# 的模糊还在跑, 等于没关。子项一并关, 手动再开总开关时也不会
+# 立刻把折射/GPU 玻璃全带回来。
+_XY_FLUID = {
+    'enabled': False, 'clear_bubbles': False, 'glass_bottom_bar': False,
+    'exp_enabled': False, 'exp_title_click_profile': False,
+    'exp_bubble_enabled': False, 'exp_ios_liquid_glass': False,
+    'exp_bubble_glass': False,
+    'prof_enabled': False, 'prof_beta_glass_header': False,
+    'prof_liquid_glass': False, 'prof_gpu_liquid_glass': False,
+    'prof_glass_cards': False, 'prof_glass_nav_pills': False,
+    'bbc_enabled': False,
+}
 _xy_fluid_orig_settings = XiaoyuGlassFusion.create_settings
-def _xy_apply_fluid(self, *args, **kw):
+
+
+def _xy_apply_values_guarded(self, view, values, label):
+    """复用一键推荐的防回写全套应用一组目标值。
+
+    与 _xy_apply_recommended_v23 同路: 先原地拨可见开关+行对象,
+    再逐项写存档并回读验证 (不对补写一次), 装 15 秒守卫拦截
+    宿主旧开关回写, 后台巡检复写, 落待生效标记 (带目标值,
+    重启加载时复写同一组值), 守卫下重建设置页刷新显示,
+    0.5/1.3 秒复查。"""
+    globals()["_xy_rec_suppress_until"] = (
+        _xy_rec_now() + _XY_REC_GUARD_SECONDS + 5)
+    _xy_rec_install_guard(self)
+    _xy_rec_sync_rows(self, values)
+    _xy_rec_sync_views_v23(self, view, values)
     done = 0
-    for _k, _v in _XY_FLUID.items():
+    failed = []
+    for key, val in list(values.items()):
         try:
-            self.set_setting(_k, _v); done += 1
+            cur = self.get_setting(key, None)
+        except Exception:
+            cur = None
+        if _xy_rec_equal(cur, val):
+            done += 1
+            continue
+        try:
+            _xy_rec_write(self, key, val)
+        except Exception:
+            failed.append(key)
+            continue
+        try:
+            got = self.get_setting(key, None)
+        except Exception:
+            got = None
+        if not _xy_rec_equal(got, val):
+            try:
+                _xy_rec_write(self, key, val)
+                got = self.get_setting(key, None)
+            except Exception:
+                got = None
+        if _xy_rec_equal(got, val):
+            done += 1
+        else:
+            failed.append(key)
+    for cache_name in ("_setting_cache", "_settings_cache", "_cache"):
+        try:
+            getattr(self, cache_name).clear()
         except Exception:
             pass
+    now = _xy_rec_now()
+    self._xy_rec_guard = {
+        "until": now + _XY_REC_GUARD_SECONDS,
+        "cap": now + 60,
+        "values": dict(values),
+    }
     try:
-        _xy_restart_dialog("流畅优先组合(已关 %d 项重活, 重启生效)" % done)
+        _xy_rec_write(self, _XY_REC_PENDING_KEY,
+                      int(now) + _XY_REC_PENDING_SECONDS)
+        _xy_rec_write(self, "_xy_rec_pending_values",
+                      json.dumps(values, ensure_ascii=False))
     except Exception:
         pass
+    _xy_rec_guard_thread(self)
+    _xy_rec_sync_views_v23(self, view, values)
+    _xy_rec23_reload(self)
+
+    def _recheck(second=False):
+        try:
+            _xy_rec_reassert(self, values)
+            stats = _xy_rec_sync_views_v23(self, None, values)
+            if second and stats.get("failed"):
+                _xy_rec23_reload(self)
+                _xy_rec23_schedule(
+                    lambda: _xy_rec_sync_views_v23(self, None, values), 600)
+        except Exception:
+            pass
+
+    _xy_rec23_schedule(lambda: _recheck(False), 500)
+    _xy_rec23_schedule(lambda: _recheck(True), 1300)
+    globals()["_xy_rec_suppress_until"] = now + 3
+    if failed:
+        text = "%s（已关 %d 项，%d 项没写进去，重启生效）" % (
+            label, done, len(failed))
+    else:
+        text = "%s（已关 %d 项重活，重启生效）" % (label, done)
+    if not _xy_rec23_schedule(lambda: _xy_rec_orig_dialog(text), 700):
+        _xy_rec_orig_dialog(text)
     return done
+
+
+def _xy_apply_fluid(self, view=None, *args, **kw):
+    return _xy_apply_values_guarded(
+        self, view, dict(_XY_FLUID), "流畅优先组合")
+
+
 def _xy_fluid_settings(self, *args, **kw):
     rows = list(_xy_fluid_orig_settings(self, *args, **kw))
     if _XY_FLUID:
         try:
             from ui.settings import Text as _FText
-            rows.insert(0, _FText(text="⚡ 流畅优先组合(点这里)", on_click=lambda view=None, *a, **k: _xy_apply_fluid(self, view)))
+            rows.insert(0, _FText(
+                text="⚡ 流畅优先组合(点这里)",
+                subtext="关掉气泡/页头/资料三层真模糊和玻璃底栏换流畅，"
+                        "其余设置不动，重启生效",
+                on_click=lambda view=None, *a, **k: _xy_apply_fluid(self, view)))
         except Exception:
-            pass
+            try:
+                from ui.settings import Text as _FText
+                rows.insert(0, _FText(
+                    text="⚡ 流畅优先组合(点这里)",
+                    on_click=lambda view=None, *a, **k: _xy_apply_fluid(self, view)))
+            except Exception:
+                pass
     return rows
 XiaoyuGlassFusion.create_settings = _xy_fluid_settings
 XiaoyuGlassFusion.apply_fluid = _xy_apply_fluid

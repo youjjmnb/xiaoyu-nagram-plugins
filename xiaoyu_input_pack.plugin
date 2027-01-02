@@ -98,9 +98,9 @@ Forward Plus 逻辑整包原样搬入，仅改：组件类名/构造、设置键
 
 __id__ = "xiaoyu_input_pack"
 __name__ = "聊天输入增强·小鱼版"
-__description__ = '打字发送更顺手。\n快速贴纸、第二草稿、长文折叠、转发改字、贴纸表情列数、话题标签、悬浮附件、快捷词、格式化复制、语音转文字、群组@、误发拦截、文本作文件、转发拆帖、贴纸提示、圆形视频、智能书签、剧透发送GIF、JPEG发送质量、自动更新'
+__description__ = '打字发送更顺手。\n快速贴纸、第二草稿、长文折叠、转发改字、贴纸表情列数、话题标签、悬浮附件、快捷词、格式化复制、语音转文字(音频会上传Groq识别)、群组@、误发拦截、文本作文件、转发拆帖、贴纸提示、圆形视频、智能书签、剧透发送GIF、JPEG发送质量、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.32"
+__version__ = "1.3.33"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -14545,7 +14545,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.32 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.33 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -14992,7 +14992,7 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.32 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.33 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -15637,7 +15637,7 @@ class _gd__Base(object):
 
     def hook(self, class_name, method_name, before=None, after=None):
         """按类名+方法名反射挂钩；类/方法不存在记日志跳过。返回挂上个数。"""
-        if self.PREFIX and not self.enabled():  # v1.3.32 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self.enabled():  # v1.3.33 关着零挂载, 改开关重载生效
             return 0
         cls = _gd__find_class(class_name)
         if cls is None:
@@ -17381,7 +17381,7 @@ class _gd_Comp_local_chat_archive(_gd__Base):
         ])
 
 
-# ================================================================ 8. Groq 语音转文字
+# ================================================================ 8. Groq 语音转文字(音频会上传Groq识别)
 _gd__GROQ_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 _gd__GROQ_MODELS = ["whisper-large-v3", "whisper-large-v3-turbo"]
 _gd__GROQ_LANGS = [("自动", ""), ("中文", "zh"), ("英文", "en"),
@@ -17458,7 +17458,7 @@ def _gd_grq_validate_token(token, timeout=15, _open=None):
 class _gd_Comp_groq_transcriber_dop(_gd__Base):
     """语音/视频圆圈/音频文件 → Groq Whisper 转文字（token 自填）。"""
     PREFIX = "grq_"
-    TITLE = "语音转文字"
+    TITLE = "语音转文字(音频会上传Groq识别)"
 
     def on_load(self):
         self._loaded = True
@@ -17582,7 +17582,7 @@ class _gd_Comp_groq_transcriber_dop(_gd__Base):
     def settings_rows(self):
         return self._rows([
             self._master("开了长按语音能转成文字"),
-            ("header", None, "语音转文字", None, None, None),
+            ("header", None, "语音转文字(音频会上传Groq识别)", None, None, None),
             ("input", "grq_token", "Groq token（自己填）",
              "去 Groq Console 免费申请，只存在你手机上", "", None),
             ("selector", "grq_model_idx", "识别模型",
@@ -17618,7 +17618,7 @@ _gd_COMPONENTS = [
 ]
 
 # ===== v1.3.1 新增组件装配（clean-room 重写，默认全关） =====
-_XY_NEW_COMPONENTS = [(_gb_Comp_EasyShortcuts, "快捷词替换"), (_ga_Comp_formatted_copy, "格式化复制"), (_gd_Comp_groq_transcriber_dop, "语音转文字")]
+_XY_NEW_COMPONENTS = [(_gb_Comp_EasyShortcuts, "快捷词替换"), (_ga_Comp_formatted_copy, "格式化复制"), (_gd_Comp_groq_transcriber_dop, "语音转文字(音频会上传Groq识别)")]
 _xy_orig_load = XiaoyuInputPack.on_plugin_load
 _xy_orig_unload = getattr(XiaoyuInputPack, "on_plugin_unload", None)
 _xy_orig_settings = XiaoyuInputPack.create_settings
@@ -17770,7 +17770,7 @@ class _ge__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.32 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.33 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -19742,7 +19742,7 @@ XiaoyuInputPack.create_settings = _xy_restart_settings
 # 密钥/联网/危险自动操作的关。只写设置存档，不删用户数据
 # （密码、名单、关键词等输入项不动）。改完弹重启提示，
 # 重启 Nagram 后全部生效；之后想改哪项随时手动改。
-_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'qs_enabled': True, 'ds_enabled': True, 'lqa_enabled': True, 'skip_commands': True, 'fp_enabled': True, 'fp_enable_forward_reply': True, 'fp_enable_forward_edit': True, 'fp_auto_open_on_hide': False, 'fp_keep_attach_in_input': False, 'ok_stickers': False, 'ok_emoji': False, 'ok_always_tabs_forums': True, 'fab_enabled': True, 'ezs_enabled': True, 'fmt_enabled': True, 'fmt_timestamp': True, 'fmt_show_forward': True, 'fmt_respect_protected': True, 'grq_enabled': False, 'gm_enabled': True, 'par_enabled': True, 'par_also_slash': False, 'sft_enabled': True, 'sfw_enabled': False, 'sth_enabled': True, 'ulr_enabled': True, 'smb_enabled': True, 'spg_enabled': True, 'jpg_enabled': True, 'jpg_quality': 3, 'ezs_export_readable': True, 'gm_in_groups': True, 'gm_in_private': False, 'gm_case_sensitive': False, 'sth_dynamic': True, 'sth_case_sensitive': False, 'ulr_fallback': True, 'ulr_debug': False}
+_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'qs_enabled': True, 'ds_enabled': True, 'lqa_enabled': True, 'skip_commands': True, 'fp_enabled': True, 'fp_enable_forward_reply': True, 'fp_enable_forward_edit': True, 'fp_auto_open_on_hide': False, 'fp_keep_attach_in_input': False, 'ok_stickers': False, 'ok_emoji': False, 'ok_always_tabs_forums': True, 'fab_enabled': True, 'ezs_enabled': True, 'fmt_enabled': True, 'fmt_timestamp': True, 'fmt_show_forward': True, 'fmt_respect_protected': True, 'grq_enabled': False, 'gm_enabled': True, 'par_enabled': True, 'par_also_slash': False, 'sft_enabled': True, 'sfw_enabled': False, 'sth_enabled': False, 'ulr_enabled': False, 'smb_enabled': True, 'spg_enabled': True, 'jpg_enabled': True, 'jpg_quality': 3, 'ezs_export_readable': True, 'gm_in_groups': True, 'gm_in_private': False, 'gm_case_sensitive': False, 'sth_dynamic': True, 'sth_case_sensitive': False, 'ulr_fallback': True, 'ulr_debug': False}
 
 
 def _xy_apply_recommended(self, *args, **kw):

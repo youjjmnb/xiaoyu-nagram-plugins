@@ -74,7 +74,7 @@ __id__ = "xiaoyu_gesture_pack"
 __name__ = "滑动手感优化·小鱼版"
 __description__ = '滑动手势更跟手。\n动画变速、多选加速、返回手势、橡皮筋滚动、视频手势、不限多选、一键全选、播放续播、选图增强、附件网格、语音书签、快速裁剪、备用麦克风、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.32"
+__version__ = "1.3.33"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -4771,7 +4771,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.32 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.33 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -5106,7 +5106,7 @@ class _gc__Base(object):
             pass
 
     def _enabled(self):
-        # v1.3.32: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
+        # v1.3.33: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
         _now = time.monotonic()
         _c = self.__dict__.get("_enabled_cache")
         if _c is not None and _now - _c[0] < 2.0:
@@ -5124,7 +5124,7 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
-        if self.PREFIX and not self._enabled():  # v1.3.32 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._enabled():  # v1.3.33 关着零挂载, 改开关重载生效
             return False
         def _wrapped(*args, **kwargs):
             try:
@@ -7529,7 +7529,7 @@ class _gg__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.32 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.33 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -7792,7 +7792,10 @@ class _gg_Comp_photo_picker_plus(_gg__Base):
         return "ppp_fld_" + (clean or "folder")
 
     def detected_folders(self, limit=12):
-        """扫常见相册目录的一级子文件夹名（真机外通常为空）。"""
+        """扫常见相册目录的一级子文件夹名（真机外通常为空）。60秒缓存防滚动扫盘。"""
+        _c = self.__dict__.get("_detected_cache")
+        if _c is not None and time.monotonic() - _c[0] < 60:
+            return list(_c[1])
         found = []
         for root in self._SCAN_ROOTS:
             try:
@@ -7807,7 +7810,9 @@ class _gg_Comp_photo_picker_plus(_gg__Base):
                 except Exception:
                     continue
                 if len(found) >= limit:
+                    self.__dict__["_detected_cache"] = (time.monotonic(), list(found))
                     return found
+        self.__dict__["_detected_cache"] = (time.monotonic(), list(found))
         return found
 
     def active_categories(self):
@@ -8330,6 +8335,11 @@ import time
 # ---------------------------------------------------------------- 通用小帮手
 def _gi__hook(comp, class_name, method_name, before=None, after=None):
     """先走组 g 底座的 _hook；失败再试 jclass+MethodHook 直挂；都不行安静跳过。"""
+    try:
+        if not comp.enabled:
+            return False
+    except Exception:
+        pass
     try:
         if comp._hook(class_name, method_name, before=before, after=after):
             return True
@@ -10298,7 +10308,7 @@ XiaoyuGesturePack.create_settings = _xy_restart_settings
 # 密钥/联网/危险自动操作的关。只写设置存档，不删用户数据
 # （密码、名单、关键词等输入项不动）。改完弹重启提示，
 # 重启 Nagram 后全部生效；之后想改哪项随时手动改。
-_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'enabled': True, 'speed_i': 3, 'nav': True, 'springs': True, 'scroll': True, 'fs_enabled': True, 'boost': True, 'qb_enabled': True, 'os_enabled': True, 'os_preset': 1, 'os_bounce_enabled': True, 'os_zoom_enabled': False, 'os_stretch_enabled': False, 'vg_enabled': True, 'vg_double_tap': True, 'vg_center_pause': True, 'vg_hold_enabled': True, 'vg_brightness_swipe': True, 'vg_volume_swipe': True, 'vg_hud': True, 'vg_pinch_zoom': True, 'vg_center_fullscreen': False, 'usel_enabled': True, 'usel_allow_delete': True, 'sel_enabled': True, 'sel_remove_limit': True, 'plr_enabled': True, 'ppp_enabled': True, 'agg_enabled': True, 'vch_enabled': True, 'fcr_enabled': True, 'mic_enabled': True, 'sel_in_profile_button': True, 'sel_page_filter': 0, 'plr_minimize_on_close': True, 'plr_restore_paused': True, 'plr_playlist_protection': True, 'agg_pinch_photo': True, 'agg_pinch_gif': True, 'agg_drag_expand': True, 'agg_group_by_date': False, 'agg_checkbox_scale': 0, 'vch_waveform_marks': True, 'vch_auto_play': True, 'vch_ask_name': False, 'vch_marker_style': 1, 'ppp_show_chips': True, 'ppp_show_date_pill': True}
+_XY_RECOMMENDED = {'ui_lang': 0, 'upd_enabled': True, 'enabled': True, 'speed_i': 3, 'nav': True, 'springs': True, 'scroll': True, 'fs_enabled': True, 'boost': True, 'qb_enabled': True, 'os_enabled': True, 'os_preset': 1, 'os_bounce_enabled': True, 'os_zoom_enabled': False, 'os_stretch_enabled': False, 'vg_enabled': True, 'vg_double_tap': True, 'vg_center_pause': True, 'vg_hold_enabled': True, 'vg_brightness_swipe': True, 'vg_volume_swipe': True, 'vg_hud': True, 'vg_pinch_zoom': True, 'vg_center_fullscreen': False, 'usel_enabled': True, 'usel_allow_delete': False, 'sel_enabled': True, 'sel_remove_limit': True, 'plr_enabled': True, 'ppp_enabled': True, 'agg_enabled': True, 'vch_enabled': True, 'fcr_enabled': False, 'mic_enabled': False, 'sel_in_profile_button': True, 'sel_page_filter': 0, 'plr_minimize_on_close': True, 'plr_restore_paused': True, 'plr_playlist_protection': True, 'agg_pinch_photo': True, 'agg_pinch_gif': True, 'agg_drag_expand': True, 'agg_group_by_date': False, 'agg_checkbox_scale': 0, 'vch_waveform_marks': True, 'vch_auto_play': True, 'vch_ask_name': False, 'vch_marker_style': 1, 'ppp_show_chips': True, 'ppp_show_date_pill': True}
 
 
 def _xy_apply_recommended(self, *args, **kw):
@@ -11482,7 +11492,7 @@ if _xy_perf_orig_set is not None:
     XiaoyuGesturePack.set_setting = _xy_perf_set
 XiaoyuGesturePack.create_settings = _xy_perf_settings
 
-# ===== v1.3.32 流畅优先组合 =====
+# ===== v1.3.33 流畅优先组合 =====
 # 点一下关掉本包最吃性能的项换流畅(其余设置不动), 重启生效。
 _XY_FLUID = {'os_enabled': False, 'springs': False}
 _xy_fluid_orig_settings = XiaoyuGesturePack.create_settings
