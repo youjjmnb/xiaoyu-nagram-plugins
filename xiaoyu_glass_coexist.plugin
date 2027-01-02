@@ -111,7 +111,7 @@ __id__ = "xiaoyu_glass_coexist"
 __name__ = "玻璃界面美化·小鱼版"
 __description__ = '界面变玻璃、更好看。\n气泡玻璃、玻璃底栏、页头玻璃、资料页玻璃、折叠介绍、迷你应用域名、未回复提醒、无限置顶、@我的文件夹、本地改名、诈骗标记、截图遮隐私、每账号主题、隐藏空动态、底栏入口、未读徽标、搜索开资料、隐藏话题钮、帖子加宽、侧边菜单、页签排序、在线绿点、一行式列表、底栏自定义、屏幕时间统计、精简界面、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.26"
+__version__ = "1.3.27"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -197,7 +197,19 @@ def _len_java(arr):
             return 0
 
 
+_CLASS_OBJ_CACHE = {}
+
 def _class_object(name):
+    # v1.3.27: 类对象缓存, 安装/守卫路径不再重复 Class.forName
+    hit = _CLASS_OBJ_CACHE.get(name)
+    if hit is not None:
+        return hit
+    cls = _class_object_uncached(name)
+    if cls is not None:
+        _CLASS_OBJ_CACHE[name] = cls
+    return cls
+
+def _class_object_uncached(name):
     try:
         jcls = __import__("java.lang", fromlist=["Class"]).Class
         cls = jcls.forName(name)
@@ -1722,9 +1734,13 @@ class XiaoyuGlassFusion(BasePlugin):
         try:
             if self._in_alpha:
                 return
-            now = time.monotonic()
+            # v1.3.27: 每 32 次绘制才看一次时钟刷 cap 缓存,
+            # 气泡 draw/setAlpha 热路径不再每帧 monotonic
+            self._cap_tick = getattr(self, "_cap_tick", 0) + 1
             fast = getattr(self, "_cap_fast", None)
-            if fast is None or now >= fast[0]:
+            if fast is None or (self._cap_tick % 32 == 0
+                                 and time.monotonic() >= fast[0]):
+                now = time.monotonic()
                 cap = None
                 if self._active() and self._setting_bool("clear_bubbles", False):
                     cap = _BUBBLE_CAPS[self.theme_index()]
@@ -2042,10 +2058,16 @@ class XiaoyuGlassFusion(BasePlugin):
         return (self._setting_bool("exp_enabled", False)
                 and self._setting_bool("exp_title_click_profile", False))
 
-    @staticmethod
-    def _identity(obj):
+    _system_cls = None
+
+    @classmethod
+    def _identity(cls, obj):
+        # v1.3.27: System 类只查一次; 原来每次调用都 jclass 查找,
+        # 页头子视图循环里一帧查十几次
         try:
-            return int(jclass("java.lang.System").identityHashCode(obj))
+            if cls._system_cls is None:
+                cls._system_cls = jclass("java.lang.System")
+            return int(cls._system_cls.identityHashCode(obj))
         except Exception:
             return id(obj)
 
@@ -2218,6 +2240,15 @@ class XiaoyuGlassFusion(BasePlugin):
                 return
             if "ChatActivity" not in str(fragment.getClass().getName()):
                 return
+            # v1.3.27: createView+onResume 进聊天连发两次全量页头
+            # 扫描/透传, 同一 fragment 400ms 内只跑一次
+            fid = self._identity(fragment)
+            now = time.monotonic()
+            if (fid == getattr(self, "_header_apply_fid", 0)
+                    and now - getattr(self, "_header_apply_at", 0.0) < 0.4):
+                return
+            self._header_apply_fid = fid
+            self._header_apply_at = now
             container, bar = self._header_views(fragment)
             self._header_apply(fragment, container, bar)
         except Exception:
@@ -2228,6 +2259,11 @@ class XiaoyuGlassFusion(BasePlugin):
 
     def _after_avatar_layout(self, param):
         # 布局后复查：DEX 在布局里重挂标题点击，咱们后跑把它改回来。
+        # v1.3.27: onLayout 动画期连发, 100ms 节流
+        now = time.monotonic()
+        if now - getattr(self, "_avatar_layout_at", 0.0) < 0.1:
+            return
+        self._avatar_layout_at = now
         try:
             container = param.thisObject
             fragment = self._java_field(container, ["parentFragment"])
@@ -2242,6 +2278,11 @@ class XiaoyuGlassFusion(BasePlugin):
 
     def _after_bar_draw(self, param):
         # 绘制后复查：DEX 绘制胶囊时把容器设为不可点，这里立刻恢复。
+        # v1.3.27: dispatchDraw 每帧都进, 节流到每 30 帧查一次
+        # (布局钩子也在修, 标题可点晚半秒恢复无感)
+        self._bar_draw_tick = getattr(self, "_bar_draw_tick", 0) + 1
+        if self._bar_draw_tick % 30 != 0:
+            return
         try:
             if not self._header_fix_enabled():
                 return

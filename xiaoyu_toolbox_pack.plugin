@@ -242,7 +242,7 @@ __id__ = "xiaoyu_toolbox_pack"
 __name__ = "实用工具合集·小鱼版"
 __description__ = '日常小工具合集。\n侧边栏入口、定位头像、保存文件、内存小组件、媒体工具、迷你悬浮窗、拖放发送、防剧透、话题播放、保存贴纸、图片识字、下载速度、文档查看、刷屏折叠、批量下音乐、时长排序、定时动态、屏幕取色、贴纸克隆、语录图、搜歌下载、礼物搜索、字幕条、快捷入口、音乐快捷控制、曲目信息编辑、音乐均衡器、音频频谱分析、桌面播放组件、按ID搜插件、音量均衡、切歌淡入淡出、一起听歌、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.26"
+__version__ = "1.3.27"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -9588,6 +9588,19 @@ class ChatActivityViewHook(MethodHook):
                 return
 
             self.plugin._current_chat_activity = chat_activity
+            # v1.3.27: createView+onResume 连发两次全量绑监听
+            # (查 decor/fragmentView/反射输入框), 同一聊天 500ms
+            # 内且上次已绑到输入框就跳过第二次
+            import time as _dd_time
+            _now = _dd_time.monotonic()
+            _cid = int(System.identityHashCode(chat_activity))
+            if (_cid == getattr(self.plugin, "_dd_setup_cid", 0)
+                    and getattr(self.plugin, "_dd_setup_et", False)
+                    and _now - getattr(self.plugin, "_dd_setup_at", 0.0) < 0.5):
+                return
+            self.plugin._dd_setup_cid = _cid
+            self.plugin._dd_setup_at = _now
+            self.plugin._dd_setup_et = False
 
             def _setup_global_drag():
                 try:
@@ -9608,9 +9621,18 @@ class ChatActivityViewHook(MethodHook):
                         # 登记（按 identity 去重），卸载时逐个摘监听防泄漏
                         key = (int(System.identityHashCode(view)), drag, touch)
                         bound = self.plugin._bound_views
-                        if not any(item[0] == key for item in bound):
+                        # v1.3.27: 键集合查重, 不再线性扫登记表
+                        keys = getattr(self.plugin, "_bound_keys", None)
+                        if keys is None:
+                            keys = self.plugin._bound_keys = set(
+                                item[0] for item in bound)
+                        if key not in keys:
+                            keys.add(key)
                             bound.append((key, view))
-                        del bound[:-64]
+                        if len(bound) > 64:
+                            for _k, _v in bound[:-64]:
+                                keys.discard(_k)
+                            del bound[:-64]
 
                     activity = chat_activity.getParentActivity()
                     if activity is not None and activity.getWindow() is not None:
@@ -9621,6 +9643,7 @@ class ChatActivityViewHook(MethodHook):
                     et = get_message_edit_text(chat_activity)
                     if et:
                         _bind(et, drag=True, touch=True)
+                        self.plugin._dd_setup_et = True
                 except Exception as e:
                     self.plugin.log(f"[DirectDrop] Setup error: {e}")
 
