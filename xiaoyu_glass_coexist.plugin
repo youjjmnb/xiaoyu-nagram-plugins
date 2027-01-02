@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """
-玻璃界面美化·小鱼版 v1.3.50（共存合并包）
-v1.3.50：推荐开轻量玻璃底栏（气泡/页头/资料真模糊重项仍关）；
-  pending 回写雷已除（见文末 v1.3.50 段）。以下为历史记录：
+玻璃界面美化·小鱼版 v1.3.51（共存合并包）
+v1.3.51：推荐开轻量玻璃底栏（气泡/页头/资料真模糊重项仍关）；
+  pending 回写雷已除（见文末 v1.3.51 段）。以下为历史记录：
 v1.3.17：页头层开着时主页侧边栏打开空白错位（菜单列表不见、只剩白面板），
   一次性迁移先关页头层+标题守卫恢复侧边栏；手动再开时侧边栏守卫兜底
   修复菜单列表的透明度/可见性/位移。关着零挂载。
@@ -122,7 +122,7 @@ __id__ = "xiaoyu_glass_coexist"
 __name__ = "玻璃界面美化·小鱼版"
 __description__ = '界面变玻璃、更好看，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.50"
+__version__ = "1.3.51"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -14168,7 +14168,7 @@ def _xy_apply_values_safe46(self, values, label):
                 done += 1
             except Exception:
                 continue
-        # v1.3.50: 不再写 pending 标记 (旧加载包装会按推荐全表
+        # v1.3.51: 不再写 pending 标记 (旧加载包装会按推荐全表
         # 复写, 撤销流畅优先/手动改动)。同步写存档即最终值,
         # 只清掉旧版可能残留的标记, 重启不复写。
         for _pk, _pv in (("_xy_rec_pending_until", 0),
@@ -14248,10 +14248,10 @@ except Exception:
     pass
 
 
-# ===== v1.3.50 全修: pending 回写雷 / 语言 / 流畅优先补齐 =====
+# ===== v1.3.51 全修: pending 回写雷 / 语言 / 流畅优先补齐 =====
 # P0: 旧版点一键推荐/流畅优先后写 10 分钟 pending 标记, 重启时
 # 旧加载包装把推荐全表复写一遍 -- 流畅优先被撤销、手动改动被
-# 盖回。v1.3.50 安全版只同步写存档即最终值, 不再写 pending
+# 盖回。v1.3.51 安全版只同步写存档即最终值, 不再写 pending
 # (见 _xy_apply_values_safe46), 并在此失效旧回写机制:
 # 1) _xy_rec_reassert / _xy_rec_install_guard 改为无操作, 旧守卫
 #    线程/设置页包装/加载包装再调用也不复写、不拦截手动写入;
@@ -14354,7 +14354,7 @@ try:
 except Exception:
     pass
 
-# ===== v1.3.50 P1修: 流畅表补齐/玻璃推荐关底栏/外联默认关 =====
+# ===== v1.3.51 P1修: 流畅表补齐/玻璃推荐关底栏/外联默认关 =====
 try:
     _XY_FLUID.update({'cmp_enabled': False, 'mad_enabled': False, 'owed_enabled': False, 'xpin_enabled': False, 'men_enabled': False, 'lco_enabled': False, 'scam_enabled': False, 'hes_enabled': False, 'ptn_enabled': False, 'sau_enabled': False, 'sop_enabled': False, 'trm_enabled': False, 'ond_enabled': False, 'scp_enabled': False, 'tpa_enabled': False, 'wdp_enabled': False, 'sdp_enabled': False, 'tbo_enabled': False, 'olc_enabled': False, 'stp_enabled': False, 'ltg_enabled': False})
 except Exception:
@@ -14368,3 +14368,212 @@ try:
     _XY_FLUID.update({'scam_online_update': False})
 except Exception:
     pass
+
+# ===== v1.3.51 挖入新件（默认关）=====
+def _xy51_load_xy51_weekday():
+    from base_plugin import BasePlugin, MethodHook
+    from java import jclass
+
+    __id__ = "etg_weekday"
+    __name__ = "День недели"
+    __description__ = "Добавляет день недели около даты."
+    __author__ = "@kissplugin"
+    __version__ = "1.1.0"
+    __icon__ = "msg_calendar"
+    __app_version__ = ">=12.5.1"
+    __sdk_version__ = ">=1.4.3.3"
+
+    LOCALE_CONTROLLER = "org.telegram.messenger.LocaleController"
+
+    # Режимы отображения дня недели (значение = индекс пункта в Selector)
+    MODE_FULL = 0    # понедельник
+    MODE_SHORT = 1   # пн
+    MODE_NUMBER = 2  # 1
+
+
+    class _AfterFormatDateChat(MethodHook):
+        def __init__(self, plugin):
+            self.plugin = plugin
+
+        def after_hooked_method(self, param):
+            self.plugin.append_weekday(param)
+
+
+    class WeekdayPlugin(BasePlugin):
+        def on_plugin_load(self):
+            self._install_hooks()
+
+        def on_plugin_unload(self):
+            return
+
+        def create_settings(self):
+            try:
+                from ui.settings import Divider, Header, Selector
+            except Exception:
+                return []
+            return [
+                Header(text="День недели"),
+                Selector(
+                    key="mode",
+                    text="Формат",
+                    default=MODE_FULL,
+                    items=["Полное (понедельник)", "Сокращённое (пн)", "Номер (1–7)"],
+                    icon="msg_calendar",
+                ),
+                Divider(
+                    text=(
+                        "Номер недели начинается с понедельника: "
+                        "понедельник = 1, ... воскресенье = 7."
+                    )
+                ),
+            ]
+
+        def _install_hooks(self):
+            LocaleController = self._class_ref(LOCALE_CONTROLLER)
+            if LocaleController is None:
+                self._log("Weekday: LocaleController lookup failed")
+                return
+            try:
+                hooks = self.hook_all_methods(LocaleController, "formatDateChat", _AfterFormatDateChat(self))
+                self._log(f"Weekday: hooks installed formatDateChat={len(hooks)}")
+            except Exception as e:
+                self._log(f"Weekday: hook install failed: {e}")
+
+        def append_weekday(self, param):
+            try:
+                result = param.getResult()
+                if result is None:
+                    return
+                text = str(result)
+                args = list(param.args or [])
+                if not args:
+                    return
+                date_seconds = int(args[0])
+                if date_seconds <= 0:
+                    return
+                weekday = self._weekday_name(date_seconds)
+                if not weekday:
+                    return
+                suffix = f", {weekday}"
+                # formatDateChat(date) delegates to formatDateChat(date, checkYear);
+                # both are hooked, so skip if the weekday is already appended.
+                if text.endswith(suffix):
+                    return
+                param.setResult(f"{text}{suffix}")
+            except Exception as e:
+                self._log(f"Weekday: append failed: {e}")
+
+        def _weekday_name(self, date_seconds):
+            try:
+                mode = int(self.get_setting("mode", MODE_FULL))
+            except Exception:
+                mode = MODE_FULL
+            if mode == MODE_NUMBER:
+                return self._weekday_number(date_seconds)
+            try:
+                Date = jclass("java.util.Date")
+                SimpleDateFormat = jclass("java.text.SimpleDateFormat")
+                pattern = "EEE" if mode == MODE_SHORT else "EEEE"
+                locale = self._current_locale()
+                fmt = SimpleDateFormat(pattern, locale) if locale is not None else SimpleDateFormat(pattern)
+                return str(fmt.format(Date(date_seconds * 1000)))
+            except Exception as e:
+                self._log(f"Weekday: format failed: {e}")
+                return None
+
+        def _weekday_number(self, date_seconds):
+            try:
+                Date = jclass("java.util.Date")
+                Calendar = jclass("java.util.Calendar")
+                cal = Calendar.getInstance()
+                cal.setTime(Date(date_seconds * 1000))
+                # Calendar.DAY_OF_WEEK: воскресенье=1 ... суббота=7.
+                # Приводим к ISO: понедельник=1 ... воскресенье=7.
+                dow = int(cal.get(Calendar.DAY_OF_WEEK))
+                iso = (dow + 5) % 7 + 1
+                return str(iso)
+            except Exception as e:
+                self._log(f"Weekday: number failed: {e}")
+                return None
+
+        def _current_locale(self):
+            try:
+                LocaleController = self._class_ref(LOCALE_CONTROLLER)
+                inst = LocaleController.getInstance()
+                try:
+                    loc = inst.getCurrentLocale()
+                except Exception:
+                    loc = inst.currentLocale
+                if loc is not None:
+                    return loc
+            except Exception:
+                pass
+            try:
+                Locale = jclass("java.util.Locale")
+                return Locale.getDefault()
+            except Exception:
+                return None
+
+        def _class_ref(self, name):
+            try:
+                ctx = jclass("org.telegram.messenger.ApplicationLoader").applicationContext
+                loader = ctx.getClassLoader()
+                if loader is not None:
+                    return loader.loadClass(name)
+            except Exception:
+                pass
+            try:
+                Class = jclass("java.lang.Class")
+                return Class.forName(name)
+            except Exception:
+                pass
+            try:
+                cls = jclass(name)
+                if hasattr(cls, "getDeclaredMethod"):
+                    return cls
+                if hasattr(cls, "class_"):
+                    return cls.class_
+            except Exception:
+                return None
+            return None
+
+        def _log(self, _message):
+            return
+    return WeekdayPlugin
+_XY51_XY51_WEEKDAY=(_xy51_load_xy51_weekday,"xy51_weekday","日期旁显示星期","聊天日期旁加星期几；默认关")
+_XY51_ITEMS=[_XY51_XY51_WEEKDAY]
+
+_xy51_orig_load=getattr(XiaoyuGlassFusion,"on_plugin_load",None)
+_xy51_orig_unload=getattr(XiaoyuGlassFusion,"on_plugin_unload",None)
+_xy51_orig_settings=XiaoyuGlassFusion.create_settings
+def _xy51_load(self,*a,**k):
+    r=_xy51_orig_load(self,*a,**k) if _xy51_orig_load else None
+    self._xy51_subs=[]
+    for _loader,_key,_zh,_desc in _XY51_ITEMS:
+        try:
+            if not self.get_setting(_key,False): continue
+            _sub=_loader()()
+            try:
+                _sub.get_setting=self.get_setting; _sub.set_setting=self.set_setting
+            except Exception: pass
+            _sub.on_plugin_load(); self._xy51_subs.append(_sub)
+        except Exception: pass
+    return r
+def _xy51_unload(self,*a,**k):
+    for _sub in getattr(self,"_xy51_subs",[]):
+        try: _sub.on_plugin_unload()
+        except Exception: pass
+    self._xy51_subs=[]
+    return _xy51_orig_unload(self,*a,**k) if _xy51_orig_unload else None
+def _xy51_settings(self,*a,**k):
+    rows=list(_xy51_orig_settings(self,*a,**k))
+    try:
+        from ui.settings import Header,Switch
+        rows.append(Header(text="v1.3.51 新挖入（默认关）"))
+        for _loader,_key,_zh,_desc in _XY51_ITEMS:
+            rows.append(Switch(key=_key,text=_zh,subtext=_desc,default=False))
+    except Exception: pass
+    return rows
+try:
+    XiaoyuGlassFusion.on_plugin_load=_xy51_load; XiaoyuGlassFusion.on_plugin_unload=_xy51_unload; XiaoyuGlassFusion.create_settings=_xy51_settings
+except Exception: pass

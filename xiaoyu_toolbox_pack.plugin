@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-实用工具合集·小鱼版 v1.3.50（小鱼合并版）
-v1.3.50：pending 回写雷已除（点推荐/流畅后重启不复写、手动改动不被盖）；自动检查更新默认关，手动一键更新照常。
+实用工具合集·小鱼版 v1.3.51（小鱼合并版）
+v1.3.51：pending 回写雷已除（点推荐/流畅后重启不复写、手动改动不被盖）；自动检查更新默认关，手动一键更新照常。
 v1.2.3：修设置页灰块（自定义滑块行满宽）+介绍不全（Text副标题宿主不渲染，改Divider说明块换行显示）+长标题改短。
 ================================================
 
@@ -525,7 +525,7 @@ __id__ = "xiaoyu_toolbox_pack"
 __name__ = "实用工具合集·小鱼版"
 __description__ = '日常小工具合集，功能清单在设置页。'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.50"
+__version__ = "1.3.51"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -18900,7 +18900,7 @@ def _xy_apply_values_safe46(self, values, label):
                 done += 1
             except Exception:
                 continue
-        # v1.3.50: 不再写 pending 标记 (旧加载包装会按推荐全表
+        # v1.3.51: 不再写 pending 标记 (旧加载包装会按推荐全表
         # 复写, 撤销流畅优先/手动改动)。同步写存档即最终值,
         # 只清掉旧版可能残留的标记, 重启不复写。
         for _pk, _pv in (("_xy_rec_pending_until", 0),
@@ -18980,10 +18980,10 @@ except Exception:
     pass
 
 
-# ===== v1.3.50 全修: pending 回写雷 / 语言 / 流畅优先补齐 =====
+# ===== v1.3.51 全修: pending 回写雷 / 语言 / 流畅优先补齐 =====
 # P0: 旧版点一键推荐/流畅优先后写 10 分钟 pending 标记, 重启时
 # 旧加载包装把推荐全表复写一遍 -- 流畅优先被撤销、手动改动被
-# 盖回。v1.3.50 安全版只同步写存档即最终值, 不再写 pending
+# 盖回。v1.3.51 安全版只同步写存档即最终值, 不再写 pending
 # (见 _xy_apply_values_safe46), 并在此失效旧回写机制:
 # 1) _xy_rec_reassert / _xy_rec_install_guard 改为无操作, 旧守卫
 #    线程/设置页包装/加载包装再调用也不复写、不拦截手动写入;
@@ -19086,7 +19086,7 @@ try:
 except Exception:
     pass
 
-# ===== v1.3.50 P1修: 流畅表补齐/玻璃推荐关底栏/外联默认关 =====
+# ===== v1.3.51 P1修: 流畅表补齐/玻璃推荐关底栏/外联默认关 =====
 try:
     _XY_FLUID.update({'pack_shortcut_enabled': False, 'pack_avatar_enabled': False, 'pack_ssf_enabled': False, 'pack_okgram_enabled': False, 'pack_spoiler_enabled': False, 'pack_media_enabled': False, 'sem_enabled': False, 'eta_enabled': False, 'doc_enabled': False, 'quo_enabled': False, 'sct_enabled': False, 'ocr_enabled': False, 'spam_enabled': False, 'adl_enabled': False, 'mdu_enabled': False, 'sts_enabled': False, 'cpk_enabled': False, 'usa_enabled': False, 'mdl_enabled': False, 'gft_enabled': False, 'sub_enabled': False, 'mua_enabled': False, 'mue_enabled': False, 'eqz_enabled': False, 'spk_enabled': False, 'pwi_enabled': False, 'sid_enabled': False, 'vno_enabled': False, 'crf_enabled': False, 'jam_enabled': False, 'pack_ram_enabled': False, 'pack_mini_enabled': False})
 except Exception:
@@ -19098,7 +19098,7 @@ except Exception:
     pass
 
 
-# ===== v1.3.50 挖入新件（默认关带开关，关着不加载不进菜单）=====
+# ===== v1.3.51 挖入新件（默认关带开关，关着不加载不进菜单）=====
 # --- 私聊页头通话按钮 原件 browser-download-20270102T111056.960941947Z-2-header_call_button.plugin 整源嵌入加载函数 ---
 def _xy50_load_xy50_header_call():
     from base_plugin import BasePlugin, MethodHook
@@ -20139,7 +20139,7 @@ def _xy50_settings(self, *a, **k):
     rows = list(_xy50_orig_settings(self, *a, **k))
     try:
         from ui.settings import Header, Switch
-        rows.append(Header(text="v1.3.50 新挖入（默认关）"))
+        rows.append(Header(text="v1.3.51 新挖入（默认关）"))
         for _loader, _key, _zh, _desc in _XY50_ITEMS:
             rows.append(Switch(key=_key, text=_zh, subtext=_desc, default=False))
     except Exception:
@@ -20153,3 +20153,1173 @@ try:
 except Exception:
     pass
 
+
+# ===== v1.3.51 挖入新件（默认关）=====
+def _xy51_load_xy51_forward_date():
+    __id__ = "forward_date"
+    __name__ = "Forward Date"
+    __description__ = "Shows original message date with seconds instead of 'Forwarded from' text."
+    __author__ = "alexsovi"
+    __version__ = "1.0.0"
+    __min_version__ = "12.2.10"
+
+    import time
+    from base_plugin import BasePlugin, MethodHook
+    from hook_utils import find_class
+    from android_utils import log
+
+    class SetMessageObjectHook(MethodHook):
+        def __init__(self, plugin):
+            self.plugin = plugin
+
+            self.StaticLayout = find_class("android.text.StaticLayout")
+            self.Layout_Alignment = find_class("android.text.Layout$Alignment")
+            self.Theme = find_class("org.telegram.ui.ActionBar.Theme")
+
+            self.align_normal = getattr(self.Layout_Alignment, "ALIGN_NORMAL", None)
+
+            self._field_cache = {}
+
+        def get_private_field(self, obj, field_name):
+            try:
+                cls = obj.getClass()
+                key = f"{cls.getName()}_{field_name}"
+
+                field = self._field_cache.get(key)
+
+                if field is None:
+                    current_cls = cls
+                    while current_cls:
+                        try:
+                            field = current_cls.getDeclaredField(field_name)
+                            field.setAccessible(True)
+                            self._field_cache[key] = field
+                            break
+                        except Exception:
+                            current_cls = current_cls.getSuperclass()
+
+                    if field is None:
+                        self._field_cache[key] = False
+                        return None
+
+                elif field is False:
+                    return None
+
+                return field.get(obj)
+            except Exception:
+                return None
+
+        def after_hooked_method(self, param):
+            cell = param.thisObject
+            try:
+                drawForwardedName = self.get_private_field(cell, "drawForwardedName")
+                if not drawForwardedName:
+                    return
+
+                try:
+                    msg = cell.getMessageObject()
+                except Exception:
+                    msg = self.get_private_field(cell, "currentMessageObject")
+
+                if not msg:
+                    return
+
+                owner = msg.messageOwner
+                if not owner: return
+
+                fwd_from = owner.fwd_from
+                if not fwd_from: return
+
+                date_ts = fwd_from.date
+                if not date_ts: return
+
+                layouts = self.get_private_field(cell, "forwardedNameLayout")
+                if not layouts or len(layouts) < 2 or not layouts[0] or not layouts[1]:
+                    return
+
+                name_layout = layouts[1]
+
+                date_str = time.strftime("%d.%m.%y %H:%M:%S", time.localtime(date_ts))
+                date_text = "↪ " + date_str
+
+                chat_forwardNamePaint = self.Theme.chat_forwardNamePaint
+                forwardedNameWidth = self.get_private_field(cell, "forwardedNameWidth")
+
+                if not chat_forwardNamePaint or not forwardedNameWidth:
+                    return
+
+                required_width = chat_forwardNamePaint.measureText(date_text)
+
+                final_width = max(int(forwardedNameWidth), int(required_width) + 5)
+
+                date_layout = self.StaticLayout(
+                    date_text,
+                    chat_forwardNamePaint,
+                    final_width,
+                    self.align_normal,
+                    1.0,
+                    0.0,
+                    False
+                )
+
+                layouts[0] = name_layout
+                layouts[1] = date_layout
+
+                offsets = self.get_private_field(cell, "forwardNameOffsetX")
+                if offsets and len(offsets) >= 2:
+                    offsets[0] = name_layout.getLineLeft(0)
+                    offsets[1] = date_layout.getLineLeft(0)
+
+            except Exception as e:
+                log(f"ForwardDatePlugin layout replacement error: {e}")
+
+
+    class ForwardDatePlugin(BasePlugin):
+        def on_plugin_load(self):
+            try:
+                ChatMessageCellClass = find_class("org.telegram.ui.Cells.ChatMessageCell")
+                if not ChatMessageCellClass:
+                    log("ForwardDatePlugin: ChatMessageCell class not found!")
+                    return
+
+                self.hook_all_methods(
+                    ChatMessageCellClass,
+                    "setMessageObjectInternal",
+                    SetMessageObjectHook(self)
+                )
+                log("ForwardDatePlugin: Successfully hooked setMessageObjectInternal")
+            except Exception as e:
+                log(f"ForwardDatePlugin: Failed to hook layout method: {e}")
+    return ForwardDatePlugin
+_XY51_XY51_FORWARD_DATE=(_xy51_load_xy51_forward_date,"xy51_forward_date","转发原日期","显示转发消息原始日期带秒；默认关")
+def _xy51_load_xy51_folder_control():
+    from typing import Any, List
+
+    from base_plugin import BasePlugin, MethodHook
+    from hook_utils import find_class, get_private_field
+    from client_utils import get_messages_controller, get_last_fragment
+    from android_utils import run_on_ui_thread
+    from ui.settings import Header, Switch, Text, Divider, Input
+
+    from java.util import ArrayList as JavaArrayList
+    from java.lang import Boolean
+
+    __id__ = "folder_control"
+    __name__ = "Folder Control"
+    __description__ = "Управление скрытием/отображением папок"
+    __version__ = "2.8"
+    __author__ = "@itNotMax - @MaxExteraPlugins"
+    __icon__ = "MaxExteraPluginsStickers/14"
+    __min_version__ = "12.5.1"
+    __app_version__ = ">=12.5.1"
+    __sdk_version__ = ">=1.4.3.3"
+
+
+    class GetDialogFiltersHook(MethodHook):
+        def __init__(self, plugin):
+            self.plugin = plugin
+
+        def after_hooked_method(self, param):
+            try:
+                original = param.getResult()
+                if original is None or original.size() == 0:
+                    return
+
+                hidden_ids = self.plugin.get_setting("hidden_folder_ids", [])
+                if not hidden_ids:
+                    return
+
+                filtered = JavaArrayList()
+                default_filter = None
+                for i in range(original.size()):
+                    f = original.get(i)
+                    try:
+                        if f.isDefault():
+                            default_filter = f
+                    except Exception:
+                        pass
+                    if f.id not in hidden_ids:
+                        filtered.add(f)
+
+                if filtered.size() == 0 and default_filter is not None:
+                    filtered.add(default_filter)
+
+                param.setResult(filtered)
+            except Exception:
+                pass
+
+
+    class FinishAddingTabsHook(MethodHook):
+        def __init__(self, plugin):
+            self.plugin = plugin
+
+        def after_hooked_method(self, param):
+            try:
+                ftv = param.thisObject
+
+                corner_radius_str = self.plugin.get_setting("panel_corner_radius", "0")
+                try:
+                    corner_radius = int(corner_radius_str)
+                    if corner_radius < 0:
+                        corner_radius = 0
+                except Exception:
+                    corner_radius = 0
+
+                panel_color_hex = self.plugin.get_setting("panel_color", "")
+
+                from org.telegram.messenger import AndroidUtilities
+                from org.telegram.ui.ActionBar import Theme
+
+                if corner_radius > 0 or panel_color_hex:
+                    from android.graphics.drawable import GradientDrawable
+                    bg = GradientDrawable()
+                    bg.setCornerRadius(float(AndroidUtilities.dp(corner_radius)))
+
+                    color = None
+                    if panel_color_hex:
+                        try:
+                            from android.graphics import Color
+                            h = panel_color_hex.strip()
+                            if h.startswith("#") and len(h) == 9:
+                                h = "#" + h[7:9] + h[1:7]
+                            color = Color.parseColor(h)
+                        except Exception:
+                            pass
+
+                    if color is None:
+                        try:
+                            bg_key = get_private_field(ftv, "backgroundColorKey")
+                            if bg_key is not None and bg_key >= 0:
+                                color = Theme.getColor(bg_key)
+                        except Exception:
+                            pass
+
+                    if color is None:
+                        color = Theme.getColor(Theme.key_actionBarDefault)
+
+                    bg.setColor(color)
+                    ftv.setBackground(bg)
+                    ftv.setClipToOutline(corner_radius > 0)
+
+            except Exception:
+                pass
+
+
+    class FolderControlPlugin(BasePlugin):
+        def on_plugin_load(self):
+            try:
+                mc_class = find_class("org.telegram.messenger.MessagesController")
+                if mc_class:
+                    method = mc_class.getClass().getDeclaredMethod("getDialogFilters")
+                    method.setAccessible(True)
+                    self.hook_method(method, GetDialogFiltersHook(self))
+            except Exception:
+                pass
+
+            try:
+                ftv_class = find_class("org.telegram.ui.Components.FilterTabsView")
+                if ftv_class:
+                    finish_method = ftv_class.getClass().getDeclaredMethod("finishAddingTabs", Boolean.TYPE)
+                    finish_method.setAccessible(True)
+                    self.hook_method(finish_method, FinishAddingTabsHook(self))
+            except Exception:
+                pass
+
+            self._notify_filters_changed(delay=500)
+
+        def _get_all_filters(self):
+            try:
+                mc = get_messages_controller()
+                if mc is None:
+                    return []
+                filters = get_private_field(mc, "dialogFilters")
+                if filters is None:
+                    return []
+                result = []
+                for i in range(filters.size()):
+                    result.append(filters.get(i))
+                return result
+            except Exception:
+                return []
+
+        def _get_filter_name(self, f):
+            try:
+                if f.isDefault():
+                    try:
+                        from org.telegram.messenger import LocaleController, R
+                        return LocaleController.getString(R.string.FilterAllChats)
+                    except Exception:
+                        return "Все чаты"
+                return f.name if f.name else f"Папка {f.id}"
+            except Exception:
+                return f.name if f.name else f"Папка {f.id}"
+
+        def _open_folder_settings(self, view):
+            try:
+                fragment = get_last_fragment()
+                if fragment is None:
+                    return
+                cls = find_class("org.telegram.ui.FiltersSetupActivity")
+                if cls is None:
+                    return
+                activity = cls.getClass().getDeclaredConstructor().newInstance()
+                fragment.presentFragment(activity)
+            except Exception:
+                pass
+
+        def _notify_filters_changed(self, delay=0):
+            def do_notify():
+                try:
+                    from org.telegram.messenger import NotificationCenter, UserConfig
+                    nc = NotificationCenter.getInstance(UserConfig.selectedAccount)
+                    nc.postNotificationName(NotificationCenter.dialogFiltersUpdated)
+                except Exception:
+                    pass
+            run_on_ui_thread(do_notify, delay=delay)
+
+        def _on_folder_toggle(self, folder_id):
+            def handler(new_value):
+                hidden_ids = list(self.get_setting("hidden_folder_ids", []))
+                if new_value:
+                    while folder_id in hidden_ids:
+                        hidden_ids.remove(folder_id)
+                else:
+                    if folder_id not in hidden_ids:
+                        hidden_ids.append(folder_id)
+                self.set_setting("hidden_folder_ids", hidden_ids)
+                self._notify_filters_changed()
+            return handler
+
+        def _on_customization_change(self, _):
+            self._notify_filters_changed()
+
+        def create_settings(self) -> List[Any]:
+            items = []
+
+            items.append(Header(text="Управление"))
+            items.append(Text(
+                text="Настроить папки",
+                icon="msg_folders",
+                on_click=self._open_folder_settings,
+            ))
+            items.append(Divider())
+
+            items.append(Header(text="Папки"))
+
+            filters = self._get_all_filters()
+            hidden_ids = self.get_setting("hidden_folder_ids", [])
+
+            for f in filters:
+                folder_id = f.id
+                folder_name = self._get_filter_name(f)
+                is_visible = folder_id not in hidden_ids
+                items.append(Switch(
+                    key=f"folder_visible_{folder_id}",
+                    text=folder_name,
+                    default=is_visible,
+                    on_change=self._on_folder_toggle(folder_id),
+                ))
+
+            items.append(Divider())
+            items.append(Header(text="Кастомизация панели"))
+
+            items.append(Input(
+                key="panel_corner_radius",
+                text="Закругление углов (dp)",
+                default="0",
+                subtext="Стандартное значение: 24. Введите число в dp",
+                on_change=self._on_customization_change,
+            ))
+
+            items.append(Input(
+                key="panel_color",
+                text="Цвет панели",
+                default="",
+                subtext="Укажите HEX в формате #RRGGBB или #RRGGBBAA (например: #FF5733 или #FF573380). \nПусто = стандартный",
+                on_change=self._on_customization_change,
+            ))
+
+            return items
+    return FolderControlPlugin
+_XY51_XY51_FOLDER_CONTROL=(_xy51_load_xy51_folder_control,"xy51_folder_control","文件夹显隐控制","控制文件夹隐藏/显示；默认关")
+def _xy51_load_xy51_hidden_forward_copy():
+    from typing import Any, Optional
+
+    from android_utils import log, run_on_ui_thread
+    from base_plugin import BasePlugin, MethodHook
+    from client_utils import get_last_fragment
+    from hook_utils import find_class, get_private_field, set_private_field
+    from org.telegram.messenger import AndroidUtilities
+    from ui.alert import AlertDialogBuilder
+    from ui.bulletin import BulletinHelper
+
+    __id__ = "HiddenForwardNameCopy"
+    __name__ = "Hidden Forward Name Copy"
+    __description__ = "Показывает кнопку скопировать при нажатии на ник у пересланного сообщения со скрытым ником."
+    __author__ = "@Nikita218000"
+    __version__ = "1.0"
+    __icon__ = "msg_copy"
+    __min_version__ = "11.12.0"
+
+
+    class HiddenForwardNameLongPressHook(MethodHook):
+        def __init__(self, plugin: "HiddenForwardNameCopyPlugin"):
+            self.plugin = plugin
+
+        def before_hooked_method(self, param):
+            try:
+                cell = param.thisObject
+                if self.plugin.handle_hidden_forward_long_press(cell):
+                    param.setResult(True)
+            except Exception as error:
+                self.plugin.log_error("Failed to handle hidden forwarded name long press", error)
+
+
+    class HiddenForwardNameCopyPlugin(BasePlugin):
+        def on_plugin_load(self):
+            try:
+                chat_message_cell_class = find_class("org.telegram.ui.Cells.ChatMessageCell")
+                if chat_message_cell_class is None:
+                    raise RuntimeError("ChatMessageCell class was not found")
+
+                self.hook_all_methods(
+                    chat_message_cell_class,
+                    "onLongPress",
+                    HiddenForwardNameLongPressHook(self),
+                )
+                log(f"[{__id__}] Hook installed")
+            except Exception as error:
+                self.log_error("Failed to install hook", error)
+
+        def log_error(self, message: str, error: Optional[Exception] = None):
+            if error is None:
+                log(f"[{__id__}] {message}")
+                return
+            log(f"[{__id__}] {message}: {error}")
+
+        def handle_hidden_forward_long_press(self, cell: Any) -> bool:
+            if cell is None:
+                return False
+
+            if not self._as_bool(get_private_field(cell, "forwardNamePressed")):
+                return False
+
+            message_object = cell.getMessageObject() if hasattr(cell, "getMessageObject") else None
+            hidden_name = self._extract_hidden_forward_name(message_object)
+            if not hidden_name:
+                return False
+
+            self._reset_forward_press_state(cell)
+            run_on_ui_thread(lambda: self._show_copy_dialog(cell, hidden_name))
+            return True
+
+        def _as_bool(self, value: Any) -> bool:
+            try:
+                if value is None:
+                    return False
+                if isinstance(value, bool):
+                    return value
+                if hasattr(value, "booleanValue"):
+                    return bool(value.booleanValue())
+                if hasattr(value, "intValue"):
+                    return value.intValue() != 0
+                if isinstance(value, (int, float)):
+                    return value != 0
+                return str(value).strip().lower() in ("1", "true", "yes")
+            except Exception:
+                return False
+
+        def _extract_hidden_forward_name(self, message_object: Any) -> Optional[str]:
+            try:
+                if message_object is None or not hasattr(message_object, "messageOwner"):
+                    return None
+
+                message_owner = message_object.messageOwner
+                fwd_from = getattr(message_owner, "fwd_from", None)
+                if fwd_from is None:
+                    return None
+
+                # Hidden forwarded senders have a visible name but no resolvable peer id.
+                if getattr(fwd_from, "from_id", None) is not None:
+                    return None
+
+                if hasattr(message_object, "getForwardedName"):
+                    name = message_object.getForwardedName()
+                    if name:
+                        return str(name).strip()
+
+                for attr_name in ("from_name", "saved_from_name"):
+                    value = getattr(fwd_from, attr_name, None)
+                    if value:
+                        return str(value).strip()
+            except Exception as error:
+                self.log_error("Failed to extract hidden forwarded name", error)
+            return None
+
+        def _reset_forward_press_state(self, cell: Any):
+            try:
+                set_private_field(cell, "forwardNamePressed", False)
+            except Exception:
+                pass
+
+            try:
+                set_private_field(cell, "hadLongPress", True)
+            except Exception:
+                pass
+
+            try:
+                forward_bg = get_private_field(cell, "forwardBg")
+                if forward_bg is not None and hasattr(forward_bg, "setPressed"):
+                    forward_bg.setPressed(False)
+            except Exception:
+                pass
+
+            try:
+                if hasattr(cell, "invalidate"):
+                    cell.invalidate()
+            except Exception:
+                pass
+
+        def _show_copy_dialog(self, cell: Any, hidden_name: str):
+            activity = self._resolve_activity(cell)
+            if activity is None:
+                BulletinHelper.show_error("Не удалось открыть меню копирования")
+                return
+
+            builder = AlertDialogBuilder(activity)
+            builder.set_title(hidden_name)
+
+            def on_copy_click(dialog, which):
+                AndroidUtilities.addToClipboard(hidden_name)
+                BulletinHelper.show_success("Ник скопирован")
+                dialog.dismiss()
+
+            builder.set_positive_button("Скопировать", on_copy_click)
+            builder.set_negative_button("Отмена", lambda dialog, which: dialog.dismiss())
+            builder.show()
+
+        def _resolve_activity(self, cell: Any) -> Any:
+            try:
+                fragment = get_last_fragment()
+                if fragment is not None and hasattr(fragment, "getParentActivity"):
+                    activity = fragment.getParentActivity()
+                    if activity is not None:
+                        return activity
+            except Exception:
+                pass
+
+            try:
+                if cell is not None and hasattr(cell, "getContext"):
+                    return cell.getContext()
+            except Exception:
+                pass
+
+            return None
+    return HiddenForwardNameCopyPlugin
+_XY51_XY51_HIDDEN_FORWARD_COPY=(_xy51_load_xy51_hidden_forward_copy,"xy51_hidden_forward_copy","隐藏转发名复制","点隐藏转发昵称可复制；默认关")
+def _xy51_load_xy51_hide_bot_open():
+    from base_plugin import BasePlugin
+    from hook_utils import find_class
+
+    __id__ = "hide_bot_open_button"
+    __name__ = "Hide Bot Open Button"
+    __description__ = (
+        "RU: Скрывает кнопку «Открыть» (Mini Apps) у ботов в списке чатов и глобальном поиске.\n\n"
+        "EN: Hides the 'Open' (Mini Apps) button for bots in chat list and global search."
+    )
+    __author__ = "@pluginsc"
+    __version__ = "1.1.1"
+    __icon__ = "Open512/2"
+    __app_version__ = ">=12.5.1"
+    __sdk_version__ = ">=1.4.4.3"
+
+
+    class HideBotOpenButtonPlugin(BasePlugin):
+        def __init__(self):
+            super().__init__()
+            self.f_dialog_allow = None
+            self.f_dialog_open = None
+            self.f_search_allow = None
+            self.f_search_open = None
+
+        def on_plugin_load(self):
+            try:
+                Class_cls = find_class("java.lang.Class")
+
+                try:
+                    dialog_cell_cls = Class_cls.forName("org.telegram.ui.Cells.DialogCell")
+                    self.f_dialog_allow = dialog_cell_cls.getDeclaredField("allowBotOpenButton")
+                    self.f_dialog_allow.setAccessible(True)
+                    self.f_dialog_open = dialog_cell_cls.getDeclaredField("openBot")
+                    self.f_dialog_open.setAccessible(True)
+
+                    def disable_dialog_open_button(param):
+                        cell = param.thisObject
+                        if cell is not None:
+                            try:
+                                self.f_dialog_allow.setBoolean(cell, False)
+                                self.f_dialog_open.setBoolean(cell, False)
+                            except Exception:
+                                pass
+                        return None
+
+                    dialog_methods = ["setDialog", "buildLayout", "update", "onAttachedToWindow", "onMeasure"]
+                    for m in dialog_cell_cls.getDeclaredMethods():
+                        if m.getName() in dialog_methods:
+                            self.hook_method(m, before=disable_dialog_open_button)
+                except Exception:
+                    pass
+
+                try:
+                    profile_search_cls = Class_cls.forName("org.telegram.ui.Cells.ProfileSearchCell")
+                    self.f_search_allow = profile_search_cls.getDeclaredField("allowBotOpenButton")
+                    self.f_search_allow.setAccessible(True)
+                
+                    try:
+                        self.f_search_open = profile_search_cls.getDeclaredField("openBot")
+                        self.f_search_open.setAccessible(True)
+                    except Exception:
+                        pass
+
+                    def disable_search_open_button(param):
+                        cell = param.thisObject
+                        if cell is not None:
+                            try:
+                                self.f_search_allow.setBoolean(cell, False)
+                            except Exception:
+                                pass
+                            if self.f_search_open is not None:
+                                try:
+                                    self.f_search_open.setBoolean(cell, False)
+                                except Exception:
+                                    pass
+                        return None
+
+                    search_methods = ["setData", "buildLayout", "setOpenButton", "update", "onAttachedToWindow", "onMeasure"]
+                    for m in profile_search_cls.getDeclaredMethods():
+                        if m.getName() in search_methods:
+                            self.hook_method(m, before=disable_search_open_button)
+                except Exception:
+                    pass
+
+            except Exception:
+             Open496
+    return HideBotOpenButtonPlugin
+_XY51_XY51_HIDE_BOT_OPEN=(_xy51_load_xy51_hide_bot_open,"xy51_hide_bot_open","隐藏机器人打开按钮","隐藏机器人打开按钮；默认关")
+def _xy51_load_xy51_html_formatter():
+    __id__ = "html_formatter"
+    __name__ = "HTML Formatter"
+    __author__ = "@fr1zeeDev"
+    __version__ = "1.1.0"
+    __description__ = "Преобразует HTML-разметку в Telegram форматирование"
+
+    import re
+    from base_plugin import BasePlugin, HookResult, HookStrategy
+    from ui.settings import Header, Divider, Text, Input
+    from markdown_utils import parse_markdown
+    from java.util import ArrayList
+
+    __min_version__ = "11.9.0"
+    __icon__ = "msg_edit"
+
+    class HTMLFormatterPlugin(BasePlugin):
+        def on_plugin_load(self):
+            self.add_on_send_message_hook()
+
+        def create_settings(self):
+            settings_list = [
+                Header(text="HTML Formatter"),
+                Input(
+                    key="command_prefix",
+                    text="Префикс команды",
+                    default=".html",
+                    icon="msg_edit"
+                ),
+                Divider(),
+                Divider(text="[ ? ] • Доступные теги:"),
+                Divider(text="<b> - Жирный\n<i> - Курсив\n<u> - Подчёркнутый\n<s> - Зачёркнутый\n<code> - Моноширинный\n<sp> - Спойлер (скрытый)\n<a href='url'> - Сcылка\n<pre> - Блок кода (язык - первая строка / код - вторая строка)\n<h1> - Encoded (англ. язык)\n<m> - Typewriter (англ. язык)\n<quote> - Цитата\n<quote exp> - Сворачиваемая цитата"),
+                Divider(),
+                Divider(text="[ ! ] • Теги можно закрывать через </>"),
+                Divider(),
+                Divider(text="~ Примеры:\n<b><i>текст</></>\n<a href='https://t.me/fr1zeeDev'>Ссылка на профиль</>\n<quote><b>цитата</></>"),
+                Divider(text="[ © ] • Создатель: @fr1zeeDev [telegram]"),
+            ]
+            return settings_list
+
+        def on_send_message_hook(self, account, params):
+            if not hasattr(params, 'message') or not isinstance(params.message, str):
+                return HookResult()
+        
+            message = params.message.strip()
+            command_prefix = self.get_setting("command_prefix", ".html")
+        
+            if not message.startswith(command_prefix + ' '):
+                return HookResult()
+       
+            html_content = message[len(command_prefix) + 1:].strip()
+        
+            if not html_content:
+                return HookResult()
+        
+            formatted_text = self._convert_html_to_telegram(html_content)
+            parsed = parse_markdown(formatted_text)
+            params.message = parsed.text
+        
+            if hasattr(params, 'entities'):
+                params.entities.clear()
+            else:
+                params.entities = ArrayList()
+            
+            for ent in parsed.entities:
+                params.entities.add(ent.to_tlrpc_object())
+            
+            return HookResult(strategy=HookStrategy.MODIFY, params=params)
+
+        def _convert_html_to_telegram(self, html_text):
+            text = self._process_special_tags(html_text)
+            text = self._process_quotes(text)
+            text = self._process_spoilers(text)
+            text = self._process_all_tags_recursive(text)
+        
+            return text
+
+        def _process_all_tags_recursive(self, text):
+            previous_text = ""
+        
+            while previous_text != text:
+                previous_text = text
+                text = self._process_links(text)
+                text = self._process_single_tag_pass(text)
+            return text
+        def _process_single_tag_pass(self, text):
+            tag_map = [
+                ('b', '*', '*'),
+                ('i', '_', '_'),
+                ('u', '__', '__'),
+                ('s', '~', '~'),
+                ('code', '`', '`'),
+                ('pre', '```', '```')
+            ]
+            for tag_name, open_md, close_md in tag_map:  # Исправлено: tag_map вместо tags
+                pattern_full = f'<{tag_name}>(.*?)</{tag_name}>'
+                pattern_short = f'<{tag_name}>(.*?)</>'
+            
+                def replace_tag(match):
+                    content = match.group(1)
+                    return f"{open_md}{content}{close_md}"
+            
+                text = re.sub(pattern_full, replace_tag, text, flags=re.IGNORECASE | re.DOTALL)
+                text = re.sub(pattern_short, replace_tag, text, flags=re.IGNORECASE | re.DOTALL)
+        
+            return text
+
+        def _process_special_tags(self, text):
+            """2"""
+            def encoded_replace(match):
+                content = match.group(1)
+                fullwidth_map = {
+                    'A': 'Ａ', 'B': 'Ｂ', 'C': 'Ｃ', 'D': 'Ｄ', 'E': 'Ｅ', 'F': 'Ｆ', 'G': 'Ｇ',
+                    'H': 'Ｈ', 'I': 'Ｉ', 'J': 'Ｊ', 'K': 'Ｋ', 'L': 'Ｌ', 'M': 'Ｍ', 'N': 'Ｎ',
+                    'O': 'Ｏ', 'P': 'Ｐ', 'Q': 'Ｑ', 'R': 'Ｒ', 'S': 'Ｓ', 'T': 'Ｔ', 'U': 'Ｕ',
+                    'V': 'Ｖ', 'W': 'Ｗ', 'X': 'Ｘ', 'Y': 'Ｙ', 'Z': 'Ｚ',
+                    'a': 'ａ', 'b': 'ｂ', 'c': 'ｃ', 'd': 'ｄ', 'e': 'ｅ', 'f': 'ｆ', 'g': 'ｇ',
+                    'h': 'ｈ', 'i': 'ｉ', 'j': 'ｊ', 'k': 'ｋ', 'l': 'ｌ', 'm': 'ｍ', 'n': 'ｎ',
+                    'o': 'ｏ', 'p': 'ｐ', 'q': 'ｑ', 'r': 'ｒ', 's': 'ｓ', 't': 'ｔ', 'u': 'ｕ',
+                    'v': 'ｖ', 'w': 'ｗ', 'x': 'ｘ', 'y': 'ｙ', 'z': 'ｚ',
+                    '0': '０', '1': '１', '2': '２', '3': '３', '4': '４', '5': '５', '6': '６',
+                    '7': '７', '8': '８', '9': '９', ' ': '　'
+                }
+                result = ''.join(fullwidth_map.get(c, c) for c in content)
+                return result
+            
+            def typewriter_replace(match):
+                content = match.group(1)
+                math_map = {
+                    'A': '𝙰', 'B': '𝙱', 'C': '𝙲', 'D': '𝙳', 'E': '𝙴', 'F': '𝙵', 'G': '𝙶',
+                    'H': '𝙷', 'I': '𝙸', 'J': '𝙹', 'K': '𝙺', 'L': '𝙻', 'M': '𝙼', 'N': '𝙽',
+                    'O': '𝙾', 'P': '𝙿', 'Q': '𝚀', 'R': '𝚁', 'S': '𝚂', 'T': '𝚃', 'U': '𝚄',
+                    'V': '𝚅', 'W': '𝚆', 'X': '𝚇', 'Y': '𝚈', 'Z': '𝚉',
+                    'a': '𝚊', 'b': '𝚋', 'c': '𝚌', 'd': '𝚍', 'e': '𝚎', 'f': '𝚏', 'g': '𝚐',
+                    'h': '𝚑', 'i': '𝚒', 'j': '𝚓', 'k': '𝚔', 'l': '𝚕', 'm': '𝚖', 'n': '𝚗',
+                    'o': '𝚘', 'p': '𝚙', 'q': '𝚚', 'r': '𝚛', 's': '𝚜', 't': '𝚝', 'u': '𝚞',
+                    'v': '𝚟', 'w': '𝚠', 'x': '𝚡', 'y': '𝚢', 'z': '𝚣'
+                }
+                result = ''.join(math_map.get(c, c) for c in content)
+                return result
+
+            text = re.sub(r'<h1>(.*?)</h1>', encoded_replace, text, flags=re.IGNORECASE | re.DOTALL)
+            text = re.sub(r'<h1>(.*?)</>', encoded_replace, text, flags=re.IGNORECASE | re.DOTALL)
+        
+            text = re.sub(r'<m>(.*?)</m>', typewriter_replace, text, flags=re.IGNORECASE | re.DOTALL)
+            text = re.sub(r'<m>(.*?)</>', typewriter_replace, text, flags=re.IGNORECASE | re.DOTALL)
+
+            return text
+
+        def _process_links(self, text):
+            """Обрабатываеи ссылки"""
+            def link_replace(match):
+                url = match.group(1)
+                link_text = match.group(2)
+                return f"[{link_text}]({url})"
+        
+            # Улучшенное регулярное выражение для ссылок
+            text = re.sub(r"<a\s+href=['\"]([^'\"]+)['\"]>([^<]+)</a>", link_replace, text, flags=re.IGNORECASE | re.DOTALL)
+            text = re.sub(r"<a\s+href=['\"]([^'\"]+)['\"]>([^<]+)</>", link_replace, text, flags=re.IGNORECASE | re.DOTALL)
+            return text
+
+        def _process_quotes(self, text):
+            """Обрабатывает цитаты"""
+            def quote_replace(match):
+                content = match.group(1)
+                return f"> {content}"
+            def expandable_quote_replace(match):
+                content = match.group(1)
+                return f"```\n{content}\n```"
+            text = re.sub(r'<quote>(.*?)</quote>', quote_replace, text, flags=re.IGNORECASE | re.DOTALL)
+            text = re.sub(r'<quote>(.*?)</>', quote_replace, text, flags=re.IGNORECASE | re.DOTALL)
+            text = re.sub(r'<quote\s+exp>(.*?)</quote\s+exp>', expandable_quote_replace, text, flags=re.IGNORECASE | re.DOTALL)
+            text = re.sub(r'<quote\s+exp>(.*?)</>', expandable_quote_replace, text, flags=re.IGNORECASE | re.DOTALL)
+            return text
+
+        def _process_spoilers(self, text):
+            """Обрабаттввает спойлеры"""
+            def spoiler_replace(match):
+                content = match.group(1)
+                return f"||{content}||"
+            text = re.sub(r'<sp>(.*?)</sp>', spoiler_replace, text, flags=re.IGNORECASE | re.DOTALL)
+            text = re.sub(r'<sp>(.*?)</>', spoiler_replace, text, flags=re.IGNORECASE | re.DOTALL)
+            return text
+    return HTMLFormatterPlugin
+_XY51_XY51_HTML_FORMATTER=(_xy51_load_xy51_html_formatter,"xy51_html_formatter","HTML格式化","HTML标记转Telegram格式；默认关")
+def _xy51_load_xy51_fav_stickers():
+    import json
+    import os
+    from operator import ge
+
+    from android_utils import log
+    from base_plugin import BasePlugin, MethodHook
+    from debugpy.adapter.sessions import get
+    from hook_utils import find_class
+    from java import jclass
+    from ui.bulletin import BulletinHelper
+
+    __id__ = "favstickers"
+    __name__ = "Unlim favorite stickers"
+    __description__ = "Remove limits on adding stickers to favorites"
+    __author__ = "@DaShMore"
+    __version__ = "2.0.0"
+    __icon__ = "plugins_covers/0"
+    __min_version__ = "11.12.0"
+
+
+    class Jclass:
+        def __getattr__(self, name: str):
+            return jclass(f"java.lang.{name.title()}")
+
+
+    J = Jclass()
+    TLRPC = jclass("org.telegram.tgnet.TLRPC")
+    ArrayList = jclass("java.util.ArrayList")
+
+
+    def serialize_sticker(sticker) -> dict[str, str | int]:
+        # Иногда обертка стикера содержит .document
+        if hasattr(sticker, "document") and sticker.document is not None:
+            sticker = sticker.document
+
+        data = {
+            "id": int(sticker.id),
+            "access_hash": int(sticker.access_hash),
+            "dc_id": int(sticker.dc_id),
+            "mime_type": str(sticker.mime_type),
+        }
+
+        if hasattr(sticker, "attributes") and sticker.attributes is not None:
+            attr_list = sticker.attributes
+            for i in range(attr_list.size()):
+                att = attr_list.get(i)
+
+                if hasattr(att, "stickerset") and att.stickerset is not None:
+                    data["sticker_set_id"] = getattr(att.stickerset, "id")
+        return data
+
+
+    def deserialize_sticker(data: dict):
+        """Десериализует словарь в телеграм стикер"""
+        doc = TLRPC.TL_document()
+
+        doc.id = data["id"]
+        doc.access_hash = data["access_hash"]
+        doc.dc_id = data["dc_id"]
+        doc.mime_type = data["mime_type"]
+        # FIXME
+        doc.attributes = ArrayList()
+
+        a = TLRPC.TL_documentAttributeSticker()
+        ss = TLRPC.TL_inputStickerSetID()
+        ss.id = data["sticker_set_id"]
+        a.stickerset = ss
+        doc.attributes.add(a)
+
+        return doc
+
+
+    class StickersDB:
+        """
+        Класс для работы с базой данных стикеров
+
+        {
+            "accounts": {
+                <account_id>: [
+                    <sticker_id>,
+                    <sticker_id>,
+                ]
+            },
+            "stickers": {
+                <sticker_id>: {
+                    "id": <sticker_id>,
+                    "access_hash": <access_hash>,
+                    "dc_id": <dc_id>,
+                    "mime_type": <mime_type>,
+                    "sticker_set_id": <sticker_set_id>
+                }
+            }
+        }
+        """
+
+        # HACK все ключи при сохранении становятся строками, так что иногда надо приводить их вручную через str()
+        def __init__(self, db_path: str):
+            self.__db_path = db_path
+            self.__load_db()
+
+        def __load_db(self):
+            """Чтение всех стикеров из базы в self.stickers"""
+            if not os.path.exists(self.__db_path):
+                self.__stickers = {"accounts": {}, "stickers": {}}
+            else:
+                with open(self.__db_path) as f:
+                    self.__stickers = json.load(f)
+
+        def __save_db(self):
+            """Сохранение всех стикеров из self.stickers в базу"""
+            log(self.__stickers["accounts"])
+            with open(self.__db_path, "w") as f:
+                json.dump(self.__stickers, f)
+
+        def get_all_stickers(self, account: int) -> list[dict[str, str | int]]:
+            """Получение всех стикеров в виде объектов TLRPC$TL_document"""
+            return [
+                deserialize_sticker(self.__stickers["stickers"][i])
+                for i in reversed(self.__stickers["accounts"].get(account, []))
+            ]
+
+        def add_sticker(self, sticker, account: int):
+            """Сериализация и добавление стикера в базу без дубликатов"""
+            serialized_sticker = serialize_sticker(sticker)
+            sticker_id = str(serialized_sticker["id"])
+            if sticker_id not in self.__stickers["stickers"]:
+                self.__stickers["stickers"][sticker_id] = serialized_sticker
+            if account not in self.__stickers["accounts"]:
+                self.__stickers["accounts"][account] = []
+            if sticker_id not in self.__stickers["accounts"][account]:
+                self.__stickers["accounts"][account].append(sticker_id)
+                self.__save_db()
+
+        def remove_sticker(self, sticker, account: int):
+            """Удаление стикера из базы и self.stickers."""
+            serialized_sticker = serialize_sticker(sticker)
+            sticker_id = str(serialized_sticker["id"])
+            if sticker_id in self.__stickers["accounts"][account]:
+                self.__stickers["accounts"][account].remove(sticker_id)
+                self.__save_db()
+            # Если ни у кого стикер не сохранен - удаляем из общего списка
+            if sticker_id in self.__stickers["stickers"] and not any(
+                sticker_id in i for i in self.__stickers["accounts"].values()
+            ):
+                del self.__stickers["stickers"][sticker_id]
+                self.__save_db()
+
+        def is_sticker_favorite(self, sticker, account: int):
+            """Проверка, есть ли стикер в избранных"""
+            serialized_sticker = serialize_sticker(sticker)
+            return str(serialized_sticker["id"]) in self.__stickers["accounts"][account]
+
+
+    class ChangeFavoriteStickerHook(MethodHook):
+        def __init__(self, on_add_favorite, on_remove_favorite, on_update, get_account_id):
+            self.__on_add_favorite = on_add_favorite
+            self.__on_remove_favorite = on_remove_favorite
+            self.__on_update = on_update
+            self.__get_account_id = get_account_id
+
+        def before_hooked_method(self, param):
+            sticker = param.args[2]
+            account_id = self.__get_account_id()
+            # Проверяем, что выбран пункт добавления / удаления из избранное (TYPE_FAVE = 2)
+            # И что стикер не находится в избранном (not inFavs)
+            if param.args[0] == 2 and not param.args[4]:
+                self.__on_add_favorite(sticker, account_id)
+                BulletinHelper.show_success("Sticker added to favorites")
+            elif param.args[0] == 2:
+                self.__on_remove_favorite(sticker, account_id)
+                BulletinHelper.show_error("Sticker removed from favorites")
+            self.__on_update()
+            param.setResult(None)
+
+
+    class GetFavoriteStickersHook(MethodHook):
+        def __init__(self, get_favorite_stickers, get_account_id):
+            self.__get_favorite_stickers = get_favorite_stickers
+            self.__get_account_id = get_account_id
+
+        def after_hooked_method(self, param):
+            account = self.__get_account_id()
+            favorite_stickers = self.__get_favorite_stickers(account)
+            if not favorite_stickers:
+                return
+            new_list = jclass("java.util.ArrayList")()
+            for sticker in favorite_stickers:
+                new_list.add(sticker)
+            param.setResult(new_list)
+
+
+    class IsStickerInFavoritesHook(MethodHook):
+        def __init__(self, is_favorite_sticker, get_account_id):
+            self.__is_favorite_sticker = is_favorite_sticker
+            self.__get_account_id = get_account_id
+
+        def before_hooked_method(self, param):
+            sticker = param.args[0]
+            account = self.__get_account_id()
+            param.setResult(self.__is_favorite_sticker(sticker, account))
+
+
+    class MyPlugin(BasePlugin):
+        __DB = None
+
+        def __get_context(self):
+            """
+            Возвращает контекст приложения
+            """
+            current_app = jclass("android.app.ActivityThread").currentApplication()
+            if not current_app:
+                RuntimeError("app not find")
+            return current_app
+
+        @property
+        def db(self):
+            if self.__DB is None:
+                self.__DB = StickersDB(
+                    os.path.join(str(self.__get_context().getFilesDir()), "stickers.json")
+                )
+            return self.__DB
+
+        @staticmethod
+        def __get_current_account() -> int:
+            UserConfig = find_class("org.telegram.messenger.UserConfig")
+            # currentAccount — это индекс аккаунта (обычно 0)
+            return UserConfig.selectedAccount
+
+        @staticmethod
+        def __get_current_account_id() -> str:
+            UserConfig = find_class("org.telegram.messenger.UserConfig")
+            user_id = UserConfig.getInstance(UserConfig.selectedAccount).clientUserId
+            return str(user_id)
+
+        def __load_favorite_stickers(self, mediaController):
+            account = self.__get_current_account_id()
+            if not self.db.get_all_stickers(account):
+                stickers = mediaController.getRecentStickers(2)
+                for sticker in range(stickers.size() - 1, -1, -1):
+                    self.db.add_sticker(stickers.get(sticker), account)
+
+        def on_plugin_load(self):
+            MediaController = find_class("org.telegram.messenger.MediaDataController")
+            TLRPCDocument = find_class("org.telegram.tgnet.TLRPC$Document")
+            media_instance = MediaController.getInstance(self.__get_current_account())
+            media_class = media_instance.getClass()
+
+            # Перехват метода добавления стикера в избраные
+            addRecentStickerMethod = media_class.getDeclaredMethod(
+                "addRecentSticker",
+                J.Integer.TYPE,
+                J.Object,
+                TLRPCDocument,
+                J.Integer.TYPE,
+                J.Boolean.TYPE,
+            )
+            addRecentStickerMethod.setAccessible(True)
+            self.hook_method(
+                addRecentStickerMethod,
+                ChangeFavoriteStickerHook(
+                    on_add_favorite=self.db.add_sticker,
+                    on_remove_favorite=self.db.remove_sticker,
+                    on_update=media_instance.processLoadedRecentDocuments,
+                    get_account_id=self.__get_current_account_id,
+                ),
+            )
+
+            # Перехват метода получения списка избранных стикеров
+            getRecentStickersMethod = media_class.getDeclaredMethod(
+                "getRecentStickers",
+                J.Integer.TYPE,
+            )
+            getRecentStickersMethod.setAccessible(True)
+            self.unhook_obj = self.hook_method(
+                getRecentStickersMethod,
+                GetFavoriteStickersHook(
+                    self.db.get_all_stickers, self.__get_current_account_id
+                ),
+            )
+
+            # Перехват метода проверки наличия стикера в избранных
+            isStickerInFavoritesMethod = media_class.getDeclaredMethod(
+                "isStickerInFavorites", jclass("org.telegram.tgnet.TLRPC$Document")
+            )
+            isStickerInFavoritesMethod.setAccessible(True)
+            self.unhook_obj = self.hook_method(
+                isStickerInFavoritesMethod,
+                IsStickerInFavoritesHook(
+                    self.db.is_sticker_favorite, self.__get_current_account_id
+                ),
+            )
+
+            self.__load_favorite_stickers(media_instance)
+    return MyPlugin
+_XY51_XY51_FAV_STICKERS=(_xy51_load_xy51_fav_stickers,"xy51_fav_stickers","收藏贴纸不限量","解除收藏贴纸数量限制；默认关")
+_XY51_ITEMS=[_XY51_XY51_FORWARD_DATE,_XY51_XY51_FOLDER_CONTROL,_XY51_XY51_HIDDEN_FORWARD_COPY,_XY51_XY51_HIDE_BOT_OPEN,_XY51_XY51_HTML_FORMATTER,_XY51_XY51_FAV_STICKERS]
+
+_xy51_orig_load=getattr(XiaoyuToolboxPack,"on_plugin_load",None)
+_xy51_orig_unload=getattr(XiaoyuToolboxPack,"on_plugin_unload",None)
+_xy51_orig_settings=XiaoyuToolboxPack.create_settings
+def _xy51_load(self,*a,**k):
+    r=_xy51_orig_load(self,*a,**k) if _xy51_orig_load else None
+    self._xy51_subs=[]
+    for _loader,_key,_zh,_desc in _XY51_ITEMS:
+        try:
+            if not self.get_setting(_key,False): continue
+            _sub=_loader()()
+            try:
+                _sub.get_setting=self.get_setting; _sub.set_setting=self.set_setting
+            except Exception: pass
+            _sub.on_plugin_load(); self._xy51_subs.append(_sub)
+        except Exception: pass
+    return r
+def _xy51_unload(self,*a,**k):
+    for _sub in getattr(self,"_xy51_subs",[]):
+        try: _sub.on_plugin_unload()
+        except Exception: pass
+    self._xy51_subs=[]
+    return _xy51_orig_unload(self,*a,**k) if _xy51_orig_unload else None
+def _xy51_settings(self,*a,**k):
+    rows=list(_xy51_orig_settings(self,*a,**k))
+    try:
+        from ui.settings import Header,Switch
+        rows.append(Header(text="v1.3.51 新挖入（默认关）"))
+        for _loader,_key,_zh,_desc in _XY51_ITEMS:
+            rows.append(Switch(key=_key,text=_zh,subtext=_desc,default=False))
+    except Exception: pass
+    return rows
+try:
+    XiaoyuToolboxPack.on_plugin_load=_xy51_load; XiaoyuToolboxPack.on_plugin_unload=_xy51_unload; XiaoyuToolboxPack.create_settings=_xy51_settings
+except Exception: pass
