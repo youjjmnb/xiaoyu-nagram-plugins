@@ -111,7 +111,7 @@ __id__ = "xiaoyu_glass_coexist"
 __name__ = "玻璃界面美化·小鱼版"
 __description__ = '界面变玻璃、更好看。\n气泡玻璃、玻璃底栏、页头玻璃、资料页玻璃、折叠介绍、迷你应用域名、未回复提醒、无限置顶、@我的文件夹、本地改名、诈骗标记、截图遮隐私、每账号主题、隐藏空动态、底栏入口、未读徽标、搜索开资料、隐藏话题钮、帖子加宽、侧边菜单、页签排序、在线绿点、一行式列表、底栏自定义、屏幕时间统计、精简界面、自动更新'
 __author__ = "@moyan_qiu"
-__version__ = "1.3.30"
+__version__ = "1.3.31"
 
 
 def _xy_ensure_master_switch(rows, cls, label):
@@ -6628,7 +6628,7 @@ class _ga__Base(object):
 
     def _hook(self, java_cls, method_name, before=None, after=None):
         """按类名+方法名挂 hook；找不到就跳过。回调签名 (param)->None。"""
-        if self.PREFIX and not self._on():  # v1.3.30 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._on():  # v1.3.31 关着零挂载, 改开关重载生效
             return 0
         try:
             from java import jclass
@@ -7115,7 +7115,7 @@ class _gb__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.30 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.31 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -7940,7 +7940,7 @@ class _gc__Base(object):
             pass
 
     def _enabled(self):
-        # v1.3.30: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
+        # v1.3.31: 热钩子每调都查开关, 2 秒缓存(改开关晚2秒生效)
         _now = time.monotonic()
         _c = self.__dict__.get("_enabled_cache")
         if _c is not None and _now - _c[0] < 2.0:
@@ -7958,12 +7958,10 @@ class _gc__Base(object):
     # --- hook / 菜单（签名容错）---
     def _hook(self, class_name, method_name, callback):
         """注册钩子；callback(param) 容错。失败只记日志。"""
-        if self.PREFIX and not self._enabled():  # v1.3.30 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self._enabled():  # v1.3.31 关着零挂载, 改开关重载生效
             return False
         def _wrapped(*args, **kwargs):
             try:
-                if not self._enabled():
-                    return None
                 return callback(args[0] if args else None)
             except Exception as exc:  # 回调绝不抛回宿主
                 self._log("hook %s.%s 出错: %s" % (class_name, method_name, exc))
@@ -10347,7 +10345,7 @@ class _gd__Base(object):
 
     def hook(self, class_name, method_name, before=None, after=None):
         """按类名+方法名反射挂钩；类/方法不存在记日志跳过。返回挂上个数。"""
-        if self.PREFIX and not self.enabled():  # v1.3.30 关着零挂载, 改开关重载生效
+        if self.PREFIX and not self.enabled():  # v1.3.31 关着零挂载, 改开关重载生效
             return 0
         cls = _gd__find_class(class_name)
         if cls is None:
@@ -12474,7 +12472,7 @@ class _gf__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.30 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.31 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
@@ -13676,7 +13674,7 @@ class _gg__Base:
 
     def _hook(self, class_name, method_name, before=None, after=None):
         """向 host 注册 hook；兼容几种常见签名，失败只记日志。"""
-        if self.prefix and not self.enabled:  # v1.3.30 关着零挂载, 改开关重载生效
+        if self.prefix and not self.enabled:  # v1.3.31 关着零挂载, 改开关重载生效
             return False
         def wrap(fn):
             if fn is None:
